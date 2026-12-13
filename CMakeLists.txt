@@ -32,6 +32,7 @@ add_library(agl OBJECT
   include/detail/aglGPUMemBlockMgr.h
   include/detail/aglMemoryPoolHeap.h
   include/detail/aglPrivateResource.h
+  include/detail/aglRootNode.h
   include/detail/aglShaderHolder.h
   include/detail/aglSurface.h
 
@@ -44,6 +45,7 @@ add_library(agl OBJECT
   include/environment/aglEnvObj.h
   include/environment/aglEnvObjBuffer.h
   include/environment/aglEnvObjMgr.h
+  include/environment/aglEnvObjSet.h
   include/environment/aglEnvObjSetMgr.h
   include/environment/aglFog.h
   include/environment/aglLight.h
@@ -65,6 +67,7 @@ add_library(agl OBJECT
 
   include/utility/aglAtomicPtrArray.h
   include/utility/aglDevTools.h
+  include/utility/aglINamedObjIndexCallback.h
   include/utility/aglParameter.h
   include/utility/aglParameterCurve.hpp
   include/utility/aglParameterIO.h
@@ -80,6 +83,8 @@ add_library(agl OBJECT
 
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
+
+  src/environment/aglEnvObjSetMgr.cpp
 
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglParameter.cpp

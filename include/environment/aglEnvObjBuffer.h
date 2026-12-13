@@ -8,6 +8,9 @@ namespace agl::env {
 // TODO
 class EnvObjBuffer {
 public:
+    EnvObjBuffer();
+    virtual ~EnvObjBuffer();
+
     class AllocateArg {
     public:
         AllocateArg();
@@ -23,6 +26,9 @@ public:
         sead::SafeArray<int, 0x80> mCounts;
         int mTotal = 0;
     };
+
+private:
+    u8 _8[0x30];
 };
 
 }  // namespace agl::env
