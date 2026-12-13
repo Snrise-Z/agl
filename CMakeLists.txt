@@ -54,6 +54,7 @@ add_library(agl OBJECT
   include/effect/aglFxOfxLensFlare.h
 
   include/g3d/aglNW4FToNN.h
+  include/g3d/aglVertexFormatInfo.h
 
   include/lght/aglLocalReflection.h
 
@@ -89,6 +90,8 @@ add_library(agl OBJECT
   src/driver/aglNVNMgr.cpp
 
   src/environment/aglEnvObjSetMgr.cpp
+
+  src/g3d/aglVertexFormatInfo.cpp
 
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglParameter.cpp
