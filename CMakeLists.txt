@@ -55,6 +55,8 @@ add_library(agl OBJECT
 
   include/g3d/aglNW4FToNN.h
 
+  include/lght/aglLocalReflection.h
+
   include/postfx/aglBloom.h
   include/postfx/aglDepthOfField.h
 
@@ -96,6 +98,8 @@ add_library(agl OBJECT
   
   src/utility/common/aglResCommon.cpp
   src/utility/common/aglResShaderArchive.cpp
+
+  src/lght/aglLocalReflection.cpp
 )
 
 target_compile_options(agl PRIVATE -fno-exceptions)
