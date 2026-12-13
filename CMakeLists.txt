@@ -81,6 +81,7 @@ add_library(agl OBJECT
 
   src/common/aglShaderLocation.cpp
   
+  src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp
 
   src/driver/aglGraphicsDriverMgr.cpp
@@ -106,6 +107,7 @@ target_compile_options(agl PRIVATE -fno-exceptions)
 target_compile_options(agl PRIVATE -fno-strict-aliasing)
 target_compile_options(agl PRIVATE -Wno-invalid-offsetof)
 target_include_directories(agl PUBLIC include/)
+target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 if(NOT TARGET sead)
   add_subdirectory(../sead)
