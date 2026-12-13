@@ -17,6 +17,9 @@ public:
     virtual ~VertexAttributeHolder();
 
     void initialize(sead::Heap* heap);
+
+private:
+    u8 _28[0x16a8 - 0x28];  // 0x28, data members not decompiled yet
 };
 
 }  // namespace agl::utl

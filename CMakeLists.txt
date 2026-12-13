@@ -29,8 +29,8 @@ add_library(agl OBJECT
   include/common/aglTextureData.h
   include/common/aglTextureDataSerializer.h
   include/common/aglTextureEnum.h
+  include/common/aglTextureFormatInfo.h
   include/common/aglVertexBuffer.h
-
   include/detail/aglDynamicUniformBlock.h
   include/detail/aglFileIOMgr.h
   include/detail/aglGPUMemBlockMgr.h
@@ -40,13 +40,11 @@ add_library(agl OBJECT
   include/detail/aglShaderHolder.h
   include/detail/aglSurface.h
   include/detail/aglTextureDataUtil.h
-
   include/driver/aglGraphicsDriverMgr.h
   include/driver/aglNVNMgr.h
   include/driver/aglNVNimage.h
   include/driver/aglNVNsampler.h
   include/driver/aglNVNtexture.h
-
   include/environment/aglEnvObj.h
   include/environment/aglEnvObjBuffer.h
   include/environment/aglEnvObjMgr.h
@@ -55,26 +53,20 @@ add_library(agl OBJECT
   include/environment/aglFog.h
   include/environment/aglLight.h
   include/environment/aglProjector.h
-
   include/effect/aglFxOfxLensFlare.h
-
   include/g3d/aglNW4FToNN.h
   include/g3d/aglVertexFormatInfo.h
-
   include/lght/aglLocalReflection.h
-
   include/postfx/aglBloom.h
   include/postfx/aglDepthOfField.h
   include/postfx/aglFlareFilter.h
   include/postfx/aglGlareFilter.h
-
   include/shader_text/aglShaderTextClause.h
   include/shader_text/aglShaderTextDefineLinker.h
   include/shader_text/aglShaderTextExpressionEvaluator.h
   include/shader_text/aglShaderTextLexer.h
   include/shader_text/aglShaderTextPreprocessor.h
   include/shader_text/aglShaderTextSyntaxTree.h
-
   include/utility/aglAtomicPtrArray.h
   include/utility/aglDebugTextureDrawer.h
   include/utility/aglDevTools.h
@@ -91,39 +83,34 @@ add_library(agl OBJECT
   include/utility/aglPrimitiveVertex.h
   include/utility/aglResParameter.h
   include/utility/aglScreenShotMgr.h
+  include/utility/aglTextureDataEx.h
+  include/utility/aglTextureMemoryAllocator.h
   include/utility/aglVertexAttributeHolder.h
-
   src/common/aglInitialize.cpp
   src/common/aglShaderLocation.cpp
   src/common/aglVertexBuffer.cpp
-  
   src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp
   src/detail/aglTextureDataUtil.cpp
-
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
-
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjSetMgr.cpp
-
-
   src/g3d/aglVertexFormatInfo.cpp
-
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglParameter.cpp
   src/utility/aglParameterIO.cpp
   src/utility/aglParameterList.cpp
   src/utility/aglParameterObj.cpp
   src/utility/aglParameterStringMgr.cpp
+  src/utility/aglPrimitiveVertex.cpp
   src/utility/aglResParameter.cpp
-  
+  src/utility/aglScreenShotMgr.cpp
+  src/utility/aglTextureDataEx.cpp
+  src/utility/aglVertexAttributeHolder.cpp
   src/utility/common/aglResCommon.cpp
   src/utility/common/aglResShaderArchive.cpp
-
   src/lght/aglLocalReflection.cpp
-
-  # Listed after aglParameter.cpp so its weak Parameter<> instantiations are kept.
   src/postfx/aglFlareFilter.cpp
   src/postfx/aglGlareFilter.cpp
   src/effect/aglFxOfxLensFlare.cpp

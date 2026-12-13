@@ -19,11 +19,11 @@ enum class MemoryAttribute : u32 {
 };
 
 struct GPUMemVoidAddr {
-    // FIXME: what are thoses?
-    void* _0;
-    void* _8;
+    void* mMemoryPool;   // 0x0
+    u32 mAlignmentAddr;  // 0x8
     u64 mAddress;
 
+    bool isValid() const { return mMemoryPool != nullptr; }
     u64 getGPUMemBlock() const { return mAddress; }
 };
 

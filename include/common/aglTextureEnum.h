@@ -11,6 +11,7 @@ enum class TextureType {
     cTextureType_2D_Array,
     cTextureType_2D_MSAA,
     cTextureType_2D_MSAA_Array,
+    cTextureType_CubeMap_Array,
 };
 
 enum class TextureFormat {

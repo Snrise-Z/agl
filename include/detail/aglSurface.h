@@ -19,22 +19,24 @@ public:
     void printInfo() const;
     void copyFrom(const NVNtexture&);
 
-private:
-    u16 _0;
-    u16 _2;
-    u16 _4;
-    u16 _6;
-    u8 _8;
-    u8 _9;
-    u16 _a;
-    u8 _c[0x1A - 0xC];
-    u8 _1a;
-    u8 _1b;
-    u32 _1c;
-    u8 _20;
-    u8 _21;
-    u8 _22;
-    u8 _23;
+    u16 mWidth;           // 0x0
+    u16 mHeight;          // 0x2
+    u16 mDepth;           // 0x4
+    u16 mDriverFormat;    // 0x6
+    u8 mMultiSampleType;  // 0x8
+    u8 mMipLevelNum;      // 0x9
+    u16 mTextureType;     // 0xa
+    u32 mAlignment;       // 0xc
+    u32 mStorageSize;     // 0x10
+    u32 mMipSize;         // 0x14
+    u16 mStorageClass;    // 0x18
+    u8 mAttribute;        // 0x1a
+    u8 mPixelByteSize;    // 0x1b
+    u32 _1c;              // 0x1c
+    u8 mCompSel0;         // 0x20
+    u8 mCompSel1;         // 0x21
+    u8 mCompSel2;         // 0x22
+    u8 mCompSel3;         // 0x23
 };
 
 struct SurfaceBase {

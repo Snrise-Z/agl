@@ -1,7 +1,9 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <container/seadBuffer.h>
 #include <heap/seadDisposer.h>
+#include "utility/aglTextureMemoryAllocator.h"
 
 namespace sead {
 class Heap;
@@ -14,6 +16,11 @@ class DynamicTextureAllocator {
     SEAD_SINGLETON_DISPOSER(DynamicTextureAllocator)
 
 public:
+    class Context {
+    public:
+        sead::Buffer<TextureMemoryAllocator> mAllocators;  // 0x0
+    };
+
     DynamicTextureAllocator();
     virtual ~DynamicTextureAllocator();
 

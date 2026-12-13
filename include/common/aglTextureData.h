@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prim/seadSafeString.h>
+#include "common/aglGPUCommon.hpp"
 #include "detail/aglSurface.h"
 #include "driver/aglNVNtexture.h"
 
@@ -27,7 +28,15 @@ public:
 
     TextureData();
 
+    void initialize_(TextureType, TextureFormat, u32, u32, u32, u32, TextureAttribute,
+                     MultiSampleType, bool);
+    void initializeSize_(u32, u32, u32);
+    void initializeCubeMapArray(TextureFormat, u32, u32, u32, u32, TextureAttribute);
+    void setImagePtr(GPUMemVoidAddr, u32);
+    void setMipPtr(GPUMemVoidAddr);
+    void setCompSelDefault();
     void setMipLevelNum_(s32, bool);
+    u16 getMinHeight_() const;
     u16 getMinSlice_() const;
     void getTextureFormatName() const;
     u32 calcMipByteSize(u32) const;
@@ -40,7 +49,7 @@ public:
     void setDebugLabel(const sead::SafeString& debug_label);
     void getDebugLabel() const;
 
-private:
+protected:
     void* _0;
     u32 _8;
     u32 _c;
@@ -50,8 +59,9 @@ private:
     void* _28;
     detail::Surface mSurface;
     TextureFormat mTextureFormat;
-    u8 _58[0x120 - 0x58];
-    const char* mDebugLabel;  // "agl::TextureData string"
+    u8 _58[0x118 - 0x58];
+    u32 mImageByteSize;       // 0x118
+    const char* mDebugLabel;  // 0x120, "agl::TextureData string"
 };
 
 }  // namespace agl
