@@ -21,15 +21,16 @@ public:
     virtual ~ShaderHolder();
 
     void initialize(sead::ArchiveRes* archiveRes, sead::Heap* heap);
+    void setArchiveOptions(bool options) { mArchiveOptions = options; }
     sead::FormatFixedSafeString<1024> genMessage(sead::hostio::Context* context);
     void listenPropertyEvent(const sead::hostio::PropertyEvent* property_event);
 
 private:
-    sead::FixedPtrArray<ShaderProgram, 206> mShaderPrograms;
+    sead::FixedPtrArray<ShaderProgram, 200> mShaderPrograms;
     sead::UnsafeArray<ShaderProgramArchive, 6> mShaderProgramArchives;
     bool mArchiveOptions;
 };
-static_assert(sizeof(ShaderHolder) == 0xB30);
+static_assert(sizeof(ShaderHolder) == 0xB00);
 
 }  // namespace detail
 }  // namespace agl

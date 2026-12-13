@@ -83,6 +83,7 @@ public:
     virtual ~GPUMemBlockMgr();
 
     void initialize(sead::Heap* heap1, sead::Heap* heap2);
+    void setMinBlockSize(u64 size) { mMinBlockSize = size; }
     void enableSharedMemoryPool(bool enabled);
     static u64 calcGPUMemorySize(u64 userSize);
     static s32 calcGPUMemoryAlignment(s32 userAlignment);

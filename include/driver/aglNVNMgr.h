@@ -7,13 +7,14 @@
 namespace agl::driver {
 
 class NVNMgr : public GraphicsDriverMgr {
-    // TODO: This is wrong and should actually touch the GraphicsDriverMgr implementation
-    SEAD_SINGLETON_DISPOSER(NVNMgr)
 public:
     NVNMgr();
     ~NVNMgr() override;
 
-private:
+    static NVNMgr* createInstance(sead::Heap* heap);
+    static NVNMgr* instance() { return static_cast<NVNMgr*>(GraphicsDriverMgr::sInstance); }
+
+    void initialize(sead::Heap* heap, sead::Heap* debug_heap);
 };
 
 // TODO: need sead::Graphics reversing...

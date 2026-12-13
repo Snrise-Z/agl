@@ -1,6 +1,5 @@
 #include "driver/aglNVNMgr.h"
 
 namespace agl::driver {
-// TODO: This is wrong and should actually touch the GraphicsDriverMgr implementation
-SEAD_SINGLETON_DISPOSER_IMPL(NVNMgr)
+// NVNMgr is the concrete graphics driver: its instance is stored in GraphicsDriverMgr::sInstance.
 }  // namespace agl::driver

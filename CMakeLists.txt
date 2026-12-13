@@ -6,6 +6,8 @@ add_library(agl OBJECT
   include/common/aglGPUCommon.hpp
   include/common/aglGPUMemAddr.h
   include/common/aglGPUMemBlock.h
+  include/common/aglInitArg.h
+  include/common/aglInitialize.h
   include/common/aglRenderBuffer.h
   include/common/aglRenderTarget.h
   include/common/aglResBinaryShaderArchive.h
@@ -27,7 +29,9 @@ add_library(agl OBJECT
   include/common/aglTextureData.h
   include/common/aglTextureDataSerializer.h
   include/common/aglTextureEnum.h
+  include/common/aglVertexBuffer.h
 
+  include/detail/aglDynamicUniformBlock.h
   include/detail/aglFileIOMgr.h
   include/detail/aglGPUMemBlockMgr.h
   include/detail/aglMemoryPoolHeap.h
@@ -70,7 +74,9 @@ add_library(agl OBJECT
   include/shader_text/aglShaderTextSyntaxTree.h
 
   include/utility/aglAtomicPtrArray.h
+  include/utility/aglDebugTextureDrawer.h
   include/utility/aglDevTools.h
+  include/utility/aglDynamicTextureAllocator.h
   include/utility/aglINamedObjIndexCallback.h
   include/utility/aglParameter.h
   include/utility/aglParameterCurve.hpp
@@ -78,10 +84,16 @@ add_library(agl OBJECT
   include/utility/aglParameterList.h
   include/utility/aglParameterObj.h
   include/utility/aglParameterStringMgr.h
+  include/utility/aglPrimitiveShape.h
+  include/utility/aglPrimitiveTexture.h
+  include/utility/aglPrimitiveVertex.h
   include/utility/aglResParameter.h
   include/utility/aglScreenShotMgr.h
+  include/utility/aglVertexAttributeHolder.h
 
+  src/common/aglInitialize.cpp
   src/common/aglShaderLocation.cpp
+  src/common/aglVertexBuffer.cpp
   
   src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp

@@ -5,7 +5,7 @@ SEAD_SINGLETON_DISPOSER_IMPL(GraphicsDriverMgr)
 
 GraphicsDriverMgr::GraphicsDriverMgr() {
     mDefaultCommandBuffer = nullptr;
-    _30 = nullptr;
+    mDevice = nullptr;
 }
 
 GraphicsDriverMgr::~GraphicsDriverMgr() = default;

@@ -33,6 +33,7 @@ public:
     void setMemoryPool(void*, u64, detail::MemoryPool*);
     void setMemoryPoolHeap(void*, u64, detail::MemoryPoolHeap*);
     u64 getByteOffset() const;
+    u64 getMemoryBufferSize() const { return mMemoryBufferSize; }
     u64 getMemoryPoolType() const;
 
     // TODO: the rest of the methods...

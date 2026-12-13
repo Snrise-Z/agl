@@ -1,5 +1,6 @@
 #pragma once
 
+#include <nn/gfx/gfx_Types.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 
@@ -23,6 +24,7 @@ public:
     void setLineWidth(agl::DrawContext* draw_context, float line_width) const;
 
     agl::DisplayList* getDefaultCommandBuffer();
+    nn::gfx::Device* getDevice() const { return mDevice; }
 
 #ifdef SEAD_DEBUG
     void listenPropertyEvent(const sead::hostio::PropertyEvent* event) override;
@@ -33,8 +35,8 @@ protected:
     void initialize_(sead::Heap p_heap);
 
 private:
-    agl::DisplayList* mDefaultCommandBuffer;
-    void* _30;
+    agl::DisplayList* mDefaultCommandBuffer;  // 0x28
+    nn::gfx::Device* mDevice;                 // 0x30
 };
 
 static_assert(sizeof(GraphicsDriverMgr) == 0x38);

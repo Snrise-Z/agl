@@ -6,6 +6,11 @@
 #include <prim/seadSafeString.h>
 #include "common/aglGPUMemBlock.h"
 
+namespace sead {
+class ArchiveRes;
+class Heap;
+}  // namespace sead
+
 namespace agl::detail {
 
 class PrivateResource : public sead::hostio::Node {
@@ -17,6 +22,10 @@ class PrivateResource : public sead::hostio::Node {
 public:
     sead::Heap* getWorkHeap() const { return mWorkHeap; }
     sead::Heap* getDebugHeap() const { return mDebugHeap; }
+
+    void initialize(sead::Heap* work_heap, sead::Heap* debug_heap, u64 work_heap_size,
+                    u64 debug_heap_size);
+    void createArchive(sead::ArchiveRes* archive_res);
 
 private:
     static void debugPrintFn(const sead::SafeString& str);
