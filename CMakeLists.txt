@@ -104,6 +104,7 @@ add_library(agl OBJECT
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
 
+  src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjSetMgr.cpp
 
 
@@ -133,6 +134,7 @@ target_compile_options(agl PRIVATE -fno-strict-aliasing)
 target_compile_options(agl PRIVATE -Wno-invalid-offsetof)
 target_include_directories(agl PUBLIC include/)
 target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/lib/gsys/include)
 
 if(NOT TARGET sead)
   add_subdirectory(../sead)

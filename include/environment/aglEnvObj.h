@@ -1,14 +1,89 @@
 #pragma once
 
+#include <gsys/gsysINamedObj.h>
 #include <basis/seadTypes.h>
+#include <gfx/seadColor.h>
+#include <math/seadMatrix.h>
+#include <math/seadVector.h>
+#include <prim/seadRuntimeTypeInfo.h>
+#include <prim/seadSafeString.h>
+#include "utility/aglParameter.h"
+#include "utility/aglParameterObj.h"
+
+namespace sead {
+class Heap;
+}
+
+namespace agl {
+class DrawContext;
+}
 
 namespace agl::env {
+
+class EnvObjMgr;
 
 struct TypeInfo {
     s16 id;
 };
 
-// TODO
-class EnvObj {};
+class EnvObj : public agl::utl::IParameterObj, public agl::utl::INamedObj {
+public:
+    struct ViewData;
+
+    class Index;
+
+    EnvObj();
+    ~EnvObj() override;
+
+    virtual bool
+    checkDerivedRuntimeTypeInfo(const sead::RuntimeTypeInfo::Interface* typeInfo) const;
+    virtual const sead::RuntimeTypeInfo::Interface* getRuntimeTypeInfo() const;
+
+    virtual void initialize(s32 index, sead::Heap* heap);
+    virtual void update();
+    virtual void updateView(const ViewData& view, s32 index);
+    virtual void drawDebug(agl::DrawContext* context, const sead::Matrix34f& mtx,
+                           const sead::Matrix44f& mtx2, s32 index) const;
+    virtual void callbackLoadData();
+    virtual sead::SafeString getEnvObjName() const;
+    virtual sead::SafeString getGroupName() const;
+    virtual sead::SafeString getObjName() const;
+    virtual bool isHostIOEnabled() const;
+    virtual s32 getObjType() const;
+    virtual void copyFromImpl_(const EnvObj& other);
+
+    void initialize_(s32 type, s32 index, EnvObjMgr* mgr, sead::Heap* heap);
+    void clear_();
+    void update_();
+
+    bool isEnable() const { return mEnable.ref(); }
+    void setEnable(bool enable);
+
+    bool isEditable() const { return mFlags & 1; }
+    void setEditable(bool editable);
+
+    void setGroupNameCopy(const sead::SafeString& name);
+    void setEnvObjNameCopy(const sead::SafeString& name);
+
+    void drawDirectionalLight(agl::DrawContext* context, s32 index, const sead::Vector3f& direction,
+                              const sead::Color4f& diffuse, const sead::Color4f& specular,
+                              const sead::Color4f& ambient) const;
+    void drawPointLight(agl::DrawContext* context, s32 index, const sead::Vector3f& position,
+                        f32 radius, const sead::Color4f& diffuse,
+                        const sead::Color4f& specular) const;
+    void drawFog(agl::DrawContext* context, s32 index, f32 near, f32 far,
+                 const sead::Vector3f& position, const sead::Color4f& color) const;
+
+protected:
+    void postRead_() override;
+
+    EnvObjMgr* mpMgr;                                         // 0x38
+    agl::utl::Parameter<bool> mEnable;                        // 0x40
+    agl::utl::Parameter<sead::FixedSafeString<32>> mObjName;  // 0x60
+    s16 mType;                                                // 0xb0
+    u8 mFlags;                                                // 0xb2
+    agl::utl::Parameter<sead::FixedSafeString<32>> mGroup;    // 0xb8
+    s16 mGroupIndex;                                          // 0x108
+};
 
 }  // namespace agl::env
