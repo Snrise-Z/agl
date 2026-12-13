@@ -65,6 +65,7 @@ add_library(agl OBJECT
 
   include/postfx/aglBloom.h
   include/postfx/aglDepthOfField.h
+  include/postfx/aglFlareFilter.h
   include/postfx/aglGlareFilter.h
 
   include/shader_text/aglShaderTextClause.h
@@ -121,6 +122,7 @@ add_library(agl OBJECT
   src/lght/aglLocalReflection.cpp
 
   # Listed after aglParameter.cpp so its weak Parameter<> instantiations are kept.
+  src/postfx/aglFlareFilter.cpp
   src/postfx/aglGlareFilter.cpp
 )
 
