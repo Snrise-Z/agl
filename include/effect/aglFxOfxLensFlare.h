@@ -1,6 +1,12 @@
 #pragma once
 
+#include <basis/seadTypes.h>
+#include <gfx/seadColor.h>
+#include <math/seadVector.h>
+#include <prim/seadSafeString.h>
 #include "environment/aglEnvObj.h"
+#include "utility/aglParameter.h"
+#include "utility/aglParameterObj.h"
 
 namespace agl::fx {
 
@@ -10,11 +16,51 @@ public:
     // TODO
     class Preset {
     public:
+        class PresetElement {
+        public:
+            PresetElement(s32 index, agl::utl::IParameterObj* obj);
+
+        private:
+            agl::utl::Parameter<s32> mTextureIdx;                // 0x000
+            agl::utl::Parameter<s32> mTexture2Idx;               // 0x020
+            agl::utl::Parameter<f32> mPosition;                  // 0x040
+            agl::utl::Parameter<f32> mRotate;                    // 0x060
+            agl::utl::Parameter<f32> mIntensity;                 // 0x080
+            agl::utl::Parameter<bool> mIsSizeZoom;               // 0x0a0
+            agl::utl::Parameter<sead::Vector2f> mSize;           // 0x0c0
+            agl::utl::Parameter<sead::Color4f> mColor;           // 0x0e0
+            agl::utl::Parameter<s32> mBlendMode;                 // 0x108
+            agl::utl::Parameter<bool> mIsEnableDraw;             // 0x128
+            agl::utl::Parameter<bool> mIsEnableRotate;           // 0x148
+            agl::utl::Parameter<bool> mIsEnableRotateInv;        // 0x168
+            agl::utl::Parameter<bool> mIsEnableOccludedScaling;  // 0x188
+            agl::utl::Parameter<bool> mIsEnableOccludedDec;      // 0x1a8
+            agl::utl::Parameter<bool> mIsEnableOccludedAlpha;    // 0x1c8
+            agl::utl::Parameter<bool> mIsEnableRotatePos;        // 0x1e8
+            agl::utl::Parameter<f32> mRotatePosRate;             // 0x208
+            agl::utl::Parameter<bool> mIsEnableEdgeScaling;      // 0x228
+            agl::utl::Parameter<sead::Vector2f> mEdgeScaleRate;  // 0x248
+            agl::utl::Parameter<f32> mCenterPosScalingRate;      // 0x268
+            agl::utl::Parameter<f32> mCenterPosScalingPow;       // 0x288
+            agl::utl::Parameter<f32> mCenterPosAlphaRate;        // 0x2a8
+            agl::utl::Parameter<f32> mCenterPosAlphaPow;         // 0x2c8
+            agl::utl::Parameter<bool> mIsEnableOctagon;          // 0x2e8
+            agl::utl::Parameter<bool> mIsEnableAngleOcclusion;   // 0x308
+            agl::utl::Parameter<f32> mAngleCenter;               // 0x328
+            agl::utl::Parameter<f32> mAngleWidth;                // 0x348
+            agl::utl::Parameter<f32> mAnglePower;                // 0x368
+            s32 mIndex;                                          // 0x388
+            s32 mState;                                          // 0x38c
+        };
+
         static const env::TypeInfo* sTypeInfo;
     };
 
     static const env::TypeInfo* sTypeInfo;
 };
+
+static_assert(sizeof(OfxLensFlare::Preset::PresetElement) == 0x390,
+              "agl::fx::OfxLensFlare::Preset::PresetElement size mismatch");
 
 // TODO
 class OfxLensFlareDynamic {

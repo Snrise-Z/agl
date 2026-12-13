@@ -106,6 +106,7 @@ add_library(agl OBJECT
 
   src/environment/aglEnvObjSetMgr.cpp
 
+
   src/g3d/aglVertexFormatInfo.cpp
 
   src/utility/aglAtomicPtrArray.cpp
@@ -124,6 +125,7 @@ add_library(agl OBJECT
   # Listed after aglParameter.cpp so its weak Parameter<> instantiations are kept.
   src/postfx/aglFlareFilter.cpp
   src/postfx/aglGlareFilter.cpp
+  src/effect/aglFxOfxLensFlare.cpp
 )
 
 target_compile_options(agl PRIVATE -fno-exceptions)
