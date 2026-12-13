@@ -39,6 +39,7 @@ add_library(agl OBJECT
   include/detail/aglRootNode.h
   include/detail/aglShaderHolder.h
   include/detail/aglSurface.h
+  include/detail/aglTextureDataUtil.h
 
   include/driver/aglGraphicsDriverMgr.h
   include/driver/aglNVNMgr.h
@@ -97,6 +98,7 @@ add_library(agl OBJECT
   
   src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp
+  src/detail/aglTextureDataUtil.cpp
 
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
