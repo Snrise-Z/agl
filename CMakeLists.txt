@@ -57,9 +57,11 @@ add_library(agl OBJECT
   include/effect/aglFxCloudParam.h
   include/effect/aglFxOfxLensFlare.h
   include/g3d/aglNW4FToNN.h
+  include/g3d/aglTextureDataInitializerG3D.h
   include/g3d/aglVertexFormatInfo.h
   include/lght/aglLocalReflection.h
   include/postfx/aglBloom.h
+  include/postfx/aglBloomParameter.h
   include/postfx/aglDepthOfField.h
   include/postfx/aglFlareFilter.h
   include/postfx/aglGlareFilter.h
@@ -100,6 +102,7 @@ add_library(agl OBJECT
   src/common/aglGPUMemBlock.cpp
   src/common/aglInitialize.cpp
   src/common/aglShaderLocation.cpp
+  src/common/aglTextureData.cpp
   src/common/aglVertexBuffer.cpp
   src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp
@@ -109,7 +112,9 @@ add_library(agl OBJECT
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjBuffer.cpp
   src/environment/aglEnvObjSetMgr.cpp
+  src/g3d/aglTextureDataInitializerG3D.cpp
   src/g3d/aglVertexFormatInfo.cpp
+  src/postfx/aglBloomParameter.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglMultiFilterUnit.cpp
   src/utility/aglParameter.cpp
