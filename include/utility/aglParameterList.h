@@ -42,7 +42,7 @@ public:
 
     const char* getTagName();
     void createAttribute(sead::XmlElement* element, sead::Heap* heap) const;
-    void writeToXML(sead::XmlElement* element, sead::Heap* heap);
+    void writeToXML(sead::XmlElement* element, sead::Heap* heap) const;
     bool readFromXML(const sead::XmlElement& element, bool x);
 
     bool verify() const;

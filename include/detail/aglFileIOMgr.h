@@ -15,10 +15,16 @@ class NinHostIOFileDevice;
 class XmlDocument;
 }  // namespace sead
 
+namespace agl::utl {
+class IParameterIO;
+}
+
 namespace agl::detail {
 
 class FileIOMgr : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(FileIOMgr)
+    friend class agl::utl::IParameterIO;
+
 public:
     enum Flag {
         cFlagEnableCheckout = 1 << 0,

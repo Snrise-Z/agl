@@ -29,7 +29,7 @@ public:
     u32 getParamListSize() const { return mParamListSize; }
     IParameterObj* getNext() const { return mNext; }
 
-    void writeToXML(sead::XmlElement* element, sead::Heap* heap);
+    void writeToXML(sead::XmlElement* element, sead::Heap* heap) const;
     bool readFromXML(const sead::XmlElement& element, bool x);
     void createAttribute(sead::XmlElement* element, sead::Heap* heap) const;
     static const char* getTagName();
