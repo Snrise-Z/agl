@@ -10,6 +10,10 @@
 
 namespace agl {
 
+namespace detail {
+class PrivateResource;
+}  // namespace detail
+
 namespace g3d {
 class TextureDataInitializerG3D;
 class TextureUtilG3D;
@@ -18,6 +22,7 @@ class TextureUtilG3D;
 class TextureData {
     friend class g3d::TextureDataInitializerG3D;
     friend class g3d::TextureUtilG3D;
+    friend class detail::PrivateResource;
 
 public:
     class CompressToWork {

@@ -115,6 +115,7 @@ add_library(agl OBJECT
   include/utility/aglResParameter.h
   include/utility/aglScreenShotMgr.h
   include/utility/aglTextureDataEx.h
+  include/utility/aglTextureDataInitializerRAW.h
   include/utility/aglTextureMemoryAllocator.h
   include/utility/aglTrimming.h
   include/utility/aglVertexAttributeHolder.h

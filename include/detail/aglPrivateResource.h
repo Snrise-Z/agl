@@ -4,12 +4,18 @@
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 #include <prim/seadSafeString.h>
+#include "KingSystem/Utils/Types.h"
 #include "common/aglGPUMemBlock.h"
 
 namespace sead {
+class ArchiveFileDevice;
 class ArchiveRes;
 class Heap;
 }  // namespace sead
+
+namespace agl {
+class TextureSampler;
+}
 
 namespace agl::detail {
 
@@ -35,14 +41,21 @@ private:
     u8 _38[0x58 - 0x38];
     u32 _58{};
     void* _60{};
-    void* _68{};
-    void* _70{};
+    sead::ArchiveFileDevice* mArchiveFileDevice{};
+    sead::ArchiveRes* mArchiveRes{};
     sead::Heap* mDebugHeap{};
-    void* _80{};
-    void* _88{};
-    GPUMemBlock<u8> _90;
+    u8* mTextureSamplerBuffer{};
+    TextureSampler* mTextureSampler{};
+    GPUMemBlock<u8> mGPUMemBlock;
     void (*mDebugPrintFn)(const sead::SafeString& str) = debugPrintFn;
-    u8 _d0[0x100 - 0xd0];
+    // Pointer/size pairs that initialize() clears; no decompiled code reads them yet.
+    struct DebugBuffer {
+        void* mBuffer;  // 0x0
+        u32 mSize;      // 0x8
+    };
+    DebugBuffer mDebugBuffers[3];  // 0xd0
 };
+
+KSYS_CHECK_SIZE_NX150(PrivateResource, 0x100);
 
 }  // namespace agl::detail

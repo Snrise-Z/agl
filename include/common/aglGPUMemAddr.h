@@ -12,6 +12,10 @@ class Heap;
 namespace agl {
 class UniformBlock;
 
+namespace detail {
+class PrivateResource;
+}  // namespace detail
+
 class GPUMemAddrBase {
 public:
     GPUMemAddrBase() = default;
@@ -43,6 +47,7 @@ public:
 private:
     // UniformBlock fills the address in directly from a GPUMemVoidAddr.
     friend class UniformBlock;
+    friend class detail::PrivateResource;
 
     detail::MemoryPool* mMemoryPool = nullptr;
     int mAlignmentAddr = 0;
