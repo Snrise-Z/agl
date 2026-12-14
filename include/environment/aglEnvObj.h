@@ -49,10 +49,10 @@ public:
                            const sead::Matrix44f& mtx2, s32 index) const;
     virtual void callbackLoadData();
     virtual const sead::SafeString& getEnvObjName() const;
-    virtual const sead::SafeString& getGroupName() const;
-    virtual const sead::SafeString& getObjName() const;
-    virtual bool isHostIOEnabled() const;
-    virtual s32 getObjType() const;
+    virtual const sead::SafeString& getGroupName() const override;
+    virtual const sead::SafeString& getObjName() const override;
+    virtual bool isHostIOEnabled() const override;
+    virtual s32 getObjType() const override;
     virtual void copyFromImpl_(const EnvObj& other);
 
     void initialize_(s32 type, s32 index, EnvObjMgr* mgr, sead::Heap* heap);

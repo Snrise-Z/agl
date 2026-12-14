@@ -86,6 +86,9 @@ add_library(agl OBJECT
   include/utility/aglChangeFormat.h
   include/utility/aglColorCorrectionFilter.h
   include/utility/aglColorDrift.h
+  include/utility/aglContextParameterBufferImpl.h
+  include/utility/aglDebugPrimitiveMgr.h
+  include/utility/aglDebugTexture.h
   include/utility/aglDebugTextureDrawer.h
   include/utility/aglDevTools.h
   include/utility/aglDynamicTextureAllocator.h
@@ -139,7 +142,15 @@ add_library(agl OBJECT
   src/lght/aglSH.cpp
   src/postfx/aglBloomParameter.cpp
   src/utility/aglAtomicPtrArray.cpp
+  src/utility/aglContextParameterBufferImpl.cpp
+  src/utility/aglDebugPrimitiveMgr.cpp
+  src/utility/aglDebugTexture.cpp
+  src/utility/aglDebugTextureDrawer.cpp
+  src/utility/aglDebugTexturePage.cpp
+  src/utility/aglDebugTexturePageCleanUp.cpp
+  src/utility/aglDynamicTextureAllocator.cpp
   src/utility/aglImageFilter2D.cpp
+  src/utility/aglINamedObj.cpp
   src/utility/aglINamedObjIndexCallback.cpp
   src/utility/aglINamedObjMgr.cpp
   src/utility/aglMultiFilter.cpp
