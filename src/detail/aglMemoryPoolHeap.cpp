@@ -5,13 +5,6 @@
 
 namespace agl::detail {
 
-namespace {
-
-// Offset of the managed area of the heap that backs a memory pool.
-constexpr u64 cMemoryPoolHeapBaseOffset = 0x100000;
-
-}  // namespace
-
 void MemoryPoolHeap::pushBack(GPUMemBlockBase* block) {
     if (mpHead != nullptr)
         mpHead->addList(block);

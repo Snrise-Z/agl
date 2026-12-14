@@ -2,11 +2,23 @@
 
 #include <nn/os/os_TickTypes.h>
 #include <nvn/nvn_FuncPtrInline.h>
+#include <basis/seadNew.h>
 #include <gfx/nin/seadGraphicsNvn.h>
+#include <heap/seadHeap.h>
+#include <heap/seadSeparateHeap.h>
+#include "detail/aglMemoryPoolHeap.h"
 #include "detail/aglMemoryPoolVirtualMappingRequest.h"
 #include "driver/aglNVNMgr.h"
 
 namespace agl::detail {
+
+namespace {
+
+// Memory pool heaps track their allocations in blocks of this size.
+constexpr u64 cMemoryPoolBlockSize = 0x200;
+
+}  // namespace
+
 const MemoryPoolType MemoryPoolType::cInvalidPoolType(0);
 const MemoryPoolType MemoryPoolType::cValidPoolType(VALID_POOL_TYPE_VALUE);
 
@@ -136,6 +148,32 @@ void MemoryPool::finalize() {
         nvnMemoryPoolFinalize(&mDriverPool);
         mMemoryType = static_cast<u32>(mMemoryType) & 0x7fffffff;
     }
+}
+
+// NON_MATCHING: identical logic; the compiler assigns the manager and the management area size to
+// the other of the same two registers and merges the two stores that build the heap name temporary,
+// which makes the encoding one instruction shorter.
+MemoryPoolHeap* MemoryPoolHeap::create(u64 size, s32 alignment, u64 reservedSize,
+                                       s32 reservedAlignment, u64 minSize, u64 maxBlocks,
+                                       const MemoryPoolType& type,
+                                       GPUMemBlockMgrHeapEx* p_manager) {
+    u64 maxSize = sead::MathSizeT::max(size, minSize);
+    u64 blockCount = (maxSize - reservedSize < cMemoryPoolBlockSize) ?
+                         1 :
+                         sead::MathSizeT::min(maxSize / cMemoryPoolBlockSize, maxBlocks);
+
+    u64 mgmtSize = sead::SeparateHeap::getManagementAreaSize(blockCount);
+
+    MemoryPoolHeap* self = static_cast<MemoryPoolHeap*>(
+        p_manager->getHeap()->tryAlloc(mgmtSize + sizeof(MemoryPoolHeap), 8));
+    if (self == nullptr)
+        return nullptr;
+
+    void* buffer = p_manager->getHeap()->tryAlloc(maxSize, alignment);
+    if (buffer == nullptr)
+        return nullptr;
+
+    return new (self) MemoryPoolHeap(buffer, maxSize, mgmtSize, type, p_manager);
 }
 
 }  // namespace agl::detail
