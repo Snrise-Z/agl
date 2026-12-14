@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstring>
+#include <nvn/nvn.h>
+#include <nvn/nvn_FuncPtrInline.h>
 #include <prim/seadSafeString.h>
 #include "common/aglGPUCommon.hpp"
 #include "detail/aglSurface.h"
@@ -43,7 +46,9 @@ public:
     void initializeCubeMapArray(TextureFormat, u32, u32, u32, u32, TextureAttribute);
     void setImagePtr(GPUMemVoidAddr, u32);
     void setMipPtr(GPUMemVoidAddr);
+    void setCompSel(TextureCompSel, TextureCompSel, TextureCompSel, TextureCompSel);
     void setCompSelDefault();
+    void updateNVNtexture();
     void setMipLevelNum_(s32, bool);
     u16 getMinHeight_() const;
     u16 getMinSlice_() const;
@@ -59,14 +64,9 @@ public:
     void getDebugLabel() const;
 
 protected:
-    void* _0;
-    u32 _8;
-    u32 _c;
-    void* _10;
-    void* _18;
-    void* _20;
-    void* _28;
-    detail::Surface mSurface;
+    GPUMemVoidAddr mImageAddr;  // 0x0
+    GPUMemVoidAddr mMipAddr;    // 0x18
+    detail::Surface mSurface;   // 0x30
     TextureFormat mTextureFormat;
     // The texture owns this storage; mImageByteSize is the same bytes seen as the NVN texture id,
     // under the name the rest of agl refers to them by.

@@ -8,6 +8,7 @@ class RenderTargetColor : public TextureData {
 public:
     RenderTargetColor();
     RenderTargetColor(const TextureData&, u32, u32);
+    ~RenderTargetColor();
 
     void onApplyTextureData_();
     void initRegs_(u32) const;

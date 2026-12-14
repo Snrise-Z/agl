@@ -4,12 +4,15 @@
 #include "common/aglDisplayList.h"
 #include "common/aglShader.h"
 #include "common/aglShaderEnum.h"
+#include "common/aglUniformLocation.h"
 
 namespace sead {
 class Heap;
 }
 
 namespace agl {
+
+class DrawContext;
 
 class ShaderProgram {
 public:
@@ -36,15 +39,26 @@ public:
     const Shader& getShader(ShaderType) const;
     Shader* getShader(ShaderType);
 
+    void activate(DrawContext*, bool) const;
+
+    UniformLocation* getUniform(s32 index) const {
+        UniformLocation* location = mUniformLocations;
+        if (index < mUniformNum)
+            location = &mUniformLocations[index];
+        return location;
+    }
+
 private:
     u64* _8;
-    DisplayList mShaderDisplayList;  // _10
+    u8 mFlags;                       // 0x10
+    u8 _11[7];                       // 0x11
+    DisplayList mShaderDisplayList;  // 0x18
     u32 _278;
     u32 _27c;
     void* _280;
-    u32 _288;
+    u32 mUniformNum;  // 0x288
     u32 _28c;
-    void* _290;
+    UniformLocation* mUniformLocations;  // 0x290
     u32 _298;
     u32 _29c;
     void* _2a0;

@@ -5,6 +5,7 @@
 #include <math/seadBoundBox.h>
 #include <math/seadMatrix.h>
 #include <math/seadVector.h>
+#include "utility/aglImageFilter2D.h"
 
 namespace sead {
 class Camera;
@@ -24,13 +25,6 @@ class TextureData;
 class TextureSampler;
 
 namespace utl {
-
-// FIXME replace this with the proper include
-class ImageFilter2D {
-public:
-    enum Channel {};
-    enum GaussianKernel {};
-};
 
 namespace DevTools {
 enum CameraControlType {};

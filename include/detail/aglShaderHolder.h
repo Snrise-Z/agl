@@ -22,6 +22,7 @@ public:
 
     void initialize(sead::ArchiveRes* archiveRes, sead::Heap* heap);
     void setArchiveOptions(bool options) { mArchiveOptions = options; }
+    ShaderProgram* getShaderProgram(s32 index) const { return mShaderPrograms[index]; }
     sead::FormatFixedSafeString<1024> genMessage(sead::hostio::Context* context);
     void listenPropertyEvent(const sead::hostio::PropertyEvent* property_event);
 

@@ -85,4 +85,16 @@ enum class TextureAttribute {};
 
 enum class MultiSampleType {};
 
+// Selects which component of the source texture a shader reads and where the value is written.
+// The values match the component selection encoding used by the NVN texture builder: a fixed
+// zero/one or the R/G/B/A channel of the source texture.
+enum class TextureCompSel {
+    cTextureCompSel_Zero = 0,
+    cTextureCompSel_One = 1,
+    cTextureCompSel_R = 2,
+    cTextureCompSel_G = 3,
+    cTextureCompSel_B = 4,
+    cTextureCompSel_A = 5,
+};
+
 }  // namespace agl

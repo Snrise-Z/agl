@@ -24,6 +24,7 @@ add_library(agl OBJECT
   include/common/aglShaderCompileInfo.h
   include/common/aglShaderEnum.h
   include/common/aglShaderLocation.h
+  include/common/aglUniformLocation.h
   include/common/aglShaderProgram.h
   include/common/aglShaderProgramArchive.h
   include/common/aglTextureData.h
@@ -31,6 +32,7 @@ add_library(agl OBJECT
   include/common/aglTextureEnum.h
   include/common/aglTextureFormatInfo.h
   include/common/aglVertexBuffer.h
+  include/detail/aglCompSel.h
   include/detail/aglDynamicUniformBlock.h
   include/detail/aglFileIOMgr.h
   include/detail/aglGPUMemBlockMgr.h
@@ -87,7 +89,9 @@ add_library(agl OBJECT
   include/utility/aglDebugTextureDrawer.h
   include/utility/aglDevTools.h
   include/utility/aglDynamicTextureAllocator.h
+  include/utility/aglDynamicTextureCache.h
   include/utility/aglExpandFilter.h
+  include/utility/aglImageFilter2D.h
   include/utility/aglINamedObjIndexCallback.h
   include/utility/aglMultiFilter.h
   include/utility/aglMultiFilterUnit.h
@@ -109,6 +113,7 @@ add_library(agl OBJECT
   include/utility/aglVertexAttributeHolder.h
   src/common/aglGPUMemBlock.cpp
   src/common/aglInitialize.cpp
+  src/common/aglRenderTarget.cpp
   src/common/aglShaderLocation.cpp
   src/common/aglTextureData.cpp
   src/common/aglVertexBuffer.cpp
@@ -133,6 +138,8 @@ add_library(agl OBJECT
   src/lght/aglSH.cpp
   src/postfx/aglBloomParameter.cpp
   src/utility/aglAtomicPtrArray.cpp
+  src/utility/aglImageFilter2D.cpp
+  src/utility/aglMultiFilter.cpp
   src/utility/aglMultiFilterUnit.cpp
   src/utility/aglParameter.cpp
   src/utility/aglParameterIO.cpp

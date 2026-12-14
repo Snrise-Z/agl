@@ -31,6 +31,12 @@ public:
                u32 stencil) const override;
     void bindImpl_(sead::DrawContext* draw_context) const override;
 
+    RenderTargetColor* getRenderTargetColor(s32 index) const { return mRenderTargetColor[index]; }
+    RenderTargetDepth* getRenderTargetDepth() const { return mRenderTargetDepth; }
+    void setRenderTargetColor(s32 index, RenderTargetColor* color) {
+        mRenderTargetColor[index] = color;
+    }
+
     void initialize_();
     void setRenderTargetColorNullAll();
     void adjustPhysicalAreaAndVirtualSizeFromColorTarget(u32 color_index);

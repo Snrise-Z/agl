@@ -15,6 +15,7 @@ public:
     void setRegisterLocation(ShaderType, s32);
 
     s8 getLocation(ShaderType type) const { return mLocation[type]; }
+    bool isValid() const { return mRawLocation != -1; }
 
 private:
     union {
