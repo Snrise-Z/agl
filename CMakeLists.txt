@@ -104,6 +104,8 @@ add_library(agl OBJECT
   include/utility/aglINamedObjIndexCallback.h
   include/utility/aglINamedObjMgr.h
   include/utility/aglMultiFilter.h
+  include/utility/aglMultiFilterDrawContext.h
+  include/utility/aglMultiFilterResultInfo.h
   include/utility/aglMultiFilterUnit.h
   include/utility/aglParameter.h
   include/utility/aglParameterCurve.hpp
