@@ -118,6 +118,7 @@ add_library(agl OBJECT
   src/environment/aglEnvObjSetMgr.cpp
   src/g3d/aglModelShaderAttribute.cpp
   src/g3d/aglModelShaderSampler.cpp
+  src/g3d/aglNW4FToNN.cpp
   src/g3d/aglTextureDataInitializerG3D.cpp
   src/g3d/aglVertexFormatInfo.cpp
   src/postfx/aglBloomParameter.cpp

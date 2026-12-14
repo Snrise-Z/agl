@@ -8,7 +8,8 @@ class ResFile;
 
 namespace nn::gfx {
 class ResTexture;
-}
+class ResTextureFile;
+}  // namespace nn::gfx
 
 namespace agl::g3d {
 
@@ -17,9 +18,14 @@ public:
     static void Setup(nn::g3d::ResFile*);
     static void Cleanup(nn::g3d::ResFile*);
     static s32 GetTextureIndex(const nn::g3d::ResFile*, const char*);
+    static s32 GetTextureCount(const nn::g3d::ResFile*);
     static nn::gfx::ResTexture& GetTexture(nn::g3d::ResFile*, s32);
     static nn::gfx::ResTexture& GetTexture(nn::g3d::ResFile*, const char*);
     static bool BindTexture(nn::g3d::ResFile*, const nn::g3d::ResFile*);
+
+private:
+    static nn::gfx::ResTextureFile* getResTextureFile(nn::g3d::ResFile*);
+    static nn::gfx::ResTextureFile* getResTextureFile(const nn::g3d::ResFile*);
 };
 
 }  // namespace agl::g3d
