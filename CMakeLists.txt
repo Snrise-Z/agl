@@ -58,6 +58,8 @@ add_library(agl OBJECT
   include/driver/aglNVNimage.h
   include/driver/aglNVNsampler.h
   include/driver/aglNVNtexture.h
+  include/effect/aglFxRadialBlur.h
+  include/effect/aglFxVolumeMask.h
   include/environment/aglEnvObj.h
   include/environment/aglEnvObjBuffer.h
   include/environment/aglEnvObjMgr.h
@@ -69,9 +71,14 @@ add_library(agl OBJECT
   include/effect/aglFxCloud.h
   include/effect/aglFxCloudParam.h
   include/effect/aglFxOfxLensFlare.h
+  include/g3d/aglMaterialAnimObj.h
+  include/g3d/aglMaterialObj.h
   include/g3d/aglModelShaderAttribute.h
   include/g3d/aglModelShaderSampler.h
   include/g3d/aglNW4FToNN.h
+  include/g3d/aglResMaterial.h
+  include/g3d/aglResMaterialAnim.h
+  include/g3d/aglResTexture.h
   include/g3d/aglResTextureDataEx.h
   include/g3d/aglShapeObj.h
   include/g3d/aglTextureDataInitializerG3D.h
@@ -80,6 +87,8 @@ add_library(agl OBJECT
   include/lght/aglLocalLightMapObj.h
   include/lght/aglLocalReflection.h
   include/lght/aglSH.h
+  include/nn/g3d/MaterialAnimObj.h
+  include/nn/g3d/MaterialObjData.h
   include/postfx/aglBloom.h
   include/postfx/aglBloomParameter.h
   include/postfx/aglDepthOfField.h
@@ -149,12 +158,20 @@ add_library(agl OBJECT
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
+  src/effect/aglFxRadialBlur.cpp
+  src/effect/aglFxVolumeMask.cpp
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjBuffer.cpp
   src/environment/aglEnvObjSetMgr.cpp
+  src/g3d/aglMaterialAnimObj.cpp
+  src/g3d/aglMaterialObj.cpp
   src/g3d/aglModelShaderAttribute.cpp
   src/g3d/aglModelShaderSampler.cpp
   src/g3d/aglNW4FToNN.cpp
+  src/g3d/aglResMaterial.cpp
+  src/g3d/aglResMaterialAnim.cpp
+  src/g3d/aglResTexture.cpp
+  src/g3d/aglResTextureDataEx.cpp
   src/g3d/aglShapeObj.cpp
   src/g3d/aglTextureDataInitializerG3D.cpp
   src/g3d/aglTextureUtilG3D.cpp
