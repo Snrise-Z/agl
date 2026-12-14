@@ -28,10 +28,10 @@ add_library(agl OBJECT
   include/common/aglShaderCompileInfo.h
   include/common/aglShaderEnum.h
   include/common/aglShaderLocation.h
+  include/common/aglShaderStorageBlockLocation.h
   include/common/aglUniformLocation.h
   include/common/aglShaderProgram.h
   include/common/aglShaderProgramArchive.h
-  include/common/aglShaderStorageBlockLocation.h
   include/common/aglTGAFooter.h
   include/common/aglTGAHeader.h
   include/common/aglTextureData.h

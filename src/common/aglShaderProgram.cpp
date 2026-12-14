@@ -192,4 +192,83 @@ void ShaderProgram::createImageLocation(s32 num, sead::Heap* heap) {
         variation.mImageLocations.tryAllocBuffer(num, heap);
 }
 
+ShaderProgram::VariationBuffer::~VariationBuffer() {
+    mVariations.freeBuffer();
+
+    for (Macro& macro : mMacros)
+        macro.mValues.freeBuffer();
+
+    mMacros.freeBuffer();
+}
+
+// NON_MATCHING: identical loops and operations; only the register allocation of the macro stride
+// accumulation loop differs (the induction variables are held in different registers).
+void ShaderProgram::VariationBuffer::create(sead::Heap* heap) {
+    const s32 num_macros = mMacros.getSize();
+    if (num_macros != 0) {
+        s32 num_programs = 1;
+        for (s32 i = 0; i < num_macros; ++i) {
+#pragma clang loop unroll(disable)
+            for (s32 j = i + 1; j < num_macros; ++j)
+                mMacros(i).mVariationNum *= mMacros[j].mValues.getSize();
+
+            num_programs *= mMacros(i).mValues.getSize();
+        }
+
+        if (num_programs > 1)
+            mVariations.tryAllocBuffer(num_programs - 1, heap);
+    }
+
+    s32 index = 0;
+    for (ShaderProgram& program : mVariations) {
+        VariationBufferHolder* holder = mProgram->mVariationBuffer;
+        program.mVariationIndex = ++index;
+        program.mVariationBuffer = holder;
+        program.mShaderDisplayList.setDisplayName(holder->mName.cstr());
+    }
+}
+
+// NON_MATCHING: the same operations in the same order; only the stack frame layout, register
+// allocation and instruction scheduling differ (the macro stride is reused instead of reloaded).
+s32 ShaderProgram::VariationBuffer::searchShaderProgramIndex(s32 num_names,
+                                                             const char* const* names,
+                                                             const char* const* values,
+                                                             s32 index) const {
+    // Number of macros a variation buffer can hold. The caller guarantees that the macro
+    // count never exceeds this value.
+    constexpr s32 cMaxMacroNum = 32;
+
+    const s32 num_macros = mMacros.getSize();
+    s32 indices[cMaxMacroNum];
+
+    if (index == -1) {
+        for (s32 i = 0; i < num_macros; ++i)
+            indices[i] = 0;
+    } else {
+        for (s32 i = 0; i < num_macros; ++i) {
+            indices[i] = index / mMacros(i).mVariationNum;
+            index -= mMacros(i).mVariationNum * indices[i];
+        }
+    }
+
+    for (s32 i = 0; i < num_macros; ++i) {
+        for (s32 j = 0; j < num_names; ++j) {
+            if (mMacros(i).mName == names[j]) {
+                for (s32 k = 0; k < mMacros(i).mValues.getSize(); ++k) {
+                    if (mMacros(i).mValues[k] == values[j]) {
+                        indices[i] = k;
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    s32 result = 0;
+    for (s32 i = 0; i < num_macros; ++i)
+        result += indices[i] * mMacros(i).mVariationNum;
+    return result;
+}
+
 }  // namespace agl

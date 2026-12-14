@@ -49,6 +49,7 @@ public:
         void createMacro(s32, const sead::SafeString&, const sead::SafeString&, s32, sead::Heap*);
         void setMacroValue(s32, s32, const sead::SafeString&);
         void create(sead::Heap*);
+        s32 searchShaderProgramIndex(s32, const char* const*, const char* const*, s32) const;
 
         friend class ShaderProgram;
 
