@@ -1,7 +1,10 @@
 #include "utility/aglParameterObj.h"
 #include <basis/seadRawPrint.h>
 #include <prim/seadFormatPrint.h>
+#include "Game/seadXmlElement.h"
+#include "Game/seadXmlUtil.h"
 #include "utility/aglParameter.h"
+#include "utility/aglParameterList.h"
 
 namespace agl::utl {
 
@@ -227,6 +230,69 @@ void IParameterObj::copyLerp_(ParameterBase* first, ParameterBase* last,
         src1 = src1->mNext;
         src2 = src2->mNext;
     }
+}
+
+void IParameterObj::writeToXML(sead::XmlElement* element, sead::Heap* heap) const {
+    if (!preWrite_())
+        return;
+
+    sead::XmlElement* child =
+        sead::XmlUtil::createBackChildAndSetupElement(element, "param_array", "", heap);
+    child->expandAttributeList(1, heap);
+    child->addAttribute(ParameterBase::getAttributeNameString(),
+                        sead::SafeString(sead::SafeString::cEmptyString), heap);
+
+    for (auto* param = mParamListHead; param; param = param->mNext)
+        param->writeToXML(child, heap);
+
+    postWrite_();
+}
+
+void IParameterObj::applyResParameterObj_(bool interpolate, ResParameterObj obj1,
+                                          ResParameterObj obj2, f32 t, IParameterList* list) {
+    if (!preRead_())
+        return;
+
+    for (auto* param = mParamListHead; param; param = param->mNext) {
+        const u32 hash = param->getNameHash();
+
+        ResParameter res1 = {};
+        if (obj1.ptr()) {
+            const s32 index1 = obj1.searchIndex(hash);
+            if (index1 != -1)
+                res1 = obj1.getResParameter(index1);
+        }
+
+        if (!interpolate || !param->isInterpolatable()) {
+            if (res1.ptr()) {
+                param->applyResource(res1);
+            } else if (list) {
+                list->callbackNotAppliable_(this, param, obj1);
+                if (list->getParent())
+                    list->getParent()->callbackNotAppliable_(this, param, obj1);
+            }
+        } else {
+            ResParameter res2 = {};
+            if (obj2.ptr()) {
+                const s32 index2 = obj2.searchIndex(hash);
+                if (index2 != -1)
+                    res2 = obj2.getResParameter(index2);
+            }
+
+            if (res1.ptr() && res2.ptr()) {
+                param->makeZero();
+                param->applyResource(res1, 1.0f - t);
+                param->applyResource(res2, t);
+            } else if (list) {
+                list->callbackNotInterpolatable_(this, param, obj1, obj2, res1, res2, t);
+                if (list->getParent())
+                    list->getParent()->callbackNotInterpolatable_(this, param, obj1, obj2, res1,
+                                                                  res2, t);
+            }
+        }
+    }
+
+    postRead_();
 }
 
 }  // namespace agl::utl

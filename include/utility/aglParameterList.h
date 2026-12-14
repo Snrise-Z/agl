@@ -41,7 +41,7 @@ public:
     bool isComplete(ResParameterList res, bool) const;
 
     const char* getTagName();
-    void createAttribute(sead::XmlElement* element, sead::Heap* heap) const;
+    sead::XmlElement* createAttribute(sead::XmlElement* element, sead::Heap* heap) const;
     void writeToXML(sead::XmlElement* element, sead::Heap* heap) const;
     bool readFromXML(const sead::XmlElement& element, bool x);
 
@@ -60,6 +60,8 @@ public:
 #endif
 
 protected:
+    friend class IParameterObj;
+
     virtual bool preWrite_() const { return true; }
     virtual void postWrite_() const {}
     virtual bool preRead_() { return true; }

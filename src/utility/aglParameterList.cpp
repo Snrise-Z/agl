@@ -2,6 +2,8 @@
 #include <basis/seadRawPrint.h>
 #include <prim/seadFormatPrint.h>
 #include <prim/seadSafeString.h>
+#include "Game/seadXmlElement.h"
+#include "Game/seadXmlUtil.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterObj.h"
 #include "utility/aglParameterStringMgr.h"
@@ -152,6 +154,16 @@ sead::SafeString IParameterList::getName() const {
 #else
     return sead::SafeString::cEmptyString;
 #endif
+}
+
+sead::XmlElement* IParameterList::createAttribute(sead::XmlElement* element,
+                                                  sead::Heap* heap) const {
+    sead::XmlElement* child =
+        sead::XmlUtil::createBackChildAndSetupElement(element, "param_list", "", heap);
+    child->expandAttributeList(1, heap);
+    child->addAttribute(ParameterBase::getAttributeNameString(),
+                        sead::SafeString(sead::SafeString::cEmptyString), heap);
+    return child;
 }
 
 const char* IParameterList::getTagName() {
@@ -334,6 +346,24 @@ void IParameterList::applyResParameterList_(bool interpolate, ResParameterList l
     }
 
     postRead_();
+}
+
+void IParameterList::writeToXML(sead::XmlElement* element, sead::Heap* heap) const {
+    if (!preWrite_())
+        return;
+
+    sead::XmlElement* child =
+        sead::XmlUtil::createBackChildAndSetupElement(element, "param_list", "", heap);
+    child->expandAttributeList(1, heap);
+    child->addAttribute(ParameterBase::getAttributeNameString(),
+                        sead::SafeString(sead::SafeString::cEmptyString), heap);
+
+    for (auto* obj = mpChildObjHead; obj; obj = obj->mNext)
+        obj->writeToXML(child, heap);
+    for (auto* list = mpChildListHead; list; list = list->mNext)
+        list->writeToXML(child, heap);
+
+    postWrite_();
 }
 
 }  // namespace agl::utl

@@ -8,8 +8,8 @@ class INamedObjIndex;
 // agl::env::EnvObjSet.
 class INamedObjIndexCallback {
 public:
-    virtual void callbackSyncNameToIndex(INamedObjIndex*) {}
-    virtual void callbackSyncIndexToName(INamedObjIndex*) {}
+    virtual void callbackSyncNameToIndex(INamedObjIndex* obj);
+    virtual void callbackSyncIndexToName(INamedObjIndex* obj);
 };
 
 }  // namespace agl::utl

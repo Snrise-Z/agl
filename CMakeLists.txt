@@ -93,6 +93,7 @@ add_library(agl OBJECT
   include/utility/aglExpandFilter.h
   include/utility/aglImageFilter2D.h
   include/utility/aglINamedObjIndexCallback.h
+  include/utility/aglINamedObjMgr.h
   include/utility/aglMultiFilter.h
   include/utility/aglMultiFilterUnit.h
   include/utility/aglParameter.h
@@ -139,6 +140,8 @@ add_library(agl OBJECT
   src/postfx/aglBloomParameter.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglImageFilter2D.cpp
+  src/utility/aglINamedObjIndexCallback.cpp
+  src/utility/aglINamedObjMgr.cpp
   src/utility/aglMultiFilter.cpp
   src/utility/aglMultiFilterUnit.cpp
   src/utility/aglParameter.cpp
@@ -146,6 +149,8 @@ add_library(agl OBJECT
   src/utility/aglParameterList.cpp
   src/utility/aglParameterObj.cpp
   src/utility/aglParameterStringMgr.cpp
+  src/utility/aglPrimitiveShape.cpp
+  src/utility/aglPrimitiveTexture.cpp
   src/utility/aglPrimitiveVertex.cpp
   src/utility/aglResParameter.cpp
   src/utility/aglScreenShotMgr.cpp
