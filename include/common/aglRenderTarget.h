@@ -4,6 +4,8 @@
 
 namespace agl {
 
+class DrawContext;
+
 class RenderTargetColor : public TextureData {
 public:
     RenderTargetColor();
@@ -12,6 +14,7 @@ public:
 
     void onApplyTextureData_();
     void initRegs_(u32) const;
+    void invalidateGPUCache(DrawContext* draw_context) const;
 
 private:
     s32 _128;

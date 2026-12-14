@@ -120,6 +120,7 @@ add_library(agl OBJECT
   include/utility/aglVertexAttributeHolder.h
   src/common/aglGPUMemBlock.cpp
   src/common/aglInitialize.cpp
+  src/common/aglRenderBuffer.cpp
   src/common/aglRenderTarget.cpp
   src/common/aglShaderLocation.cpp
   src/common/aglTextureData.cpp

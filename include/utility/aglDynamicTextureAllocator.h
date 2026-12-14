@@ -4,8 +4,10 @@
 #include <container/seadBuffer.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
+#include <prim/seadSafeString.h>
 #include <thread/seadCriticalSection.h>
 #include "common/aglDisplayList.h"
+#include "common/aglTextureEnum.h"
 #include "utility/aglTextureMemoryAllocator.h"
 
 namespace sead {
@@ -13,8 +15,9 @@ class Heap;
 }
 
 namespace agl {
+class DrawContext;
 class TextureData;
-}
+}  // namespace agl
 
 namespace agl::utl {
 
@@ -24,6 +27,8 @@ class DynamicTextureAllocator : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(DynamicTextureAllocator)
 
 public:
+    enum class AllocateType {};
+
     class Context {
     public:
         sead::Buffer<TextureMemoryAllocator> mAllocators;  // 0x0
@@ -40,6 +45,16 @@ public:
 
     void initialize(s32 max_texture_count, u64 texture_alloc_size, u64 heap_size, sead::Heap* heap,
                     sead::Heap* debug_heap);
+
+    TextureData* alloc(DrawContext* draw_context, const sead::SafeString& name,
+                       TextureFormat format, u32 width, u32 height, u32 depth,
+                       GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
+                       bool arg2);
+    TextureData* alloc_(DrawContext* draw_context, Context* context, const sead::SafeString& name,
+                        TextureFormat format, TextureType texture_type, u32 width, u32 height,
+                        u32 depth, MultiSampleType multisample_type, u32 array_size,
+                        GPUMemVoidAddr* gpu_mem_addr, bool arg1, AllocateType allocate_type,
+                        bool arg2, bool arg3);
 
     void free(const agl::TextureData* texture_data);
 

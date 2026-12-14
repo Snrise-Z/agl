@@ -1,5 +1,6 @@
 #include "utility/aglDynamicTextureAllocator.h"
 
+#include <mc/seadCoreInfo.h>
 #include "detail/aglRootNode.h"
 
 namespace agl::utl {
@@ -12,5 +13,15 @@ DynamicTextureAllocator::DynamicTextureAllocator() {
 }
 
 SEAD_SINGLETON_DISPOSER_IMPL(DynamicTextureAllocator)
+
+TextureData* DynamicTextureAllocator::alloc(DrawContext* draw_context, const sead::SafeString& name,
+                                            TextureFormat format, u32 width, u32 height, u32 depth,
+                                            GPUMemVoidAddr* gpu_mem_addr,
+                                            AllocateType allocate_type, bool, bool arg2) {
+    s32 core_id = sead::CoreInfo::getCurrentCoreId();
+    return alloc_(draw_context, &mContexts[core_id], name, format, TextureType::cTextureType_2D,
+                  width, height, depth, static_cast<MultiSampleType>(0), 1, gpu_mem_addr, true,
+                  allocate_type, false, arg2);
+}
 
 }  // namespace agl::utl

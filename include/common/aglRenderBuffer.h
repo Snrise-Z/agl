@@ -42,6 +42,7 @@ public:
     void adjustPhysicalAreaAndVirtualSizeFromColorTarget(u32 color_index);
     void invalidateGPUCache(DrawContext* draw_context) const;
     void bind_(DrawContext* draw_context, u16 bitmap) const;
+    void drawFlipYGL_(DrawContext* draw_context, bool flip_x, bool flip_y) const;
 
 private:
     RenderTargetColor* mRenderTargetColor[8];

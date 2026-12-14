@@ -22,6 +22,8 @@ public:
     void nvnMemoryPoolInitialize(NVNmemoryPool* pool, const NVNmemoryPoolBuilder* builder);
     void setMemoryPoolSettingTexture(sead::BitFlag<u32>* flags) const;
 
+    void invalidateGPUCacheColor(agl::DrawContext* draw_context, s32 texture_index) const;
+
     void initialize(sead::Heap* heap, sead::Heap* debug_heap);
 };
 
