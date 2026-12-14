@@ -211,6 +211,7 @@ add_library(agl OBJECT
   src/utility/aglMultiFilter.cpp
   src/utility/aglMultiFilterUnit.cpp
   src/utility/aglParameter.cpp
+  src/utility/aglParameterCurve.cpp
   src/utility/aglParameterIO.cpp
   src/utility/aglParameterList.cpp
   src/utility/aglParameterObj.cpp
