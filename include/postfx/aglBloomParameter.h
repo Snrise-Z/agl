@@ -48,9 +48,9 @@ private:
     utl::Parameter<f32> mLuminanceIntensity;           // 0x4d8
     utl::Parameter<f32> mAspect;                       // 0x4f8
     utl::Parameter<f32> mClampedLuminance;             // 0x518
-    u32 _538 = 0;                                      // 0x538
+    s32 mLuminanceType = 0;                            // 0x538
     u16 _53c = 0;                                      // 0x53c
-    f32 _540[3];                                       // 0x540
+    f32 mLuminanceWeights[3];                          // 0x540
 };
 
 static_assert(sizeof(BloomParameter) == 0x550);
