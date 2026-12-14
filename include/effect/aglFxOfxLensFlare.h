@@ -1,9 +1,13 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <container/seadPtrArray.h>
 #include <gfx/seadColor.h>
 #include <math/seadVector.h>
 #include <prim/seadSafeString.h>
+
+#include "KingSystem/Graphics/aglFxOfxBase.h"
+#include "KingSystem/Utils/Types.h"
 #include "environment/aglEnvObj.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterObj.h"
@@ -14,7 +18,7 @@ namespace agl::fx {
 class OfxLensFlare {
 public:
     // TODO
-    class Preset {
+    class Preset : public OfxBase::PresetBase {
     public:
         class PresetElement {
         public:
@@ -53,8 +57,46 @@ public:
             s32 mState;                                          // 0x38c
         };
 
+        /// The lens center position and billboard base axis of one view.
+        class CenterPos {
+        public:
+            CenterPos(s32 index, agl::utl::IParameterObj* obj)
+                : mCenterPos(sead::Vector2f::zero,
+                             sead::FormatFixedSafeString<256>("CenterPos%d", index),
+                             "視点毎のレンズ中心位置", obj),
+                  mBaseAxis(0, sead::FormatFixedSafeString<256>("BaseAxis%d", index),
+                            "ビルボード向きの基準軸", obj),
+                  mIndex(index) {}
+
+        private:
+            agl::utl::Parameter<sead::Vector2f> mCenterPos;  // 0x00
+            agl::utl::Parameter<s32> mBaseAxis;              // 0x20
+            s32 mIndex;                                      // 0x40
+        };
+        KSYS_CHECK_SIZE_NX150(CenterPos, 0x48);
+
+        Preset();
+        ~Preset() override;
+
+        SEAD_RTTI_OVERRIDE(OfxLensFlare::Preset, OfxBase::PresetBase)
+
+        s32 getTypeID() const override;
+        void initializeOfxImpl_(const OfxBase::PresetBase::CreateArg& arg,
+                                sead::Heap* heap) override;
+        virtual s32 getMaxElementNum() const;
+
         static const env::TypeInfo* sTypeInfo;
+
+    private:
+        sead::PtrArray<PresetElement> mElements;      // 0x2e8
+        sead::PtrArray<CenterPos> mCenterPos;         // 0x2f8
+        agl::utl::Parameter<f32> mSizeBaseScale;      // 0x308
+        agl::utl::Parameter<s32> mCoreOcclusionType;  // 0x328
+        agl::utl::Parameter<s32> mScrEdgeType;        // 0x348
+        agl::utl::Parameter<f32> mScrEdgePow;         // 0x368
+        agl::utl::Parameter<f32> mScrEdgeFlash;       // 0x388
     };
+    KSYS_CHECK_SIZE_NX150(Preset, 0x3a8);
 
     static const env::TypeInfo* sTypeInfo;
 };

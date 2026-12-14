@@ -1,5 +1,7 @@
 #include "effect/aglFxOfxLensFlare.h"
 
+#include <basis/seadNew.h>
+
 namespace agl::fx {
 
 OfxLensFlare::Preset::PresetElement::PresetElement(s32 index, agl::utl::IParameterObj* obj)
@@ -56,5 +58,48 @@ OfxLensFlare::Preset::PresetElement::PresetElement(s32 index, agl::utl::IParamet
       mAnglePower(1.0f, sead::FormatFixedSafeString<256>("AnglePower%d", index), "角度遮蔽のカーブ",
                   obj),
       mIndex(index), mState(0) {}
+
+OfxLensFlare::Preset::Preset()
+    : mSizeBaseScale(100.0f, "SizeBaseScale", "サイズを奥行で拡縮する場合の基準スケール", this),
+      mCoreOcclusionType(0, "CoreOcclusionType", "コア遮蔽率の扱い", this),
+      mScrEdgeType(0, "ScrEdgeType", "画面端の扱い", this),
+      mScrEdgePow(1.0f, "ScrEdgePow", "画面端率の具合", this),
+      mScrEdgeFlash(10.0f, "ScrEdgeFlash", "画面端でフラッシュする強さ", this) {}
+
+OfxLensFlare::Preset::~Preset() {
+    for (s32 i = 0; i < mCenterPos.size(); ++i)
+        delete mCenterPos[i];
+    mCenterPos.freeBuffer();
+
+    for (s32 i = 0; i < mElements.size(); ++i)
+        delete mElements[i];
+    mElements.freeBuffer();
+}
+
+void OfxLensFlare::Preset::initializeOfxImpl_(const OfxBase::PresetBase::CreateArg& arg,
+                                              sead::Heap* heap) {
+    s32 element_num = getMaxElementNum();
+    mElements.allocBuffer(element_num, heap, sizeof(void*));
+    for (s32 i = 0; i < element_num; ++i) {
+        PresetElement* element = new (heap) PresetElement(i, this);
+        mElements.pushBack(element);
+    }
+
+    mCenterPos.allocBuffer(arg.mNumViews, heap, sizeof(void*));
+    for (s32 i = 0; i < arg.mNumViews; ++i) {
+        CenterPos* center_pos = new (heap) CenterPos(i, this);
+        mCenterPos.pushBack(center_pos);
+    }
+}
+
+s32 OfxLensFlare::Preset::getTypeID() const {
+    return sTypeInfo->id;
+}
+
+s32 OfxLensFlare::Preset::getMaxElementNum() const {
+    return 20;
+}
+
+const env::TypeInfo* OfxLensFlare::Preset::sTypeInfo = nullptr;
 
 }  // namespace agl::fx
