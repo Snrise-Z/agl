@@ -27,6 +27,7 @@ public:
     };
 
     TextureData();
+    ~TextureData() { mTexture.~NVNtexture_(); }
 
     void initialize_(TextureType, TextureFormat, u32, u32, u32, u32, TextureAttribute,
                      MultiSampleType, bool);
@@ -59,8 +60,15 @@ protected:
     void* _28;
     detail::Surface mSurface;
     TextureFormat mTextureFormat;
-    u8 _58[0x118 - 0x58];
-    u32 mImageByteSize;       // 0x118
+    // The texture owns this storage; mImageByteSize is the same bytes seen as the NVN texture id,
+    // under the name the rest of agl refers to them by.
+    union {
+        driver::NVNtexture_ mTexture;  // 0x58
+        struct {
+            u8 _58[0x118 - 0x58];
+            u32 mImageByteSize;  // 0x118
+        };
+    };
     const char* mDebugLabel;  // 0x120, "agl::TextureData string"
 };
 

@@ -53,6 +53,8 @@ add_library(agl OBJECT
   include/environment/aglFog.h
   include/environment/aglLight.h
   include/environment/aglProjector.h
+  include/effect/aglFxCloud.h
+  include/effect/aglFxCloudParam.h
   include/effect/aglFxOfxLensFlare.h
   include/g3d/aglNW4FToNN.h
   include/g3d/aglVertexFormatInfo.h
@@ -124,6 +126,7 @@ add_library(agl OBJECT
   src/lght/aglLocalReflection.cpp
   src/postfx/aglFlareFilter.cpp
   src/postfx/aglGlareFilter.cpp
+  src/effect/aglFxCloud.cpp
   src/effect/aglFxOfxLensFlare.cpp
 )
 

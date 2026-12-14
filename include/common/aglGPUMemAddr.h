@@ -1,5 +1,7 @@
 #pragma once
 
+#include <nn/gfx/gfx_Types.h>
+#include <nvn/nvn_FuncPtrInline.h>
 #include "common/aglGPUMemBlock.h"
 #include "detail/aglMemoryPoolHeap.h"
 
@@ -10,7 +12,7 @@ class Heap;
 namespace agl {
 class GPUMemAddrBase {
 public:
-    GPUMemAddrBase() {}
+    GPUMemAddrBase() = default;
     GPUMemAddrBase(const GPUMemAddrBase& other, int alignmentOffset)
         : mMemoryPool(other.mMemoryPool), mAlignmentAddr(other.mAlignmentAddr + alignmentOffset),
           mMemoryBlock(other.mMemoryBlock) {}
@@ -19,10 +21,18 @@ public:
     u32 verify_() const;
     void deleteGPUMemBlock() const;
     void invalidate();
-    u32 getAlignmentAddress() const;
+
+    u8* getAlignmentAddress() const {
+        void* addr = mMemoryPool;
+        if (addr != nullptr)
+            addr = nvnMemoryPoolMap(reinterpret_cast<const NVNmemoryPool*>(addr));
+
+        return reinterpret_cast<u8*>(addr) + static_cast<u32>(mAlignmentAddr);
+    }
+
     void setByteOffsetByPtr(void* ptr);
     void roundUp(int addr);
-    void flushCPUCache(u64);
+    void flushCPUCache(u64) const;
     void invalidateCPUCache(u64) const;
 
     bool isValid() const { return mMemoryPool != nullptr; }
