@@ -87,6 +87,16 @@ add_library(agl OBJECT
   include/lght/aglLocalLightMapObj.h
   include/lght/aglLocalReflection.h
   include/lght/aglSH.h
+  include/lyr/aglDrawMethod.h
+  include/lyr/aglFrameworkType.h
+  include/lyr/aglLayer.h
+  include/lyr/aglLayerJob.h
+  include/lyr/aglRenderDisplay.h
+  include/lyr/aglRenderDL.h
+  include/lyr/aglRenderDLBuffer.h
+  include/lyr/aglRenderer.h
+  include/lyr/aglRenderInfo.h
+  include/lyr/aglRenderStep.h
   include/nn/g3d/MaterialAnimObj.h
   include/nn/g3d/MaterialObjData.h
   include/postfx/aglBloom.h
@@ -179,6 +189,12 @@ add_library(agl OBJECT
   src/lght/aglLightMapMgr.cpp
   src/lght/aglLocalLightMapObj.cpp
   src/lght/aglSH.cpp
+  src/lyr/aglLayer.cpp
+  src/lyr/aglLayerJob.cpp
+  src/lyr/aglRenderDL.cpp
+  src/lyr/aglRenderer.cpp
+  src/lyr/aglRenderInfo.cpp
+  src/lyr/aglRenderStep.cpp
   src/postfx/aglBloomParameter.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglContextParameterBufferImpl.cpp
