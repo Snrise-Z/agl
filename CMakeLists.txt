@@ -27,7 +27,10 @@ add_library(agl OBJECT
   include/common/aglUniformLocation.h
   include/common/aglShaderProgram.h
   include/common/aglShaderProgramArchive.h
+  include/common/aglTGAFooter.h
+  include/common/aglTGAHeader.h
   include/common/aglTextureData.h
+  include/common/aglTextureDataSerializeInfo.h
   include/common/aglTextureDataSerializer.h
   include/common/aglTextureEnum.h
   include/common/aglTextureFormatInfo.h
@@ -125,6 +128,7 @@ add_library(agl OBJECT
   src/common/aglRenderTarget.cpp
   src/common/aglShaderLocation.cpp
   src/common/aglTextureData.cpp
+  src/common/aglTextureDataSerializer.cpp
   src/common/aglVertexBuffer.cpp
   src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp

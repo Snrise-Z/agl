@@ -19,9 +19,12 @@ class TextureDataInitializerG3D;
 class TextureUtilG3D;
 }  // namespace g3d
 
+class TextureDataSerializerTGA;
+
 class TextureData {
     friend class g3d::TextureDataInitializerG3D;
     friend class g3d::TextureUtilG3D;
+    friend class TextureDataSerializerTGA;
     friend class detail::PrivateResource;
 
 public:
@@ -55,7 +58,7 @@ public:
     void setCompSelDefault();
     void updateNVNtexture();
     void setMipLevelNum_(s32, bool);
-    u16 getMinHeight_() const;
+    s32 getMinHeight_() const;
     u16 getMinSlice_() const;
     void getTextureFormatName() const;
     u32 calcMipByteSize(u32) const;

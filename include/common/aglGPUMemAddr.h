@@ -44,6 +44,10 @@ public:
     bool isValid() const { return mMemoryPool != nullptr; }
     GPUMemBlockBase* getMemoryBlock() const { return mMemoryBlock; }
 
+    GPUMemVoidAddr getVoidAddr() const {
+        return {mMemoryPool, static_cast<u32>(mAlignmentAddr), reinterpret_cast<u64>(mMemoryBlock)};
+    }
+
 private:
     // UniformBlock fills the address in directly from a GPUMemVoidAddr.
     friend class UniformBlock;

@@ -2,7 +2,7 @@
 
 namespace agl {
 
-u16 TextureData::getMinHeight_() const {
+s32 TextureData::getMinHeight_() const {
     if (mSurface.mTextureType != u16(TextureType::cTextureType_CubeMap))
         return 1;
 

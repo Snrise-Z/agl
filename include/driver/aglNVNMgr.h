@@ -4,8 +4,13 @@
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 #include <prim/seadBitFlag.h>
+#include "common/aglGPUCommon.hpp"
 #include "common/aglShaderEnum.h"
 #include "driver/aglGraphicsDriverMgr.h"
+
+namespace agl {
+class TextureData;
+}
 
 namespace agl::driver {
 
@@ -22,6 +27,7 @@ public:
     void nvnMemoryPoolInitialize(NVNmemoryPool* pool, const NVNmemoryPoolBuilder* builder);
     void setMemoryPoolSettingTexture(sead::BitFlag<u32>* flags) const;
 
+    void toLinearSync(GPUMemVoidAddr addr, const TextureData& texture);
     void invalidateGPUCacheColor(agl::DrawContext* draw_context, s32 texture_index) const;
 
     void initialize(sead::Heap* heap, sead::Heap* debug_heap);
