@@ -18,6 +18,7 @@ public:
 
 private:
     union {
+        s32 mRawLocation = -1;  // no location until search() finds one
         s8 mLocation[cShaderType_Num];
         s16 mRegisterLocation[2];
     };

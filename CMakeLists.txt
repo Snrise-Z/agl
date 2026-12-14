@@ -57,6 +57,8 @@ add_library(agl OBJECT
   include/effect/aglFxCloud.h
   include/effect/aglFxCloudParam.h
   include/effect/aglFxOfxLensFlare.h
+  include/g3d/aglModelShaderAttribute.h
+  include/g3d/aglModelShaderSampler.h
   include/g3d/aglNW4FToNN.h
   include/g3d/aglTextureDataInitializerG3D.h
   include/g3d/aglVertexFormatInfo.h
@@ -114,6 +116,8 @@ add_library(agl OBJECT
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjBuffer.cpp
   src/environment/aglEnvObjSetMgr.cpp
+  src/g3d/aglModelShaderAttribute.cpp
+  src/g3d/aglModelShaderSampler.cpp
   src/g3d/aglTextureDataInitializerG3D.cpp
   src/g3d/aglVertexFormatInfo.cpp
   src/postfx/aglBloomParameter.cpp
