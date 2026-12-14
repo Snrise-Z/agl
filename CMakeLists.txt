@@ -237,6 +237,7 @@ add_library(agl OBJECT
   src/postfx/aglGlareFilter.cpp
   src/effect/aglFxCloud.cpp
   src/effect/aglFxOfxLensFlare.cpp
+  src/effect/aglFxOccludedEffectMgr.cpp
 )
 
 target_compile_options(agl PRIVATE -fno-exceptions)
