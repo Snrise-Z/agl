@@ -49,8 +49,9 @@ public:
     }
 
 private:
-    // UniformBlock fills the address in directly from a GPUMemVoidAddr.
+    // UniformBlock and DisplayList fill the address in directly from a GPUMemVoidAddr.
     friend class UniformBlock;
+    friend class DisplayList;
     friend class detail::PrivateResource;
 
     detail::MemoryPool* mMemoryPool = nullptr;

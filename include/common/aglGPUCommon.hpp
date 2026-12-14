@@ -6,7 +6,8 @@ namespace agl {
 
 enum class MemoryAttribute : u32 {
     Default = 0,
-    _00 = 1 << 0,
+    // Used for display list command memory.
+    CommandMemory = 1 << 0,
     CpuUncached = 1 << 1,
     CompressibleMemory = 1 << 2,
     CpuCached = 1 << 3,

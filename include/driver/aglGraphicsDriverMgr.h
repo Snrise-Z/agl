@@ -27,6 +27,7 @@ public:
     agl::DisplayList* getDefaultCommandBuffer();
     nn::gfx::Device* getDevice() const { return mDevice; }
     NVNdevice* getNVNDevice() const { return mNVNDevice; }
+    NVNqueue* getNVNQueue() const { return mNVNQueue; }
 
 #ifdef SEAD_DEBUG
     void listenPropertyEvent(const sead::hostio::PropertyEvent* event) override;
@@ -40,8 +41,9 @@ private:
     agl::DisplayList* mDefaultCommandBuffer;  // 0x28
     nn::gfx::Device* mDevice;                 // 0x30
     NVNdevice* mNVNDevice;                    // 0x38
+    NVNqueue* mNVNQueue;                      // 0x40
 };
 
-static_assert(sizeof(GraphicsDriverMgr) == 0x40);
+static_assert(sizeof(GraphicsDriverMgr) == 0x48);
 
 }  // namespace agl::driver
