@@ -3,6 +3,7 @@
 #include <nvn/nvn.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
+#include <prim/seadBitFlag.h>
 #include "common/aglShaderEnum.h"
 #include "driver/aglGraphicsDriverMgr.h"
 
@@ -17,6 +18,9 @@ public:
     static NVNMgr* instance() { return static_cast<NVNMgr*>(GraphicsDriverMgr::sInstance); }
 
     static NVNshaderStage getNVNshaderStage(ShaderType type);
+
+    void nvnMemoryPoolInitialize(NVNmemoryPool* pool, const NVNmemoryPoolBuilder* builder);
+    void setMemoryPoolSettingTexture(sead::BitFlag<u32>* flags) const;
 
     void initialize(sead::Heap* heap, sead::Heap* debug_heap);
 };

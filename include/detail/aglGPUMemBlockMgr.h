@@ -9,6 +9,7 @@
 #include <prim/seadTypedBitFlag.h>
 #include <thread/seadCriticalSection.h>
 #include "common/aglGPUCommon.hpp"
+#include "detail/aglMemoryPoolType.h"
 
 namespace agl {
 class GPUMemBlockBase;
@@ -16,27 +17,9 @@ class GPUMemBlockBase;
 
 namespace agl::detail {
 
-using MemoryPoolDriverBitFlag = sead::BitFlag32;
+class MemoryPoolHeap;
 
-constexpr s32 VALID_POOL_TYPE_VALUE = -1;
-constexpr s32 cGPUAccessMask = 0xF0000000;
 constexpr u64 cGPUPhysicalMemorySizeAlignment = 0x1000;
-
-class MemoryPoolType : MemoryPoolDriverBitFlag {
-public:
-    MemoryPoolType() : MemoryPoolDriverBitFlag() {}
-    MemoryPoolType(s32 p_value) : MemoryPoolDriverBitFlag(p_value) {}
-
-    static MemoryPoolType convert(MemoryAttribute attribute);
-
-    bool IsValid() const { return (*this & cValidPoolType) == cValidPoolType; }
-
-    void MarkValid() { *this = *this | cValidPoolType; }
-
-private:
-    static const MemoryPoolType cInvalidPoolType;
-    static const MemoryPoolType cValidPoolType;
-};
 
 class MemoryPool {
 public:
@@ -61,8 +44,13 @@ public:
     ~GPUMemBlockMgrHeapEx() override;
 
     void finalize();
+    void freeMemoryPoolHeap(MemoryPoolHeap* heap);
+
+    sead::Heap* getHeap() const { return getDisposerHeap_(); }
 
 private:
+    friend class MemoryPoolHeap;
+
     s32 mAllowSharing;
     void* m08;
     void* m10;

@@ -2,7 +2,7 @@
 
 #include <container/seadPtrArray.h>
 #include <heap/seadDisposer.h>
-#include <hostio/seadHostIOReflexible.h>
+#include <hostio/seadHostIONode.h>
 #include <prim/seadSafeString.h>
 #include <resource/seadArchiveRes.h>
 #include "common/aglShaderProgramArchive.h"
@@ -13,7 +13,7 @@ class ShaderProgram;
 
 namespace detail {
 
-class ShaderHolder {
+class ShaderHolder : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(ShaderHolder);
 
 public:

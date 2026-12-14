@@ -39,6 +39,8 @@ public:
     // TODO: the rest of the methods...
 
 private:
+    friend class detail::MemoryPoolHeap;
+
     void* mMemoryBuffer;
     u64 mMemoryBufferSize;
     detail::MemoryPool* mpMemoryPool;

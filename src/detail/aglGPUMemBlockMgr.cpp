@@ -1,5 +1,11 @@
 #include "detail/aglGPUMemBlockMgr.h"
 
+#include <nn/os/os_TickTypes.h>
+#include <nvn/nvn_FuncPtrInline.h>
+#include <gfx/nin/seadGraphicsNvn.h>
+#include "detail/aglMemoryPoolVirtualMappingRequest.h"
+#include "driver/aglNVNMgr.h"
+
 namespace agl::detail {
 const MemoryPoolType MemoryPoolType::cInvalidPoolType(0);
 const MemoryPoolType MemoryPoolType::cValidPoolType(VALID_POOL_TYPE_VALUE);
@@ -50,6 +56,86 @@ GPUMemBlockMgrHeapEx::GPUMemBlockMgrHeapEx(sead::Heap* p_heap) {
     mAllowSharing = 1;
     m08 = nullptr;
     m10 = nullptr;
+}
+
+MemoryPoolType MemoryPoolType::convert(MemoryAttribute attribute) {
+    // Flags that make the GPU view of the memory uncached.
+    constexpr u32 cGpuUncachedMask = 0x111;
+    // Flags that make the CPU view of the memory uncached.
+    constexpr u32 cCpuUncachedMask = 0x73;
+    constexpr u32 cCachedGPUMemFlags = 0x24;
+    constexpr u32 cUncachedGPUMemFlags = 0x14;
+    constexpr u32 cUncachedCPUMemFlag = 0x2;
+    constexpr u32 cCachedCPUMemFlag = 0x4;
+    constexpr u32 cPhysicalMemFlags = 0x109;
+    constexpr u32 cCompressibleMemFlag = 0x80;
+
+    u32 attributeValue = static_cast<u32>(attribute);
+
+    MemoryPoolType type = (attributeValue & cGpuUncachedMask) == 0 ?
+                              MemoryPoolType(cCachedGPUMemFlags) :
+                              MemoryPoolType(cUncachedGPUMemFlags);
+    if (attributeValue & cCpuUncachedMask)
+        type = MemoryPoolType((static_cast<u32>(type) & 0x30) | cUncachedCPUMemFlag);
+    if (attributeValue & static_cast<u32>(MemoryAttribute::CompressibleMemory))
+        driver::NVNMgr::instance()->setMemoryPoolSettingTexture(&type);
+    if (attributeValue & static_cast<u32>(MemoryAttribute::CpuCached))
+        type = MemoryPoolType((static_cast<u32>(type) & ~0x7u) | cCachedCPUMemFlag);
+    if (attributeValue & static_cast<u32>(MemoryAttribute::MemoryReserved))
+        type = MemoryPoolType(cPhysicalMemFlags);
+    if (attributeValue & static_cast<u32>(MemoryAttribute::CompressibleMemory))
+        type.set(cCompressibleMemFlag);
+    return type;
+}
+
+MemoryPool::MemoryPool() : mMemoryType(0) {}
+
+void MemoryPool::initialize(void* storage_1, u64 storage_2, const MemoryPoolType& flags) {
+    u32 driverFlags = static_cast<u32>(flags) & 0x0fffffff;
+
+    NVNmemoryPoolBuilder builder;
+    nvnMemoryPoolBuilderSetDefaults(&builder);
+    nvnMemoryPoolBuilderSetDevice(&builder, sead::GraphicsNvn::instance()->getNvnDevice());
+    nvnMemoryPoolBuilderSetFlags(&builder, driverFlags);
+    nvnMemoryPoolBuilderSetStorage(&builder, storage_1, storage_2);
+    driver::NVNMgr::instance()->nvnMemoryPoolInitialize(&mDriverPool, &builder);
+    mMemoryType = flags | 0x80000000;
+}
+
+void MemoryPool::initialize(void* map_virtual_1, u64 storage, const MemoryPoolType& flags,
+                            const MemoryPool& map_virtual_2, s32 map_virtual_3) {
+    // A virtual pool cannot be accessed by the CPU and is backed by the given memory pool.
+    constexpr u32 cVirtualMemFlags = 0x201;
+
+    u32 driverFlags = (static_cast<u32>(flags) & 0x0ffffdf8) | cVirtualMemFlags;
+    u32 accessFlags = static_cast<u32>(flags) & 0x70000000;
+
+    NVNmemoryPoolBuilder builder;
+    nvnMemoryPoolBuilderSetDefaults(&builder);
+    nvnMemoryPoolBuilderSetDevice(&builder, sead::GraphicsNvn::instance()->getNvnDevice());
+    nvnMemoryPoolBuilderSetFlags(&builder, driverFlags);
+    nvnMemoryPoolBuilderSetStorage(&builder, nullptr, storage);
+    driver::NVNMgr::instance()->nvnMemoryPoolInitialize(&mDriverPool, &builder);
+
+    MemoryPoolVirtualMappingRequest request;
+    request.memoryPool = &map_virtual_2;
+    request.virtualAddress = nullptr;
+    request.offset = 0;
+    request.size = storage;
+    request.alignment = map_virtual_3;
+    // The driver wants the system tick to have advanced before a virtual mapping is created.
+    nn::os::GetSystemTick();
+    nn::os::GetSystemTick();
+    nvnMemoryPoolMapVirtual(&mDriverPool, 1, reinterpret_cast<const NVNmappingRequest*>(&request));
+
+    mMemoryType = accessFlags | driverFlags | 0x80000000;
+}
+
+void MemoryPool::finalize() {
+    if (static_cast<u32>(mMemoryType) & 0x80000000) {
+        nvnMemoryPoolFinalize(&mDriverPool);
+        mMemoryType = static_cast<u32>(mMemoryType) & 0x7fffffff;
+    }
 }
 
 }  // namespace agl::detail

@@ -37,8 +37,11 @@ add_library(agl OBJECT
   include/detail/aglFileIOMgr.h
   include/detail/aglGPUMemBlockMgr.h
   include/detail/aglMemoryPoolHeap.h
+  include/detail/aglMemoryPoolType.h
+  include/detail/aglMemoryPoolVirtualMappingRequest.h
   include/detail/aglPrivateResource.h
   include/detail/aglRootNode.h
+  include/detail/aglSamplerObject.h
   include/detail/aglShaderHolder.h
   include/detail/aglSurface.h
   include/detail/aglTextureDataUtil.h
@@ -123,6 +126,11 @@ add_library(agl OBJECT
   src/common/aglVertexBuffer.cpp
   src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp
+  src/detail/aglMemoryPoolHeap.cpp
+  src/detail/aglPrivateResource.cpp
+  src/detail/aglRootNode.cpp
+  src/detail/aglSamplerObject.cpp
+  src/detail/aglShaderHolder.cpp
   src/detail/aglTextureDataUtil.cpp
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
