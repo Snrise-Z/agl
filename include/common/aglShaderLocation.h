@@ -14,6 +14,8 @@ public:
     void setLocation(ShaderType, s32);
     void setRegisterLocation(ShaderType, s32);
 
+    s8 getLocation(ShaderType type) const { return mLocation[type]; }
+
 private:
     union {
         s8 mLocation[cShaderType_Num];

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nn/gfx/gfx_Types.h>
+#include <nvn/nvn.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 
@@ -25,6 +26,7 @@ public:
 
     agl::DisplayList* getDefaultCommandBuffer();
     nn::gfx::Device* getDevice() const { return mDevice; }
+    NVNdevice* getNVNDevice() const { return mNVNDevice; }
 
 #ifdef SEAD_DEBUG
     void listenPropertyEvent(const sead::hostio::PropertyEvent* event) override;
@@ -37,8 +39,9 @@ protected:
 private:
     agl::DisplayList* mDefaultCommandBuffer;  // 0x28
     nn::gfx::Device* mDevice;                 // 0x30
+    NVNdevice* mNVNDevice;                    // 0x38
 };
 
-static_assert(sizeof(GraphicsDriverMgr) == 0x38);
+static_assert(sizeof(GraphicsDriverMgr) == 0x40);
 
 }  // namespace agl::driver

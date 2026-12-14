@@ -1,7 +1,9 @@
 #pragma once
 
+#include <nvn/nvn.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
+#include "common/aglShaderEnum.h"
 #include "driver/aglGraphicsDriverMgr.h"
 
 namespace agl::driver {
@@ -13,6 +15,8 @@ public:
 
     static NVNMgr* createInstance(sead::Heap* heap);
     static NVNMgr* instance() { return static_cast<NVNMgr*>(GraphicsDriverMgr::sInstance); }
+
+    static NVNshaderStage getNVNshaderStage(ShaderType type);
 
     void initialize(sead::Heap* heap, sead::Heap* debug_heap);
 };
