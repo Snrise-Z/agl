@@ -354,8 +354,8 @@ public:
     bool isBinaryInternalBuffer() const override { return mBufferAllocated; }
 
 protected:
-    s32 mBufferSize;
-    bool mBufferAllocated;
+    s32 mBufferSize{};
+    bool mBufferAllocated{};
 };
 
 class ParameterDirection3f : public Parameter<sead::Vector3f> {
