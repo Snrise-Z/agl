@@ -2,6 +2,10 @@
 
 #include <basis/seadTypes.h>
 #include <math/seadVector.h>
+#include "KingSystem/Utils/Types.h"
+#include "common/aglGPUMemAddr.h"
+#include "common/aglTextureData.h"
+#include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterObj.h"
 
@@ -10,9 +14,37 @@ namespace agl::lght {
 // TODO: the remaining nested classes are not modelled yet.
 class LocalReflection {
 public:
-    class ColorBufferMip;
     class Context;
-    class UserParameter;
+
+    /// One mip level of a reflection color buffer.
+    class ColorBufferMip {
+    public:
+        ColorBufferMip();
+        virtual ~ColorBufferMip();
+
+        u8 _08;                          // 0x08
+        TextureData* mColorBuffer;       // 0x10
+        GPUMemAddrBase mColorBufferMem;  // 0x18
+        u8 _30[0x18];                    // 0x30
+        GPUMemAddrBase mDepthBufferMem;  // 0x48
+    };
+    KSYS_CHECK_SIZE_NX150(ColorBufferMip, 0x60);
+
+    /// The reflection parameters exposed to the game's parameter system.
+    class UserParameter : public agl::utl::IParameterObj {
+    public:
+        UserParameter();
+        ~UserParameter() override;
+
+        agl::utl::Parameter<bool> mEnable;                    // 0x30
+        agl::utl::Parameter<bool> mEnablePlanarReflection;    // 0x50
+        agl::utl::Parameter<f32> mPlaneYHeight;               // 0x70
+        agl::utl::Parameter<bool> mEnableReflColor;           // 0x90
+        agl::utl::Parameter<bool> mUseRGBA8ReflectionBuffer;  // 0xb0
+        agl::utl::Parameter<bool> mUsePreColorBufferReduce;   // 0xd0
+        agl::utl::Parameter<bool> mUsePreColorBufferBlur;     // 0xf0
+    };
+    KSYS_CHECK_SIZE_NX150(UserParameter, 0x110);
 
     class SystemParameter : public agl::utl::IParameterObj {
     public:

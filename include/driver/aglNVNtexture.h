@@ -16,6 +16,7 @@ public:
     NVNtexture_ operator=(const NVNtexture_& other);
     bool registerTexture(const NVNtexture*, const NVNtextureView*, const char*, bool);
 
+    void setDirect(const NVNtexture& texture, int texture_id);
     void setReference_() const;
 
 private:

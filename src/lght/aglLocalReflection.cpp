@@ -70,4 +70,32 @@ LocalReflection::SystemParameter::SystemParameter()
 
 LocalReflection::SystemParameter::~SystemParameter() = default;
 
+LocalReflection::UserParameter::UserParameter()
+    : mEnable(false, "enable", "有効", this),
+      mEnablePlanarReflection(false, "enable_planar_reflection", "平面反射を有効", this),
+      mPlaneYHeight(0.0f, "plane_y_height", "Y 方向の平面の高さ", this),
+      mEnableReflColor(true, "enable_refl_color", "リフレクションカラーを有効", this),
+      mUseRGBA8ReflectionBuffer(true, "use_RGBA8_refrection_buffer",
+                                "リフレクションバッファをR8G8B8A8使用", this),
+      mUsePreColorBufferReduce(true, "use_PreColorBufferReduce", "PreColorBufferをさらに縮小",
+                               this),
+      mUsePreColorBufferBlur(true, "use_PreColorBufferBlur", "PreColorBufferをぼかす", this) {}
+
+LocalReflection::UserParameter::~UserParameter() = default;
+
+// NON_MATCHING: register allocation and stack frame layout differ; the logic is identical.
+LocalReflection::ColorBufferMip::~ColorBufferMip() {
+    if (mColorBufferMem.isValid()) {
+        mColorBufferMem.deleteGPUMemBlock();
+        mColorBufferMem.invalidate();
+        if (mColorBuffer != nullptr)
+            delete mColorBuffer;
+    } else if (mColorBuffer != nullptr) {
+        utl::DynamicTextureAllocator::instance()->free(mColorBuffer);
+    }
+
+    mColorBuffer = nullptr;
+    mDepthBufferMem.invalidate();
+}
+
 }  // namespace agl::lght

@@ -7,7 +7,15 @@
 
 namespace agl {
 
+namespace g3d {
+class TextureDataInitializerG3D;
+class TextureUtilG3D;
+}  // namespace g3d
+
 class TextureData {
+    friend class g3d::TextureDataInitializerG3D;
+    friend class g3d::TextureUtilG3D;
+
 public:
     class CompressToWork {
     public:

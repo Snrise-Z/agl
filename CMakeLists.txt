@@ -60,9 +60,14 @@ add_library(agl OBJECT
   include/g3d/aglModelShaderAttribute.h
   include/g3d/aglModelShaderSampler.h
   include/g3d/aglNW4FToNN.h
+  include/g3d/aglResTextureDataEx.h
+  include/g3d/aglShapeObj.h
   include/g3d/aglTextureDataInitializerG3D.h
+  include/g3d/aglTextureUtilG3D.h
   include/g3d/aglVertexFormatInfo.h
+  include/lght/aglLocalLightMapObj.h
   include/lght/aglLocalReflection.h
+  include/lght/aglSH.h
   include/postfx/aglBloom.h
   include/postfx/aglBloomParameter.h
   include/postfx/aglDepthOfField.h
@@ -119,8 +124,13 @@ add_library(agl OBJECT
   src/g3d/aglModelShaderAttribute.cpp
   src/g3d/aglModelShaderSampler.cpp
   src/g3d/aglNW4FToNN.cpp
+  src/g3d/aglShapeObj.cpp
   src/g3d/aglTextureDataInitializerG3D.cpp
+  src/g3d/aglTextureUtilG3D.cpp
   src/g3d/aglVertexFormatInfo.cpp
+  src/lght/aglLightMapMgr.cpp
+  src/lght/aglLocalLightMapObj.cpp
+  src/lght/aglSH.cpp
   src/postfx/aglBloomParameter.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglMultiFilterUnit.cpp

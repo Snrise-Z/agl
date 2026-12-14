@@ -9,6 +9,10 @@ namespace sead {
 class Heap;
 }
 
+namespace agl {
+class TextureData;
+}
+
 namespace agl::utl {
 
 // TODO: this class has not been decompiled yet.
@@ -26,6 +30,8 @@ public:
 
     void initialize(s32 max_texture_count, u64 texture_alloc_size, u64 heap_size, sead::Heap* heap,
                     sead::Heap* debug_heap);
+
+    void free(const agl::TextureData* texture_data);
 };
 
 }  // namespace agl::utl
