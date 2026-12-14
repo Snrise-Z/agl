@@ -26,6 +26,8 @@ public:
     void adjustValueSize();
     void invalidateCPUCache() const;
     void dump() const;
+    void setDisplayName(const char* name) { mDisplayName = name; }
+    GPUMemAddr<u8> getBuffer() const { return mBuffer; }
     bool suspend(void**);     // unused parameter
     void resume(void*, u64);  // unused parameters
     u64 calcRemainingSize();

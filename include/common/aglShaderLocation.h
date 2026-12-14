@@ -26,7 +26,9 @@ private:
 };
 
 class UniformBlockLocation : public ShaderLocation, public sead::INamable {
-    ~UniformBlockLocation() = default;
+public:
+    UniformBlockLocation() : sead::INamable("Undefined") {}
+
     void search(const ShaderProgram&);
 };
 

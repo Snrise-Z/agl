@@ -8,7 +8,7 @@ class Shader {
 public:
     Shader();
 
-    virtual ~Shader();
+    virtual ~Shader() {}
 
     virtual s32 getShaderType() const = 0;
     virtual s32 getShaderMode() const;
@@ -26,29 +26,21 @@ private:
 
 class VertexShader : public Shader {
 public:
-    virtual ~VertexShader();
-
     s32 getShaderType() const override;
 };
 
 class FragmentShader : public Shader {
 public:
-    virtual ~FragmentShader();
-
     s32 getShaderType() const override;
 };
 
 class GeometryShader : public Shader {
 public:
-    virtual ~GeometryShader();
-
     s32 getShaderType() const override;
 };
 
 class ComputeShader : public Shader {
 public:
-    virtual ~ComputeShader();
-
     s32 getShaderType() const override;
 };
 

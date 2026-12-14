@@ -1,11 +1,13 @@
 project(agl CXX ASM)
 
 add_library(agl OBJECT
+  include/common/aglAttributeLocation.h
   include/common/aglDisplayList.h
   include/common/aglDrawContext.h
   include/common/aglGPUCommon.hpp
   include/common/aglGPUMemAddr.h
   include/common/aglGPUMemBlock.h
+  include/common/aglImageLocation.h
   include/common/aglInitArg.h
   include/common/aglInitialize.h
   include/common/aglRenderBuffer.h
@@ -20,6 +22,7 @@ add_library(agl OBJECT
   include/common/aglResShaderSource.h
   include/common/aglResShaderSymbol.h
   include/common/aglResShaderVariation.h
+  include/common/aglSamplerLocation.h
   include/common/aglShader.h
   include/common/aglShaderCompileInfo.h
   include/common/aglShaderEnum.h
@@ -27,6 +30,7 @@ add_library(agl OBJECT
   include/common/aglUniformLocation.h
   include/common/aglShaderProgram.h
   include/common/aglShaderProgramArchive.h
+  include/common/aglShaderStorageBlockLocation.h
   include/common/aglTGAFooter.h
   include/common/aglTGAHeader.h
   include/common/aglTextureData.h
@@ -130,6 +134,7 @@ add_library(agl OBJECT
   src/common/aglRenderBuffer.cpp
   src/common/aglRenderTarget.cpp
   src/common/aglShaderLocation.cpp
+  src/common/aglShaderProgram.cpp
   src/common/aglTextureData.cpp
   src/common/aglTextureDataSerializer.cpp
   src/common/aglVertexBuffer.cpp
