@@ -29,6 +29,7 @@ namespace utl {
 class ImageFilter2D {
 public:
     enum Channel {};
+    enum GaussianKernel {};
 };
 
 namespace DevTools {

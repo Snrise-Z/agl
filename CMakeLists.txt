@@ -68,10 +68,17 @@ add_library(agl OBJECT
   include/shader_text/aglShaderTextPreprocessor.h
   include/shader_text/aglShaderTextSyntaxTree.h
   include/utility/aglAtomicPtrArray.h
+  include/utility/aglBlurFilter.h
+  include/utility/aglChangeFormat.h
+  include/utility/aglColorCorrectionFilter.h
+  include/utility/aglColorDrift.h
   include/utility/aglDebugTextureDrawer.h
   include/utility/aglDevTools.h
   include/utility/aglDynamicTextureAllocator.h
+  include/utility/aglExpandFilter.h
   include/utility/aglINamedObjIndexCallback.h
+  include/utility/aglMultiFilter.h
+  include/utility/aglMultiFilterUnit.h
   include/utility/aglParameter.h
   include/utility/aglParameterCurve.hpp
   include/utility/aglParameterIO.h
@@ -81,10 +88,12 @@ add_library(agl OBJECT
   include/utility/aglPrimitiveShape.h
   include/utility/aglPrimitiveTexture.h
   include/utility/aglPrimitiveVertex.h
+  include/utility/aglReduceFilter.h
   include/utility/aglResParameter.h
   include/utility/aglScreenShotMgr.h
   include/utility/aglTextureDataEx.h
   include/utility/aglTextureMemoryAllocator.h
+  include/utility/aglTrimming.h
   include/utility/aglVertexAttributeHolder.h
   src/common/aglGPUMemBlock.cpp
   src/common/aglInitialize.cpp
@@ -99,6 +108,7 @@ add_library(agl OBJECT
   src/environment/aglEnvObjSetMgr.cpp
   src/g3d/aglVertexFormatInfo.cpp
   src/utility/aglAtomicPtrArray.cpp
+  src/utility/aglMultiFilterUnit.cpp
   src/utility/aglParameter.cpp
   src/utility/aglParameterIO.cpp
   src/utility/aglParameterList.cpp
