@@ -122,6 +122,7 @@ add_library(agl OBJECT
   include/utility/aglTextureDataEx.h
   include/utility/aglTextureDataInitializerRAW.h
   include/utility/aglTextureMemoryAllocator.h
+  include/utility/aglTextureTileConverter.h
   include/utility/aglTrimming.h
   include/utility/aglVertexAttributeHolder.h
   src/common/aglGPUMemBlock.cpp
@@ -182,6 +183,7 @@ add_library(agl OBJECT
   src/utility/aglResParameter.cpp
   src/utility/aglScreenShotMgr.cpp
   src/utility/aglTextureDataEx.cpp
+  src/utility/aglTextureTileConverter.cpp
   src/utility/aglVertexAttributeHolder.cpp
   src/utility/common/aglResCommon.cpp
   src/utility/common/aglResShaderArchive.cpp
