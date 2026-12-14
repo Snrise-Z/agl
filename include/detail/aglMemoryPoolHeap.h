@@ -1,6 +1,11 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include "detail/aglGPUMemBlockMgr.h"
+
+namespace sead {
+class Heap;
+}
 
 namespace agl {
 
@@ -8,10 +13,9 @@ class GPUMemBlockBase;
 
 namespace detail {
 
-class GPUMemBlockMgrHeapEx;
-class MemoryPoolType;
-
 class MemoryPoolHeap {
+    friend class ::agl::GPUMemBlockBase;
+
 public:
     MemoryPoolHeap(void*, u64, u64, const MemoryPoolType&, void*, u64, GPUMemBlockMgrHeapEx*);
     ~MemoryPoolHeap();
@@ -26,7 +30,11 @@ public:
     bool isAllocatable(const MemoryPoolType&, u64, s32) const;
 
 private:
-    GPUMemBlockBase* _120;
+    GPUMemBlockMgrHeapEx* mpManager;  // 0x0
+    sead::Heap* mMemoryHeap;          // 0x8
+    void* mMemoryBuffer;              // 0x10
+    MemoryPool mMemoryPool;           // 0x18
+    GPUMemBlockBase* mpHead;          // 0x120
 };
 
 }  // namespace detail

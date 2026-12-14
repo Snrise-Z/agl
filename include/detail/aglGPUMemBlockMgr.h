@@ -10,6 +10,10 @@
 #include <thread/seadCriticalSection.h>
 #include "common/aglGPUCommon.hpp"
 
+namespace agl {
+class GPUMemBlockBase;
+}
+
 namespace agl::detail {
 
 using MemoryPoolDriverBitFlag = sead::BitFlag32;
@@ -23,7 +27,7 @@ public:
     MemoryPoolType() : MemoryPoolDriverBitFlag() {}
     MemoryPoolType(s32 p_value) : MemoryPoolDriverBitFlag(p_value) {}
 
-    MemoryPoolType convert(MemoryAttribute attribute);
+    static MemoryPoolType convert(MemoryAttribute attribute);
 
     bool IsValid() const { return (*this & cValidPoolType) == cValidPoolType; }
 
@@ -83,6 +87,8 @@ public:
     virtual ~GPUMemBlockMgr();
 
     void initialize(sead::Heap* heap1, sead::Heap* heap2);
+    bool tryAllocMemory(GPUMemBlockBase* block, sead::Heap* heap, u64 size, s32 alignment,
+                        MemoryAttribute attribute);
     void setMinBlockSize(u64 size) { mMinBlockSize = size; }
     void enableSharedMemoryPool(bool enabled);
     static u64 calcGPUMemorySize(u64 userSize);

@@ -86,6 +86,7 @@ add_library(agl OBJECT
   include/utility/aglTextureDataEx.h
   include/utility/aglTextureMemoryAllocator.h
   include/utility/aglVertexAttributeHolder.h
+  src/common/aglGPUMemBlock.cpp
   src/common/aglInitialize.cpp
   src/common/aglShaderLocation.cpp
   src/common/aglVertexBuffer.cpp

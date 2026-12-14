@@ -29,7 +29,7 @@ public:
     void setBuffer_(u64, void*, void*, MemoryAttribute);
     void setVirtual_(u64, sead::Heap*, MemoryAttribute, GPUMemVoidAddr, s32);
     void initializeGfxMemoryPool(nn::gfx::MemoryPool*) const;
-    void addList(GPUMemBlockBase*);
+    int addList(GPUMemBlockBase*);
     void setMemoryPool(void*, u64, detail::MemoryPool*);
     void setMemoryPoolHeap(void*, u64, detail::MemoryPoolHeap*);
     u64 getByteOffset() const;
@@ -44,6 +44,7 @@ private:
     detail::MemoryPool* mpMemoryPool;
     detail::MemoryPoolHeap* mMemoryPoolHeap;
     uint8_t mFlags;
+    u16 mAttribute;
     GPUMemBlockBase* mpTail;
 };
 
