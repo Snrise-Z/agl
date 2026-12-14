@@ -38,4 +38,12 @@ void TextureData::setCompSel(TextureCompSel comp_sel0, TextureCompSel comp_sel1,
     updateNVNtexture();
 }
 
+void TextureData::setDebugLabel(const sead::SafeString& debug_label) {
+    mDebugLabel = debug_label.cstr();
+}
+
+sead::SafeString TextureData::getDebugLabel() const {
+    return sead::SafeString(mDebugLabel);
+}
+
 }  // namespace agl

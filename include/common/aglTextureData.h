@@ -69,7 +69,7 @@ public:
     void invalidateCPUCache();
     void flushCPUCache() const;
     void setDebugLabel(const sead::SafeString& debug_label);
-    void getDebugLabel() const;
+    sead::SafeString getDebugLabel() const;
 
 protected:
     GPUMemVoidAddr mImageAddr;  // 0x0
