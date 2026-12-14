@@ -1,5 +1,6 @@
 #pragma once
 
+#include <nvn/nvn.h>
 #include "common/aglResBinaryShaderProgram.h"
 #include "common/aglResShaderBinary.h"
 #include "common/aglResShaderProgram.h"
@@ -16,6 +17,9 @@ struct ResBinaryShaderArchiveData {
     u32 mEndian;
     u32 mResolved;
     u32 mNameLen;
+    u8 _18[8];                  // 0x18
+    NVNmemoryPool mMemoryPool;  // 0x20
+    NVNbuffer mBuffer;          // 0x120
     // char mName[];
 
 public:
@@ -31,7 +35,7 @@ private:
     friend class ResCommon<ResBinaryShaderArchiveData>;
     friend class ResBinaryShaderArchive;
 };
-static_assert(sizeof(ResBinaryShaderArchiveData) == 0x18,
+static_assert(sizeof(ResBinaryShaderArchiveData) == 0x150,
               "agl::ResBinaryShaderArchiveData size mismatch");
 
 class ResBinaryShaderArchive : public ResCommon<ResBinaryShaderArchiveData> {
@@ -58,6 +62,8 @@ public:
     }
 
     s32 getResBinaryShaderProgramNum() const { return getResBinaryShaderProgramArray().getNum(); }
+
+    void cleanUp();
 
     bool setUp(bool le_resolve_pointers);
 };

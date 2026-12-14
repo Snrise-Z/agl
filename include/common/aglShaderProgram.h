@@ -22,6 +22,7 @@ class Heap;
 namespace agl {
 
 class DrawContext;
+class ShaderProgramEdit;
 
 class ShaderProgram {
 public:
@@ -52,6 +53,7 @@ public:
         s32 searchShaderProgramIndex(s32, const char* const*, const char* const*, s32) const;
 
         friend class ShaderProgram;
+        friend class ShaderProgramArchive;
 
         s32 getVariationNum() const { return mVariations.getSize(); }
         ShaderProgram* getVariation(s32 index) { return &mVariations.getBufferPtr()[index]; }
@@ -60,7 +62,7 @@ public:
         ShaderProgram* mProgram;                               // 0x08
         sead::Buffer<ShaderProgram> mVariations;               // 0x10
         sead::Buffer<Macro> mMacros;                           // 0x20
-        void* mShaderProgramEdit;                              // 0x30
+        ShaderProgramEdit* mShaderProgramEdit;                 // 0x30
         u32 mNumShaderTypes;                                   // 0x38
         const ResShaderVariationArrayData* mVariationDefault;  // 0x40
         const ResShaderMacroArrayData* mMacroDefault;          // 0x48
@@ -111,6 +113,10 @@ public:
 
     void activate(DrawContext*, bool) const;
 
+    void validate_() const;
+    s32 setUpAllVariation(bool);
+    void reserveSetUpAllVariation();
+
     UniformLocation* getUniform(s32 index) {
         UniformLocation* location = mUniformLocations.getBufferPtr();
         if (index < mUniformLocations.getSize())
@@ -119,6 +125,8 @@ public:
     }
 
 private:
+    friend class ShaderProgramArchive;
+
     VariationBufferHolder* mVariationBuffer;                                // 0x08
     u8 mFlags;                                                              // 0x10
     u8 _11[1];                                                              // 0x11

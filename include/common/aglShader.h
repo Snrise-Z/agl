@@ -4,6 +4,8 @@
 
 namespace agl {
 
+class ShaderProgramArchive;
+
 class Shader {
 public:
     Shader();
@@ -19,9 +21,11 @@ public:
     const void* getShaderBinary() const { return mShaderBinary; }
 
 private:
-    void* mShaderBinary;  // _8
-    void* _10;
-    void* _18;
+    friend class ShaderProgramArchive;
+
+    void* mShaderBinary;  // 0x08
+    void* _10;            // 0x10
+    u64 mShaderInfo;      // 0x18
 };
 
 class VertexShader : public Shader {

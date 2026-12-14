@@ -13,11 +13,15 @@ class Heap;
 // https://github.com/aboood40091/sead/blob/master/packages/agl/include/common/aglShaderCompileInfo.h
 namespace agl {
 
+class ShaderProgramEdit;
+class ShaderSource;
+
 class ShaderCompileInfo : public sead::hostio::Node {
 public:
     static const sead::SafeString& getRegitserUniformBlockName();  // "RegisterUBO"
 
 private:
+    friend class ShaderProgramEdit;
     // this value is used as an index to a table of version lists
     // on SMO 1.2.0, located at 0x7101E80B30
     using Target = s32;
@@ -41,6 +45,10 @@ private:
     sead::PtrArray<const char*> _38;
     sead::PtrArray<const char*> _48;
     sead::PtrArray<const char*> _58;
+    ShaderSource* mShaderSource;  // 0x68
 };
+#ifdef SWITCH
+static_assert(sizeof(ShaderCompileInfo) == 0x70, "agl::ShaderCompileInfo size mismatch");
+#endif
 
 }  // namespace agl
