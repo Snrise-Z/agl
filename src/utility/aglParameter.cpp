@@ -6,6 +6,8 @@
 #include <prim/seadFormatPrint.h>
 #include <prim/seadMemUtil.h>
 #include <prim/seadStringUtil.h>
+#include "Game/seadXmlElement.h"
+#include "Game/seadXmlUtil.h"
 #include "utility/aglParameterObj.h"
 #include "utility/aglParameterStringMgr.h"
 
@@ -414,6 +416,117 @@ bool ParameterBase::makeZero() {
     }
     return false;
 }
+
+// NON_MATCHING: the same calls are made in the same order; the compiler only differs in register
+// allocation, stack frame layout and in addressing the parameter type name table directly instead
+// of through the global offset table.
+template <u32 N>
+void ParameterCurve<N>::writeToXML(sead::XmlElement* element, sead::Heap* heap) const {
+    sead::XmlElement* param =
+        sead::XmlUtil::createBackChildAndSetupElement(element, getTagName(), "", heap);
+    param->expandAttributeList(2, heap);
+    param->addAttribute(getAttributeNameString(), getParameterName(), heap);
+    param->addAttribute(getAttributeTypeString(), getParameterTypeName(getParameterType()), heap);
+
+    const u32 type = u32(getParameterType());
+    if (type - u32(ParameterType::Curve1) > u32(ParameterType::Curve4) - u32(ParameterType::Curve1))
+        return;
+
+    const u32 numCurves = u32(getParameterType()) - u32(ParameterType::Curve1) + 1;
+    const u32 bufferSize = (numCurves * 2 + size() / sizeof(f32)) * 16;
+    char* buffer = new (heap) char[bufferSize];
+
+    u32 offset = 0;
+    for (u32 i = 0; i < numCurves; ++i) {
+        {
+            sead::BufferedSafeString str(buffer + offset, bufferSize - offset);
+            offset += str.format("\n");
+        }
+        {
+            sead::BufferedSafeString str(buffer + offset, bufferSize - offset);
+            offset += str.format("%d %d\n", mCurves[i].mInfo.numUse, mCurves[i].mInfo.curveType);
+        }
+        for (u32 j = 0; j < mCurves[i].mInfo.numUse; j += 3) {
+            sead::BufferedSafeString str(buffer + offset, bufferSize - offset);
+            offset += str.format("%f %f %f\n", mCurveData[i].f[j], mCurveData[i].f[j + 1],
+                                 mCurveData[i].f[j + 2]);
+        }
+    }
+
+    param->setContentString(buffer, heap);
+    delete[] buffer;
+}
+
+template void ParameterCurve<1>::writeToXML(sead::XmlElement* element, sead::Heap* heap) const;
+
+// NON_MATCHING: only register allocation, stack frame layout and addressing of the parameter type
+// name table differ; sead::XmlElement::getContentString() is also called out of line because the
+// sead model only declares it, whereas the original inlines its body.
+template <u32 N>
+s32 ParameterCurve<N>::readFromXML(const sead::XmlElement& element, bool x) {
+    const sead::XmlElement* param = element.getChild();
+    while (param) {
+        if (param->findAttributeValue(getAttributeNameString()) == getParameterName() &&
+            param->findAttributeValue(getAttributeTypeString()) ==
+                getParameterTypeName(getParameterType()))
+            break;
+        param = param->getNext();
+    }
+
+    if (!param)
+        return 2;
+
+    const ParameterType type = getParameterType();
+    if (type < ParameterType::Curve1 || type > ParameterType::Curve4)
+        return 0;
+
+    sead::FixedSafeString<256> str;
+    const sead::SafeString content = param->getContentString();
+    auto it = content.tokenBegin(" \r\n\t");
+    const auto end = content.tokenEnd(" \r\n\t");
+
+    f32 curve_f[cUnitCurveParamNum];
+    for (u32 i = 0; i < N; ++i) {
+        if (it == end)
+            return 1;
+        do {
+            it.getAndForward(&str);
+        } while (str.isEmpty() && it != end);
+
+        u32 numUse = sead::StringUtil::parseU32(str, sead::StringUtil::CardinalNumber::BaseAuto);
+        if (numUse > cUnitCurveParamNum)
+            numUse = cUnitCurveParamNum;
+
+        if (it == end)
+            return 1;
+        do {
+            it.getAndForward(&str);
+        } while (str.isEmpty() && it != end);
+
+        const u32 curveType =
+            sead::StringUtil::parseU32(str, sead::StringUtil::CardinalNumber::BaseAuto);
+
+        for (u32 j = 0; j < numUse; ++j) {
+            if (it == end)
+                return 1;
+            do {
+                it.getAndForward(&str);
+            } while (str.isEmpty() && it != end);
+            curve_f[j] = sead::StringUtil::parseF32(str);
+        }
+
+        mCurves[i].mInfo.curveType = u8(curveType);
+        mCurves[i].mInfo.numUse = u8(numUse);
+        mCurveData[i].numUse = numUse;
+        mCurveData[i].curveType = curveType;
+        if (numUse != 0)
+            sead::MemUtil::copy(mCurveData[i].f, curve_f, numUse * sizeof(f32));
+    }
+
+    return 1;
+}
+
+template s32 ParameterCurve<1>::readFromXML(const sead::XmlElement& element, bool x);
 
 ParameterBase* ParameterBase::createByTypeName(const sead::SafeString& name,
                                                const sead::SafeString& bufferSize) {
