@@ -1,11 +1,19 @@
 #pragma once
 
+#include <container/seadBuffer.h>
 #include <container/seadSafeArray.h>
 #include "environment/aglEnvObj.h"
 
+namespace sead {
+class Heap;
+}
+
 namespace agl::env {
 
-// TODO
+// Number of EnvObj types registered through EnvObj::registClass. The type table of
+// EnvObjBuffer is sized with this value.
+extern s32 sTypeNum;
+
 class EnvObjBuffer {
 public:
     EnvObjBuffer();
@@ -27,8 +35,24 @@ public:
         int mTotal = 0;
     };
 
+    virtual void allocBuffer(const AllocateArg& arg, sead::Heap* heap);
+    virtual void freeBuffer();
+
+    s32 searchTypeIndex(s32 type, const sead::SafeString& name) const;
+    s32 searchBufferIndex(s32 type, const sead::SafeString& name) const;
+    s32 searchType(s32 type) const;
+    void sort(s32 type);
+
 private:
-    u8 _8[0x30];
+    // The range of objects of one type inside mObjects, built by allocBuffer.
+    struct TypeRange {
+        u16 begin;  // 0x00
+        u16 count;  // 0x02
+    };
+
+    u8 _8[0x10] = {};                     // 0x08
+    sead::Buffer<TypeRange> mTypeRanges;  // 0x18
+    sead::Buffer<EnvObj*> mObjects;       // 0x28
 };
 
 }  // namespace agl::env

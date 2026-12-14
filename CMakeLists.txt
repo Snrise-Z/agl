@@ -107,6 +107,7 @@ add_library(agl OBJECT
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
   src/environment/aglEnvObj.cpp
+  src/environment/aglEnvObjBuffer.cpp
   src/environment/aglEnvObjSetMgr.cpp
   src/g3d/aglVertexFormatInfo.cpp
   src/utility/aglAtomicPtrArray.cpp
