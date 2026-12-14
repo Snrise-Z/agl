@@ -15,12 +15,16 @@ class ListImpl;
 
 namespace agl::utl {
 
+class DebugTextureDrawer;
+
 class DebugTexture {
 public:
     DebugTexture();
     virtual ~DebugTexture();
 
 private:
+    friend class DebugTextureDrawer;
+
     sead::ListNode mListNode;         // 0x08
     DebugTexture* mSelf;              // 0x18
     sead::ListImpl* mOwnerList;       // 0x20

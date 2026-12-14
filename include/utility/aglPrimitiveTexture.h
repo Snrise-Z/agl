@@ -19,6 +19,7 @@ public:
     virtual ~PrimitiveTexture();
 
     void initialize(sead::Heap* heap);
+    void entryDebugPage();
 
 private:
     // The real type of the texture address table has not been decompiled yet; only its size is
