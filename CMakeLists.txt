@@ -106,6 +106,7 @@ add_library(agl OBJECT
   include/lyr/aglRenderStep.h
   include/nn/g3d/MaterialAnimObj.h
   include/nn/g3d/MaterialObjData.h
+  include/postfx/aglAutoExposure.h
   include/postfx/aglBloom.h
   include/postfx/aglBloomParameter.h
   include/postfx/aglDepthOfField.h

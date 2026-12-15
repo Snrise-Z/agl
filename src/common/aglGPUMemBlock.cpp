@@ -3,9 +3,16 @@
 #include <nn/gfx/gfx_MemoryPool.h>
 #include <basis/seadNew.h>
 #include <heap/seadHeapMgr.h>
+#include <math/seadVector.h>
 #include <prim/seadPtrUtil.h>
+#include "KingSystem/Graphics/aglFxOccludedEffectMgr.h"
+#include "KingSystem/Graphics/aglFxOcclusionRenderer.h"
 #include "detail/aglGPUMemBlockMgr.h"
 #include "detail/aglMemoryPoolHeap.h"
+#include "effect/aglFxRadialBlur.h"
+#include "postfx/aglAutoExposure.h"
+#include "postfx/aglDepthOfField.h"
+#include "utility/aglPrimitiveShape.h"
 
 // The SDK declares TInteroperation's members in a class, which makes them private, but agl is
 // meant to call them. nnsdk is read-only, so re-declare the class as a struct for this include.
@@ -181,5 +188,16 @@ u64 GPUMemBlockBase::getByteOffset() const {
     return reinterpret_cast<u64>(mMemoryBuffer) -
            reinterpret_cast<u64>(mMemoryPoolHeap->mMemoryBuffer);
 }
+
+// The vertex blocks of the following classes are not part of a decompiled translation unit yet, so
+// their destructors are emitted here.
+template class GPUMemBlockT<fx::OccludedEffectMgr::Vtx>;
+template class GPUMemBlockT<fx::OcclusionRenderer::OcclVtx>;
+template class GPUMemBlockT<fx::RadialBlur::Vertex>;
+template class GPUMemBlockT<pfx::AutoExposureVtx>;
+template class GPUMemBlockT<pfx::DepthOfField::Vertex>;
+template class GPUMemBlockT<utl::PrimitiveShape::Vertex>;
+template class GPUMemBlockT<sead::Vector4f>;
+template class GPUMemBlockT<u32>;
 
 }  // namespace agl

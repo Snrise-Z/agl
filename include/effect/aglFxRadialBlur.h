@@ -14,6 +14,10 @@ namespace agl::fx {
 /// The radial blur post effect.
 class RadialBlur {
 public:
+    /// One vertex of a blur pass.
+    // TODO: the vertex layout has not been decompiled yet.
+    struct Vertex;
+
     /// The parameters of one blur.
     struct BlurParameter {
         BlurParameter();
