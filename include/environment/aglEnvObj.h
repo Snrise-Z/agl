@@ -1,6 +1,7 @@
 #pragma once
 
 #include <gsys/gsysINamedObj.h>
+#include <basis/seadNew.h>
 #include <basis/seadTypes.h>
 #include <gfx/seadColor.h>
 #include <math/seadMatrix.h>
@@ -34,6 +35,14 @@ public:
     struct ViewData;
 
     class Index;
+
+    // Allocates and constructs one EnvObj-derived object. EnvObj::registClass takes this as the
+    // factory used to create the registered type's instances.
+    template <typename T>
+    class TypeToID {
+    public:
+        static EnvObj* createInstance(sead::Heap* heap) { return new (heap) T; }
+    };
 
     EnvObj();
     ~EnvObj() override;

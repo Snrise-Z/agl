@@ -241,6 +241,9 @@ add_library(agl OBJECT
   src/effect/aglFxCloud.cpp
   src/effect/aglFxOfxLensFlare.cpp
   src/effect/aglFxOccludedEffectMgr.cpp
+  src/environment/aglFog.cpp
+  src/environment/aglLight.cpp
+  src/environment/aglProjector.cpp
 )
 
 target_compile_options(agl PRIVATE -fno-exceptions)

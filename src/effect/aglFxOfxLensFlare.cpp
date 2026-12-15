@@ -103,3 +103,6 @@ s32 OfxLensFlare::Preset::getMaxElementNum() const {
 const env::TypeInfo* OfxLensFlare::Preset::sTypeInfo = nullptr;
 
 }  // namespace agl::fx
+
+template agl::env::EnvObj*
+agl::env::EnvObj::TypeToID<agl::fx::OfxLensFlare::Preset>::createInstance(sead::Heap*);
