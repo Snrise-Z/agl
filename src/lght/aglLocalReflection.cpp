@@ -98,4 +98,12 @@ LocalReflection::ColorBufferMip::~ColorBufferMip() {
     mDepthBufferMem.invalidate();
 }
 
+// NON_MATCHING: only the instruction schedule differs; the same values are written to the same
+// offsets.
+LocalReflection::Context::Context() : _0(0), _4(0), _6(0), _8(-1.0f, -1.0f) {}
+
+// NON_MATCHING: only register allocation and the instruction schedule differ; the members are
+// destroyed in the same order with the same calls.
+LocalReflection::Context::~Context() = default;
+
 }  // namespace agl::lght

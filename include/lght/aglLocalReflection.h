@@ -1,10 +1,16 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <math/seadMatrix.h>
 #include <math/seadVector.h>
+#include "KingSystem/Graphics/aglTextureSampler.h"
+#include "KingSystem/Graphics/aglViewFrustumCulling.h"
 #include "KingSystem/Utils/Types.h"
 #include "common/aglGPUMemAddr.h"
+#include "common/aglRenderBuffer.h"
+#include "common/aglRenderTarget.h"
 #include "common/aglTextureData.h"
+#include "detail/aglUniformBlock.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterObj.h"
@@ -19,16 +25,67 @@ public:
     /// One mip level of a reflection color buffer.
     class ColorBufferMip {
     public:
-        ColorBufferMip();
+        ColorBufferMip() = default;
         virtual ~ColorBufferMip();
 
-        u8 _08;                          // 0x08
-        TextureData* mColorBuffer;       // 0x10
-        GPUMemAddrBase mColorBufferMem;  // 0x18
-        u8 _30[0x18];                    // 0x30
-        GPUMemAddrBase mDepthBufferMem;  // 0x48
+        u8 _08 = 0;                           // 0x08
+        TextureData* mColorBuffer = nullptr;  // 0x10
+        GPUMemAddrBase mColorBufferMem;       // 0x18
+        u8 _30[0x18] = {};                    // 0x30
+        GPUMemAddrBase mDepthBufferMem;       // 0x48
     };
     KSYS_CHECK_SIZE_NX150(ColorBufferMip, 0x60);
+
+    /// The per-view reflection rendering state.
+    class Context {
+    public:
+        Context();
+        ~Context();
+
+        u32 _0;                    // 0x000
+        u16 _4;                    // 0x004
+        u8 _6;                     // 0x006
+        sead::Vector2f _8;         // 0x008
+        TextureSampler mSampler0;  // 0x010
+        TextureSampler mSampler1;  // 0x180
+        TextureSampler mSampler2;  // 0x2f0
+        TextureSampler mSampler3;  // 0x460
+        TextureSampler mSampler4;  // 0x5d0
+        u64 _740;                  // 0x740
+
+        RenderBuffer mRenderBuffer;                    // 0x748
+        RenderTargetColor mRenderTargetColor;          // 0x7b0
+        RenderTargetDepth mRenderTargetDepth;          // 0x928
+        ColorBufferMip mColorBufferMip0;               // 0xaa0
+        ColorBufferMip mColorBufferMip1;               // 0xb00
+        ColorBufferMip mColorBufferMip2;               // 0xb60
+        ColorBufferMip mColorBufferMip3;               // 0xbc0
+        ColorBufferMip mColorBufferMip4;               // 0xc20
+        ColorBufferMip mColorBufferMip5;               // 0xc80
+        ColorBufferMip mColorBufferMip6;               // 0xce0
+        ColorBufferMip mColorBufferMip7;               // 0xd40
+        ColorBufferMip mColorBufferMip8;               // 0xda0
+        cull::ViewFrustumCulling mViewFrustumCulling;  // 0xe00
+        sead::Matrix44f mViewProjectionMatrix;         // 0x1038
+        UniformBlock mUniformBlock0;                   // 0x1078
+        UniformBlock mUniformBlock1;                   // 0x10f0
+        UniformBlock mUniformBlock2;                   // 0x1168
+        UniformBlock mUniformBlock3;                   // 0x11e0
+        UniformBlock mUniformBlock4;                   // 0x1258
+        UniformBlock mUniformBlock5;                   // 0x12d0
+        UniformBlock mUniformBlock6;                   // 0x1348
+        UniformBlock mUniformBlock7;                   // 0x13c0
+        UniformBlock mUniformBlock8;                   // 0x1438
+        UniformBlock mUniformBlock9;                   // 0x14b0
+        UniformBlock mUniformBlock10;                  // 0x1528
+        UniformBlock mUniformBlock11;                  // 0x15a0
+        UniformBlock mUniformBlock12;                  // 0x1618
+        UniformBlock mUniformBlock13;                  // 0x1690
+        UniformBlock mUniformBlock14;                  // 0x1708
+        UniformBlock mUniformBlock15;                  // 0x1780
+        UniformBlock mUniformBlock16;                  // 0x17f8
+    };
+    KSYS_CHECK_SIZE_NX150(Context, 0x1870);
 
     /// The reflection parameters exposed to the game's parameter system.
     class UserParameter : public agl::utl::IParameterObj {
