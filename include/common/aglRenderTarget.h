@@ -1,5 +1,7 @@
 #pragma once
 
+#include <thread/seadAtomic.h>
+
 #include "common/aglTextureData.h"
 
 namespace agl {
@@ -16,9 +18,36 @@ public:
     void initRegs_(u32) const;
     void invalidateGPUCache(DrawContext* draw_context) const;
 
+    /// Copies the given texture data into this render target and marks the texture as changed.
+    /// Also updates the array slice and mip level when they differ from the current ones.
+    void applyTextureData(const TextureData& texture, u32 mip_level, u32 array_slice) {
+        memcpy(this, &texture, 0x57);
+        mTexture = texture.mTexture;
+        mDebugLabel = texture.mDebugLabel;
+
+        mFlags.fetchOr(4);
+        if (mArraySlice != array_slice) {
+            mFlags.fetchOr(2);
+            mArraySlice = static_cast<u16>(array_slice);
+        }
+        if (mMipLevel != mip_level) {
+            mFlags.fetchOr(1);
+            mMipLevel = static_cast<u8>(mip_level);
+        }
+
+        onApplyTextureData_();
+    }
+    /// Applies the texture data while keeping the render target's current array slice and mip
+    /// level.
+    void applyTextureData(const TextureData& texture) {
+        applyTextureData(texture, mMipLevel, mArraySlice);
+    }
+
 private:
-    s32 _128;
-    u32 _12c;
+    sead::Atomic<u32> mFlags;  // 0x128
+    u16 mArraySlice;           // 0x12c
+    u8 mMipLevel;              // 0x12e
+    u8 _12f;                   // 0x12f
     u32 _130;
     u32 _134;
     void* _138;
@@ -35,14 +64,43 @@ class RenderTargetDepth : public TextureData {
 public:
     RenderTargetDepth();
     RenderTargetDepth(const TextureData&, u32, u32);
+    ~RenderTargetDepth();
 
     void onApplyTextureData_();
     void initRegs_(u32) const;
 
+    /// Copies the given texture data into this render target and marks the texture as changed.
+    /// Also updates the array slice and mip level when they differ from the current ones.
+    void applyTextureData(const TextureData& texture, u32 mip_level, u32 array_slice) {
+        memcpy(this, &texture, 0x57);
+        mTexture = texture.mTexture;
+        mDebugLabel = texture.mDebugLabel;
+
+        mFlags.fetchOr(4);
+        if (mArraySlice != array_slice) {
+            mFlags.fetchOr(2);
+            mArraySlice = static_cast<u16>(array_slice);
+        }
+        if (mMipLevel != mip_level) {
+            mFlags.fetchOr(1);
+            mMipLevel = static_cast<u8>(mip_level);
+        }
+
+        onApplyTextureData_();
+    }
+    /// Applies the texture data while keeping the render target's current array slice and mip
+    /// level.
+    void applyTextureData(const TextureData& texture) {
+        applyTextureData(texture, mMipLevel, mArraySlice);
+    }
+
 private:
-    s32 _128;
-    u32 _12c;
-    void* _130;
+    sead::Atomic<u32> mFlags;  // 0x128
+    u16 mArraySlice;           // 0x12c
+    u8 mMipLevel;              // 0x12e
+    u8 _12f;                   // 0x12f
+    u32 _130;
+    u32 _134;
     void* _138;
     void* _140;
     void* _148;

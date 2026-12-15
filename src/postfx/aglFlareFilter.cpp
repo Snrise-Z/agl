@@ -4,6 +4,50 @@
 
 namespace agl::pfx {
 
+FlareFilter::Context::Context() {}
+
+FlareFilter::Context::~Context() {}
+
+// NON_MATCHING: the same operations in the same order; only the order in which the compiler
+// materialises the two arguments of the inlined NVNtexture_::operator= calls differs.
+void FlareFilter::Tex::refer(DrawContext*, const TextureData* texture_data) const {
+    const u16 surface_width = texture_data->getWidth();
+    const s32 min_height = texture_data->getMinHeight_();
+    const u16 surface_height = texture_data->getHeight();
+    const bool is_depth = texture_data->isDepthFormat();
+
+    mTextureData = texture_data;
+    mIsDepth = is_depth;
+
+    mTextureSampler.applyTextureData(*texture_data);
+    mTextureSampler.mSamplerObject.mMagFilter = 1;
+    mTextureSampler.mSamplerObject.mMinFilter = 1;
+    mTextureSampler.mSamplerObject.mMipFilter = 1;
+    mTextureSampler.setDirtyFlag(4);
+
+    const u32 width = surface_width > 1 ? surface_width : 1;
+    const u32 height = min_height > surface_height ? min_height : surface_height;
+
+    mRenderBuffer.setRenderTargetColorNullAll();
+    mRenderBuffer.setRenderTargetDepth(nullptr);
+
+    if (mIsDepth) {
+        mRenderTargetDepth.applyTextureData(*mTextureData);
+        mRenderBuffer.setVirtualSize(sead::Vector2f(width, height));
+        mRenderBuffer.setPhysicalArea(0.0f, 0.0f, width, height);
+        mRenderBuffer.setRenderTargetDepth(&mRenderTargetDepth);
+    } else {
+        mRenderTargetColor.applyTextureData(*mTextureData);
+        mRenderBuffer.setVirtualSize(sead::Vector2f(width, height));
+        mRenderBuffer.setPhysicalArea(0.0f, 0.0f, width, height);
+        mRenderBuffer.setRenderTargetColor(0, &mRenderTargetColor);
+    }
+
+    mWidth = width;
+    mHeight = height;
+    mViewport.setByFrameBuffer(mRenderBuffer);
+}
+
 namespace {
 
 const s32 cGhostColorNum = 8;

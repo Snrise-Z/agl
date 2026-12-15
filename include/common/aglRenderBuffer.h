@@ -36,6 +36,7 @@ public:
     void setRenderTargetColor(s32 index, RenderTargetColor* color) {
         mRenderTargetColor[index] = color;
     }
+    void setRenderTargetDepth(RenderTargetDepth* depth) { mRenderTargetDepth = depth; }
 
     void initialize_();
     void setRenderTargetColorNullAll();

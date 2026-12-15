@@ -241,9 +241,7 @@ public:
         }
     }
 
-    ParameterBase* clone(sead::Heap* heap, IParameterObj* obj) const override {
-        return new (heap) Parameter<T>(mValue, getName(), getLabel(), getMeta(), obj);
-    }
+    ParameterBase* clone(sead::Heap* heap, IParameterObj* obj) const override;
 
     void initializeParameter(const T& value, const sead::SafeString& name,
                              const sead::SafeString& label, IParameterObj* obj) {
@@ -299,6 +297,15 @@ public:
 protected:
     T mValue;
 };
+
+// The original expands the parameter base/list initialization into this instantiation instead of
+// calling it, so keep the clone body visible here as well.
+template <>
+inline ParameterBase* Parameter<sead::FixedSafeString<32>>::clone(sead::Heap* heap,
+                                                                  IParameterObj* obj) const {
+    return new (heap)
+        Parameter<sead::FixedSafeString<32>>(mValue, getName(), getLabel(), getMeta(), obj);
+}
 
 template <typename T>
 class ParameterBuffer : public Parameter<T*> {

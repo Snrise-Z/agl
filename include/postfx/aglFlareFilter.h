@@ -1,10 +1,31 @@
 #pragma once
 
+#include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
+#include <gfx/seadColor.h>
+#include <gfx/seadViewport.h>
+#include <math/seadVector.h>
 
+#include "KingSystem/Graphics/aglTextureSampler.h"
+#include "KingSystem/Graphics/aglViewFrustumCulling.h"
+#include "KingSystem/Utils/Types.h"
+#include "common/aglRenderBuffer.h"
+#include "common/aglRenderTarget.h"
+#include "common/aglTextureData.h"
+#include "utility/aglContextParameterBufferImpl.h"
 #include "utility/aglParameter.h"
+#include "utility/aglParameterIO.h"
+#include "utility/aglParameterObj.h"
 
-namespace agl::pfx {
+namespace sead {
+class Heap;
+}
+
+namespace agl {
+
+class DrawContext;
+
+namespace pfx {
 
 class FlareFilterParameter {
 public:
@@ -31,4 +52,51 @@ private:
 
 static_assert(sizeof(FlareFilterParameter) == 0x1b0);
 
-}  // namespace agl::pfx
+/// The lens flare post effect.
+class FlareFilter : public utl::ContextParameterBufferImpl {
+public:
+    /// One render target that a flare texture is referred into.
+    class Tex {
+    public:
+        void refer(DrawContext* draw_context, const TextureData* texture_data) const;
+
+        mutable const TextureData* mTextureData = nullptr;  // 0x000
+        mutable TextureSampler mTextureSampler;             // 0x008
+        mutable RenderBuffer mRenderBuffer;                 // 0x178
+        mutable RenderTargetColor mRenderTargetColor;       // 0x1e0
+        mutable RenderTargetDepth mRenderTargetDepth;       // 0x358
+        mutable sead::Viewport mViewport;                   // 0x4d0
+        mutable u32 mWidth;                                 // 0x4f8
+        mutable u32 mHeight;                                // 0x4fc
+        u8 _500 = 0;                                        // 0x500
+        mutable bool mIsDepth = false;                      // 0x501
+        u8 _502 = 0;                                        // 0x502
+        u8 _503[0x508 - 0x503];                             // 0x503
+    };
+
+    KSYS_CHECK_SIZE_NX150(Tex, 0x508);
+
+    /// One view's worth of flare textures.
+    class Context : public cull::ViewFrustumCulling {
+    public:
+        Context();
+        ~Context();
+
+        Tex mTex[6];  // 0x238
+    };
+
+    KSYS_CHECK_SIZE_NX150(Context, 0x2068);
+
+    FlareFilter();
+    ~FlareFilter();
+
+    FlareFilterParameter mParameter;                         // 0x30
+    sead::Buffer<Context> mContexts;                         // 0x1e0
+    sead::Buffer<FlareFilterParameter*> mContextParameters;  // 0x1f0
+    sead::Buffer<FlareFilterParameter> mParameterBuffer;     // 0x200
+    utl::IParameterIO mParameterIO;                          // 0x210
+    u8 _3e0[0x508 - 0x3e0];                                  // 0x3e0
+};
+
+}  // namespace pfx
+}  // namespace agl

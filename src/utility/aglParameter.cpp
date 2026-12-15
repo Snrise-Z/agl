@@ -83,6 +83,11 @@ sead::SafeString ParameterBase::getMeta() const {
 #endif
 }
 
+template <typename T>
+ParameterBase* Parameter<T>::clone(sead::Heap* heap, IParameterObj* obj) const {
+    return new (heap) Parameter<T>(mValue, getName(), getLabel(), getMeta(), obj);
+}
+
 const char* ParameterBase::getTagName() {
     return "param";
 }

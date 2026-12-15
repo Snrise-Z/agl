@@ -20,12 +20,16 @@ class TextureUtilG3D;
 }  // namespace g3d
 
 class TextureDataSerializerTGA;
+class RenderTargetColor;
+class RenderTargetDepth;
 
 class TextureData {
     friend class g3d::TextureDataInitializerG3D;
     friend class g3d::TextureUtilG3D;
     friend class TextureDataSerializerTGA;
     friend class detail::PrivateResource;
+    friend class RenderTargetColor;
+    friend class RenderTargetDepth;
 
 public:
     class CompressToWork {
@@ -60,11 +64,18 @@ public:
     void setMipLevelNum_(s32, bool);
     s32 getMinHeight_() const;
     u16 getMinSlice_() const;
+
+    u16 getWidth() const { return mSurface.mWidth; }
+    u16 getHeight() const { return mSurface.mHeight; }
     void getTextureFormatName() const;
     u32 calcMipByteSize(u32) const;
     bool isCompressedFormat() const;
     bool isRenderTargetCompressAvailable() const;
-    bool isDepthFormat() const;
+    bool isDepthFormat() const {
+        return static_cast<u32>(mTextureFormat) -
+                   static_cast<u32>(TextureFormat::cTextureFormat_Depth_16) <
+               4;
+    }
     bool hasStencil() const;
     void invalidateCPUCache();
     void flushCPUCache() const;
@@ -75,7 +86,7 @@ protected:
     GPUMemVoidAddr mImageAddr;  // 0x0
     GPUMemVoidAddr mMipAddr;    // 0x18
     detail::Surface mSurface;   // 0x30
-    TextureFormat mTextureFormat;
+    u16 mTextureFormat;         // 0x54
     // The texture owns this storage; mImageByteSize is the same bytes seen as the NVN texture id,
     // under the name the rest of agl refers to them by.
     union {
