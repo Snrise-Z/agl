@@ -62,4 +62,51 @@ void UniformBlockLocation::search(const ShaderProgram& program) {
     }
 }
 
+static s32 findAttributeLocation(const AttributeLocation& loc, const ShaderProgram& program,
+                                 ShaderType type) {
+    if (!program.hasStage(type))
+        return -1;
+
+    const void* data = program.getShader(type).getShaderBinary();
+    if (!data)
+        return -1;
+
+    // TODO: replace with proper types in headers
+    using Attribute = struct {
+        const char* name;
+        u32 location;
+    } __attribute__((packed));
+    using ShaderBinary = struct {
+        u8 _0[0x2c];
+        u32 numAttributes;
+        Attribute* attributes;
+    };
+
+    const ShaderBinary* shaderBinary = reinterpret_cast<const ShaderBinary*>(data);
+    const char* name = loc.getName().cstr();
+
+    // TODO: probably an inlined search function returning Attribute*
+    for (u32 i = 0; i < shaderBinary->numAttributes; i++) {
+        if (strcmp(shaderBinary->attributes[i].name, name) == 0) {
+            if (&shaderBinary->attributes[i])
+                return shaderBinary->attributes[i].location;
+            break;
+        }
+    }
+
+    return -1;
+}
+
+AttributeLocation::AttributeLocation(const sead::SafeStringBase<char>& name, s32 location)
+    : sead::INamable(name) {
+    setLocation(cShaderType_Vertex, location);
+}
+
+void AttributeLocation::search(const ShaderProgram& program) {
+    for (s32 i = 0; i < cShaderType_Num; ++i) {
+        ShaderType type = static_cast<ShaderType>(i);
+        setLocation(type, findAttributeLocation(*this, program, type));
+    }
+}
+
 }  // namespace agl

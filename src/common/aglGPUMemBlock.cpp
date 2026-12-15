@@ -209,5 +209,7 @@ template class GPUMemBlock<sead::Vector4f>;
 template class GPUMemBlock<u8>;
 template class GPUMemBlock<u16>;
 template class GPUMemBlock<u32>;
+template class GPUMemBlock<NVNcounterData>;
+template class GPUMemBlock<cull::OcclusionQuery::QueryData>;
 
 }  // namespace agl

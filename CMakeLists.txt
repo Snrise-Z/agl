@@ -4,7 +4,9 @@ add_library(agl OBJECT
   include/common/aglAttributeLocation.h
   include/common/aglDisplayList.h
   include/common/aglDrawContext.h
+  include/common/aglEndian.h
   include/common/aglExecuteDisplayList.h
+  include/common/aglGPUCache.h
   include/common/aglGPUCommon.hpp
   include/common/aglGPUMemAddr.h
   include/common/aglGPUMemBlock.h
@@ -160,10 +162,14 @@ add_library(agl OBJECT
   include/utility/aglTrimming.h
   include/utility/aglVertexAttributeHolder.h
   src/common/aglDisplayList.cpp
+  src/common/aglEndian.cpp
+  src/common/aglGPUCache.cpp
+  src/common/aglGPUMemAddr.cpp
   src/common/aglGPUMemBlock.cpp
   src/common/aglInitialize.cpp
   src/common/aglRenderBuffer.cpp
   src/common/aglRenderTarget.cpp
+  src/common/aglShader.cpp
   src/common/aglShaderLocation.cpp
   src/common/aglShaderProgram.cpp
   src/common/aglShaderProgramArchive.cpp

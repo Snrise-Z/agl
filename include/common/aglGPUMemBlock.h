@@ -40,6 +40,7 @@ public:
 
 private:
     friend class detail::MemoryPoolHeap;
+    friend class GPUMemAddrBase;
 
     void* mMemoryBuffer;
     u64 mMemoryBufferSize;
