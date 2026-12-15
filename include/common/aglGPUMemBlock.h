@@ -61,6 +61,9 @@ public:
 
 // TODO
 template <typename T>
-class GPUMemBlock : public GPUMemBlockT<T> {};
+class GPUMemBlock : public GPUMemBlockT<T> {
+public:
+    ~GPUMemBlock() override { ; }
+};
 
 }  // namespace agl

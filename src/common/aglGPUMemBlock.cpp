@@ -7,8 +7,10 @@
 #include <prim/seadPtrUtil.h>
 #include "KingSystem/Graphics/aglFxOccludedEffectMgr.h"
 #include "KingSystem/Graphics/aglFxOcclusionRenderer.h"
+#include "KingSystem/Graphics/aglOcclusionQuery.h"
 #include "detail/aglGPUMemBlockMgr.h"
 #include "detail/aglMemoryPoolHeap.h"
+#include "effect/aglFxDecalSimple.h"
 #include "effect/aglFxRadialBlur.h"
 #include "postfx/aglAutoExposure.h"
 #include "postfx/aglDepthOfField.h"
@@ -189,8 +191,9 @@ u64 GPUMemBlockBase::getByteOffset() const {
            reinterpret_cast<u64>(mMemoryPoolHeap->mMemoryBuffer);
 }
 
-// The vertex blocks of the following classes are not part of a decompiled translation unit yet, so
-// their destructors are emitted here.
+// The destructors of these GPU memory blocks are not emitted by their owning classes, either
+// because the class has not been decompiled yet or because its destructor is inlined, so
+// instantiate the block destructors here.
 template class GPUMemBlockT<fx::OccludedEffectMgr::Vtx>;
 template class GPUMemBlockT<fx::OcclusionRenderer::OcclVtx>;
 template class GPUMemBlockT<fx::RadialBlur::Vertex>;
@@ -199,5 +202,12 @@ template class GPUMemBlockT<pfx::DepthOfField::Vertex>;
 template class GPUMemBlockT<utl::PrimitiveShape::Vertex>;
 template class GPUMemBlockT<sead::Vector4f>;
 template class GPUMemBlockT<u32>;
+template class GPUMemBlockT<NVNcounterData>;
+template class GPUMemBlockT<cull::OcclusionQuery::QueryData>;
+template class GPUMemBlockT<fx::DecalSimple::PrimMat>;
+template class GPUMemBlock<sead::Vector4f>;
+template class GPUMemBlock<u8>;
+template class GPUMemBlock<u16>;
+template class GPUMemBlock<u32>;
 
 }  // namespace agl

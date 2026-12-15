@@ -77,6 +77,7 @@ add_library(agl OBJECT
   include/environment/aglProjector.h
   include/effect/aglFxCloud.h
   include/effect/aglFxCloudParam.h
+  include/effect/aglFxDecalSimple.h
   include/effect/aglFxOfxLensFlare.h
   include/g3d/aglMaterialAnimObj.h
   include/g3d/aglMaterialObj.h
