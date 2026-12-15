@@ -38,10 +38,7 @@ public:
     public:
         Template() { detail::RootNode::setNodeMeta(this, "Icon=FOLDER_GREEN"); }
 
-        ~Template() {
-            if (mSets.size() > 0)
-                mSets.freeBuffer();
-        }
+        ~Template();
 
         void initialize(const sead::SafeString& name, const EnvObjBuffer::AllocateArg& arg, int num,
                         EnvObjMgr* env_obj_mgr, sead::Heap* heap);
@@ -54,6 +51,8 @@ public:
         EnvObjBuffer::AllocateArg mAllocateArg;                // 0xd0
         sead::Buffer<EnvObjSet> mSets;                         // 0x2e0
     };
+
+    KSYS_CHECK_SIZE_NX150(Template, 0x2f0);
 
     EnvObjSetMgr();
     ~EnvObjSetMgr() override;

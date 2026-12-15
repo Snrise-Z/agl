@@ -33,6 +33,31 @@ s32 EnvObjSetMgr::createTemplate(const sead::SafeString& name, const EnvObjBuffe
     return index;
 }
 
+EnvObjSetMgr::Template::~Template() {
+    if (mSets.size() > 0)
+        mSets.freeBuffer();
+}
+
+// NON_MATCHING: only register allocation and the null guard clang emits for the
+// derived-to-base pointer adjustment differ; the logic is identical.
+void EnvObjSetMgr::Template::initialize(const sead::SafeString& name,
+                                        const EnvObjBuffer::AllocateArg& arg, int num,
+                                        EnvObjMgr* env_obj_mgr, sead::Heap* heap) {
+    mAllocateArg = arg;
+    mType.initializeParameter(name, "type", "タイプ", nullptr);
+    addObj(&mConfig, "config");
+
+    mSets.tryAllocBuffer(num, heap, 8);
+    EnvObjSet* sets = mSets.getBufferPtr();
+    for (s32 i = 0; i < mSets.size(); i++) {
+        EnvObjSet& set = sets[i];
+        set.allocBuffer(arg, heap);
+        set.mName.ref().copy(sead::FormatFixedSafeString<1024>("%s%d", name.cstr(), i));
+        set.bind(env_obj_mgr);
+        addList(&set, sead::FormatFixedSafeString<1024>("%d", i));
+    }
+}
+
 EnvObjSet* EnvObjSetMgr::searchEnvObjSet(const sead::SafeString& name) {
     EnvObjSet** end = mEnvObjSets.dataEnd();
     for (EnvObjSet** it = mEnvObjSets.dataBegin(); it != end; ++it) {
