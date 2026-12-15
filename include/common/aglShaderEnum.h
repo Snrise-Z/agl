@@ -24,7 +24,7 @@ enum ShaderSymbolType {
     cShaderSymbolType_Num,
 };
 
-enum ShaderMode {
+enum ShaderMode : u8 {
     cShaderMode_UniformRegister,
     cShaderMode_UniformBlock,
     cShaderMode_GeometryShader,

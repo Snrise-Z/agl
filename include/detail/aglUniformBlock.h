@@ -113,6 +113,9 @@ public:
     u8 mFlags;                // 0x42
     u16 mViewStride;          // 0x44
 
+    NVNbuffer* getBufferObj() { return &mBufferObj; }
+    const NVNbuffer* getBufferObj() const { return &mBufferObj; }
+
 private:
     u8 _46[2];             // 0x46
     NVNbuffer mBufferObj;  // 0x48

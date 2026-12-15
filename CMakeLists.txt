@@ -25,6 +25,8 @@ add_library(agl OBJECT
   include/common/aglResShaderVariation.h
   include/common/aglSamplerLocation.h
   include/common/aglShader.h
+  include/common/aglShaderBinaryData.h
+  include/common/aglShaderBinarySymbol.h
   include/common/aglShaderCompileInfo.h
   include/common/aglShaderEnum.h
   include/common/aglShaderLocation.h
@@ -54,6 +56,7 @@ add_library(agl OBJECT
   include/detail/aglRootNode.h
   include/detail/aglSamplerObject.h
   include/detail/aglShaderHolder.h
+  include/detail/aglShaderStorageBlock.h
   include/detail/aglSurface.h
   include/detail/aglTextureDataUtil.h
   include/detail/aglUniformBlock.h

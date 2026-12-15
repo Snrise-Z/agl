@@ -4,6 +4,7 @@
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 #include <prim/seadBitFlag.h>
+#include <thread/seadCriticalSection.h>
 #include "common/aglGPUCommon.hpp"
 #include "common/aglShaderEnum.h"
 #include "driver/aglGraphicsDriverMgr.h"
@@ -35,6 +36,13 @@ public:
     void invalidateGPUCacheColor(agl::DrawContext* draw_context, s32 texture_index) const;
 
     void initialize(sead::Heap* heap, sead::Heap* debug_heap);
+
+private:
+    u64 _48;       // 0x48
+    u32 mVersion;  // 0x50
+
+public:
+    sead::CriticalSection mCriticalSection;  // 0x58
 };
 
 // TODO: need sead::Graphics reversing...

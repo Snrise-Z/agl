@@ -13,10 +13,13 @@ class Heap;
 // https://github.com/aboood40091/sead/blob/master/packages/agl/include/common/aglShaderCompileInfo.h
 namespace agl {
 
+class ShaderProgram;
 class ShaderProgramEdit;
 class ShaderSource;
 
 class ShaderCompileInfo : public sead::hostio::Node {
+    friend class ShaderProgram;
+
 public:
     static const sead::SafeString& getRegitserUniformBlockName();  // "RegisterUBO"
 

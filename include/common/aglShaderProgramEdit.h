@@ -1,7 +1,9 @@
 #pragma once
 
+#include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
 #include <hostio/seadHostIONode.h>
+
 #include "common/aglShaderCompileInfo.h"
 
 namespace sead {
@@ -10,8 +12,9 @@ class Heap;
 
 namespace agl {
 
-class ShaderProgramArchive;
 class ResShaderProgram;
+class ShaderProgram;
+class ShaderProgramArchive;
 
 // Editable copy of a shader program; keeps the compile information for each shader stage so a
 // program can be recompiled after its source text was modified.
@@ -22,6 +25,9 @@ public:
 
     void initialize(ShaderProgramArchive*, s32, ResShaderProgram, sead::Heap*);
     void updateRawText();
+
+    // Called once a ShaderProgram has finished (re)validating its shaders.
+    virtual void update(ShaderProgram*);
 
     friend class ShaderProgramArchive;
 

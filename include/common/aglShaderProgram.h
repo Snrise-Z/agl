@@ -23,6 +23,7 @@ namespace agl {
 
 class DrawContext;
 class ShaderProgramEdit;
+class ShaderStorageBlock;
 
 class ShaderProgram {
 public:
@@ -110,12 +111,16 @@ public:
     void destroySamplerLocation();
     void createImageLocation(s32, sead::Heap*);
     void setImageLocationName(s32, const sead::SafeString&);
+    void createUniformBlock(s32, sead::Heap*);
+    void setUniformBlockName(s32, const sead::SafeString&);
+    void createShaderStorageBlock(s32, sead::Heap*);
+    void setShaderStorageBlockName(s32, const sead::SafeString&);
 
     void activate(DrawContext*, bool) const;
-
-    void validate_() const;
     s32 setUpAllVariation(bool);
     void reserveSetUpAllVariation();
+    void dispatchCompute(DrawContext*, s32, s32, s32) const;
+    void dispatchComputeIndirect(DrawContext*, const ShaderStorageBlock&, s32, s64) const;
 
     UniformLocation* getUniform(s32 index) {
         UniformLocation* location = mUniformLocations.getBufferPtr();
@@ -127,25 +132,30 @@ public:
 private:
     friend class ShaderProgramArchive;
 
-    VariationBufferHolder* mVariationBuffer;                                // 0x08
-    u8 mFlags;                                                              // 0x10
-    u8 _11[1];                                                              // 0x11
-    u16 mVariationIndex;                                                    // 0x12
-    u8 _14[4];                                                              // 0x14
-    DisplayList mShaderDisplayList;                                         // 0x18
-    sead::Buffer<AttributeLocation> mAttributeLocations;                    // 0x278
-    sead::Buffer<UniformLocation> mUniformLocations;                        // 0x288
-    sead::Buffer<UniformBlockLocation> mUniformBlockLocations;              // 0x298
-    sead::Buffer<ShaderStorageBlockLocation> mShaderStorageBlockLocations;  // 0x2a8
-    sead::Buffer<SamplerLocation> mSamplerLocations;                        // 0x2b8
-    sead::Buffer<ImageLocation> mImageLocations;                            // 0x2c8
-    VertexShader mVertexShader;                                             // 0x2d8
-    FragmentShader mFragmentShader;                                         // 0x2f8
-    GeometryShader mGeometryShader;                                         // 0x318
-    ComputeShader mComputeShader;                                           // 0x338
-    NVNprogram mNVNprogram;                                                 // 0x358
-    void* mNVNprogramPtr;                                                   // 0x418
-    u16 mNVNprogramFlag;                                                    // 0x420
+    void setUpForVariation_() const;
+    bool validate_() const;
+    bool forceValidate_(bool) const;
+    void updateLocation() const;
+
+    VariationBufferHolder* mVariationBuffer;                                        // 0x08
+    mutable u8 mFlags;                                                              // 0x10
+    u8 _11[1];                                                                      // 0x11
+    u16 mVariationIndex;                                                            // 0x12
+    u8 _14[4];                                                                      // 0x14
+    DisplayList mShaderDisplayList;                                                 // 0x18
+    mutable sead::Buffer<AttributeLocation> mAttributeLocations;                    // 0x278
+    mutable sead::Buffer<UniformLocation> mUniformLocations;                        // 0x288
+    mutable sead::Buffer<UniformBlockLocation> mUniformBlockLocations;              // 0x298
+    mutable sead::Buffer<ShaderStorageBlockLocation> mShaderStorageBlockLocations;  // 0x2a8
+    mutable sead::Buffer<SamplerLocation> mSamplerLocations;                        // 0x2b8
+    mutable sead::Buffer<ImageLocation> mImageLocations;                            // 0x2c8
+    VertexShader mVertexShader;                                                     // 0x2d8
+    FragmentShader mFragmentShader;                                                 // 0x2f8
+    GeometryShader mGeometryShader;                                                 // 0x318
+    ComputeShader mComputeShader;                                                   // 0x338
+    mutable NVNprogram mNVNprogram;                                                 // 0x358
+    void* mNVNprogramPtr;                                                           // 0x418
+    mutable u16 mNVNprogramFlag;                                                    // 0x420
 };
 #ifdef SWITCH
 static_assert(sizeof(ShaderProgram) == 0x428, "agl::ShaderProgram size mismatch");
