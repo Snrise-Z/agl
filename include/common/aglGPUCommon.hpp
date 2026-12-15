@@ -28,4 +28,15 @@ struct GPUMemVoidAddr {
     u64 getGPUMemBlock() const { return mAddress; }
 };
 
+// Read-only variant of GPUMemVoidAddr, used to pass a GPU address to functions that only read
+// from the memory it points at.
+struct ConstGPUMemVoidAddr {
+    void* mMemoryPool;   // 0x0
+    u32 mAlignmentAddr;  // 0x8
+    u64 mAddress;
+
+    bool isValid() const { return mMemoryPool != nullptr; }
+    u64 getGPUMemBlock() const { return mAddress; }
+};
+
 }  // namespace agl

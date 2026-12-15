@@ -49,9 +49,11 @@ public:
     }
 
 private:
-    // UniformBlock and DisplayList fill the address in directly from a GPUMemVoidAddr.
+    // UniformBlock, DisplayList and VertexBuffer fill the address in directly from a
+    // GPUMemVoidAddr.
     friend class UniformBlock;
     friend class DisplayList;
+    friend class VertexBuffer;
     friend class detail::PrivateResource;
 
     detail::MemoryPool* mMemoryPool = nullptr;
