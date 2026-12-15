@@ -92,3 +92,7 @@ void FlareFilterParameter::initialize(utl::IParameterObj* param_obj, sead::Heap*
 }
 
 }  // namespace agl::pfx
+
+// Emits the shared parameter buffer code of the flare filter in this translation unit.
+template class agl::utl::ContextParameterBuffer<agl::pfx::FlareFilter,
+                                                agl::pfx::FlareFilterParameter>;

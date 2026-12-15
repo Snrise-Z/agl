@@ -128,6 +128,7 @@ add_library(agl OBJECT
   include/utility/aglChangeFormat.h
   include/utility/aglColorCorrectionFilter.h
   include/utility/aglColorDrift.h
+  include/utility/aglContextParameterBuffer.h
   include/utility/aglContextParameterBufferImpl.h
   include/utility/aglDebugPrimitiveMgr.h
   include/utility/aglDebugTexture.h

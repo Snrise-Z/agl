@@ -12,7 +12,7 @@
 #include "common/aglRenderBuffer.h"
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureData.h"
-#include "utility/aglContextParameterBufferImpl.h"
+#include "utility/aglContextParameterBuffer.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterIO.h"
 #include "utility/aglParameterObj.h"
@@ -53,7 +53,7 @@ private:
 static_assert(sizeof(FlareFilterParameter) == 0x1b0);
 
 /// The lens flare post effect.
-class FlareFilter : public utl::ContextParameterBufferImpl {
+class FlareFilter : public utl::ContextParameterBuffer<FlareFilter, FlareFilterParameter> {
 public:
     /// One render target that a flare texture is referred into.
     class Tex {
@@ -90,7 +90,6 @@ public:
     FlareFilter();
     ~FlareFilter();
 
-    FlareFilterParameter mParameter;                         // 0x30
     sead::Buffer<Context> mContexts;                         // 0x1e0
     sead::Buffer<FlareFilterParameter*> mContextParameters;  // 0x1f0
     sead::Buffer<FlareFilterParameter> mParameterBuffer;     // 0x200

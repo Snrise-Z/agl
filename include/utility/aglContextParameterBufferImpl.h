@@ -26,7 +26,7 @@ public:
     virtual void postCopyParameter(s32 index, const IParameterObj* obj1, const IParameterObj* obj2,
                                    f32 t);
 
-private:
+protected:
     s32 _8;                                    // 0x08
     s32 mContextNum;                           // 0x0c
     s32 mNum;                                  // 0x10
