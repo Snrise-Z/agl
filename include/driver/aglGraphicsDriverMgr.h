@@ -19,7 +19,8 @@ public:
     virtual ~GraphicsDriverMgr();
 
     virtual void dumpInfo() const;
-    virtual void waitDrawDone() const;
+    void waitDrawDone() const;
+    virtual void waitDrawDone(agl::DrawContext* draw_context) const;
     void setPointLimits(agl::DrawContext* draw_context, float min, float max) const;
     void setPointSize(agl::DrawContext* draw_context, float point_size) const;
     void setLineWidth(agl::DrawContext* draw_context, float line_width) const;

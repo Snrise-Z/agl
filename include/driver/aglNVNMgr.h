@@ -13,6 +13,7 @@
 #include "common/aglDisplayList.h"
 #include "common/aglGPUCommon.hpp"
 #include "common/aglShaderEnum.h"
+#include "common/aglShaderLocation.h"
 #include "common/aglTextureData.h"
 #include "driver/aglGraphicsDriverMgr.h"
 
@@ -42,6 +43,8 @@ public:
     void nvnMemoryPoolInitialize(NVNmemoryPool* pool, const NVNmemoryPoolBuilder* builder);
     void setMemoryPoolSettingTexture(sead::BitFlag<u32>* flags) const;
 
+    u32 getTextureFlags(bool compressible, bool minimal_layout, NVNformat format) const;
+
     u32 registerTexture(const NVNtexture* texture, const NVNtextureView* texture_view,
                         const char* name);
     bool releaseTexture(u32 texture_id);
@@ -53,15 +56,28 @@ public:
     bool countupSampler(u32 sampler_id);
     bool isEqual(u32 sampler_id, const NVNsampler& sampler) const;
 
-    void waitDrawDone(agl::DrawContext* draw_context) const;
+    void waitDrawDone(agl::DrawContext* draw_context) const override;
     void clearCompressedFrameBufferColor(agl::DrawContext* draw_context,
                                          const agl::TextureData& texture);
     void clearCompressedFrameBufferDepth(agl::DrawContext* draw_context,
                                          const agl::TextureData& texture);
 
+    void toTile(agl::TextureData* texture);
     void toLinearSync(GPUMemVoidAddr addr, const agl::TextureData& texture);
     void invalidateGPUCacheColor(agl::DrawContext* draw_context, s32 texture_index) const;
+    void invalidateGPUCacheDepth(agl::DrawContext* draw_context, s32 texture_index) const;
+
+    void nvnCommandBufferBindTexture(agl::DrawContext* draw_context, u64 texture,
+                                     const agl::ShaderLocation& location, s32 index);
+    void nvnCommandBufferBindImage(agl::DrawContext* draw_context, u64 image,
+                                   const agl::ShaderLocation& location, s32 index);
     void nvnCommandBufferBarrier(agl::DrawContext* draw_context, Barrier barrier);
+    void nvnCommandBufferBarrier_Shader(agl::DrawContext* draw_context, bool enable);
+
+    void enableTiledCaching(agl::DrawContext* draw_context, u32 tile_width, u32 tile_height) const;
+    void disableTiledCaching(agl::DrawContext* draw_context) const;
+    void beginTiledCachingDebug(agl::DrawContext* draw_context) const;
+    void endTiledCachingDebug(agl::DrawContext* draw_context) const;
 
 private:
     // A sampler table entry: the NVN sampler object followed by agl bookkeeping. Note that the SDK
