@@ -11,6 +11,7 @@ class Heap;
 
 namespace agl {
 
+class DrawContext;
 class ExecuteDisplayList;
 
 class DisplayList {
@@ -31,6 +32,7 @@ public:
     void adjustValueSize();
     void invalidateCPUCache() const;
     void dump() const;
+    void callDirect(DrawContext* context) const;
     void setDisplayName(const char* name) { mDisplayName = name; }
     GPUMemAddr<u8> getBuffer() const { return mBuffer; }
     static void* suspend(void** out);

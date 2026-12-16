@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <basis/seadNew.h>
+#include <gfx/nin/seadGraphicsNvn.h>
 #include <math/seadMathCalcCommon.h>
 #include <prim/seadPtrUtil.h>
 #include <thread/seadThread.h>
@@ -213,6 +214,17 @@ void DisplayList::dump() const {
         for (u32 i = 0; i < (static_cast<u64>(mUsedSize) >> 2) + 4; ++i)
             sead::Thread::sleep(span);
     }
+}
+
+// The commands are submitted to the graphics queue right away, so the draw context is not needed.
+void DisplayList::callDirect(DrawContext*) const {
+    NVNqueue* queue = driver::GraphicsDriverMgr::instance()->getNVNQueue();
+    sead::CriticalSection& criticalSection = *sead::GraphicsNvn::instance()->getCriticalSection1();
+
+    criticalSection.lock();
+    nvnQueueSubmitCommands(queue, 1, &mCommandHandle);
+    nvnQueueFlush(queue);
+    criticalSection.unlock();
 }
 
 void* DisplayList::suspend(void** out) {
