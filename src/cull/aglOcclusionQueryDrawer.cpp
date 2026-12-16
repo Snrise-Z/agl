@@ -2,6 +2,8 @@
 
 #include <new>
 #include <basis/seadNew.h>
+#include <gfx/seadGraphicsContext.h>
+#include "common/aglDrawContext.h"
 #include "detail/aglRootNode.h"
 
 namespace agl::cull {
@@ -111,6 +113,43 @@ void OcclusionQueryDrawer::calcView(s32 viewIndex, const sead::Matrix34f& view,
                                                       viewData.mBlock.mViewIndex *
                                                       viewData.mBlock.mStride);
     addr.flushCPUCache(viewData.mBlock.mSize);
+}
+
+// The occlusion queries are rendered without depth writes and with every colour channel masked
+// out: only the GPU counters matter.
+void OcclusionQueryDrawer::draw(DrawContext* drawContext, s32 viewIndex) const {
+    if (!(mFlag & Flag_Enable))
+        return;
+    if (!(mFlag & Flag_Draw))
+        return;
+
+    sead::GraphicsContext context;
+    context.setColorMask(0);
+    context.setDepthTestEnable(true);
+    context.setDepthWriteEnable(false);
+    context.setBlendEnableMask(0);
+    context.setDepthClampEnable(true);
+    context.apply(drawContext);
+
+    draw_(drawContext, viewIndex, true);
+}
+
+// The debug draw also lets the first few colour channels through so the marked pixels show up.
+void OcclusionQueryDrawer::drawDebug(DrawContext* drawContext, s32 viewIndex) const {
+    if (!(mFlag & Flag_Enable))
+        return;
+    if (!(mFlag & Flag_DrawDebug))
+        return;
+
+    sead::GraphicsContext context;
+    context.setColorMask(context.getColorMask() | 0xF);
+    context.setDepthTestEnable(true);
+    context.setDepthWriteEnable(false);
+    context.setBlendEnableMask(0);
+    context.setDepthClampEnable(true);
+    context.apply(drawContext);
+
+    draw_(drawContext, viewIndex, false);
 }
 
 }  // namespace agl::cull
