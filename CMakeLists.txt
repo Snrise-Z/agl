@@ -70,6 +70,9 @@ add_library(agl OBJECT
   include/driver/aglNVNimage.h
   include/driver/aglNVNsampler.h
   include/driver/aglNVNtexture.h
+  include/effect/aglFxDecalBase.h
+  include/effect/aglFxDecalTrail.h
+  include/effect/aglFxDecalTrailMgr.h
   include/effect/aglFxRadialBlur.h
   include/effect/aglFxVolumeMask.h
   include/eft/aglefStar.h
@@ -199,6 +202,7 @@ add_library(agl OBJECT
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
+  src/effect/aglFxDecalTrailMgr.cpp
   src/effect/aglFxRadialBlur.cpp
   src/effect/aglFxVolumeMask.cpp
   src/environment/aglEnvObj.cpp
