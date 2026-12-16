@@ -32,6 +32,11 @@ struct GPUMemVoidAddr {
 // Read-only variant of GPUMemVoidAddr, used to pass a GPU address to functions that only read
 // from the memory it points at.
 struct ConstGPUMemVoidAddr {
+    ConstGPUMemVoidAddr() = default;
+    ConstGPUMemVoidAddr(const GPUMemVoidAddr& addr)
+        : mMemoryPool(addr.mMemoryPool), mAlignmentAddr(addr.mAlignmentAddr),
+          mAddress(addr.mAddress) {}
+
     void* mMemoryPool;   // 0x0
     u32 mAlignmentAddr;  // 0x8
     u64 mAddress;

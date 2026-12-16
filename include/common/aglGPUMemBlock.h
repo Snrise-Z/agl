@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nn/gfx/gfx_Types.h>
+#include <nvn/nvn_FuncPtrInline.h>
 #include <container/seadPtrArray.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
@@ -39,6 +40,13 @@ public:
     u64 getByteOffset() const;
     u64 getMemoryBufferSize() const { return mMemoryBufferSize; }
     u64 getMemoryPoolType() const;
+
+    /// Returns the CPU address of the memory the block is backed by.
+    u8* getAlignmentAddress() const {
+        return reinterpret_cast<u8*>(
+                   nvnMemoryPoolMap(reinterpret_cast<const NVNmemoryPool*>(mpMemoryPool))) +
+               getByteOffset();
+    }
 
     // TODO: the rest of the methods...
 
