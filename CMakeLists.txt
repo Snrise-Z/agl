@@ -205,6 +205,7 @@ add_library(agl OBJECT
   src/effect/aglFxDecalTrailMgr.cpp
   src/effect/aglFxRadialBlur.cpp
   src/effect/aglFxVolumeMask.cpp
+  src/eft/aglefStar.cpp
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjBuffer.cpp
   src/environment/aglEnvObjSetMgr.cpp

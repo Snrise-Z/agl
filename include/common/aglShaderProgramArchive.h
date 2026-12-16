@@ -37,7 +37,7 @@ public:
     bool isValid() const { return mBinaryShaderArchive.isValid() || mResShaderArchive.isValid(); }
 
     ShaderProgram* getShaderProgram(s32 index) {
-        if (index >= 0 && index < mShaderPrograms.size())
+        if (index >= 0 && static_cast<u32>(index) < static_cast<u32>(mShaderPrograms.size()))
             return &mShaderPrograms[index];
         return nullptr;
     }
