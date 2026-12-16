@@ -24,4 +24,27 @@ TextureData* DynamicTextureAllocator::alloc(DrawContext* draw_context, const sea
                   allocate_type, false, arg2);
 }
 
+TextureData* DynamicTextureAllocator::allocWithoutContext(
+    DrawContext* draw_context, const sead::SafeString& name, TextureFormat format, u32 width,
+    u32 height, u32 depth, GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,
+    bool arg2) {
+    return alloc_(draw_context, &mContexts[3], name, format, TextureType::cTextureType_2D, width,
+                  height, depth, static_cast<MultiSampleType>(0), 1, gpu_mem_addr, false,
+                  allocate_type, false, arg2);
+}
+
+// NON_MATCHING: the context base address is recomputed after the size check instead of staying
+// live in a register; the logic is identical.
+u64 DynamicTextureAllocator::getUseSize() const {
+    s32 core_id = sead::CoreInfo::getCurrentCoreId();
+    const Context& context = mContexts[core_id];
+    if (context.mAllocators.size() != 0)
+        return context.mAllocators[0].mAllocatedSize;
+    return 0;
+}
+
+void DynamicTextureAllocator::dump() const {
+    dump_(sead::CoreInfo::getCurrentCoreId());
+}
+
 }  // namespace agl::utl

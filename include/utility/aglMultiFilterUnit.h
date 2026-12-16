@@ -39,6 +39,8 @@ extern template class Parameter<sead::Vector2f>;
 class MultiFilterUnit : public sead::TListNode<MultiFilterUnit*>,
                         public sead::hostio::Node,
                         public IParameterList {
+    friend class MultiFilter;
+
 public:
     enum class FilterType {
         cFilterType_Reduce = 0,

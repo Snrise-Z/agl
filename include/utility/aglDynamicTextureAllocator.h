@@ -50,6 +50,10 @@ public:
                        TextureFormat format, u32 width, u32 height, u32 depth,
                        GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
                        bool arg2);
+    TextureData* allocWithoutContext(DrawContext* draw_context, const sead::SafeString& name,
+                                     TextureFormat format, u32 width, u32 height, u32 depth,
+                                     GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,
+                                     bool arg2);
     TextureData* alloc_(DrawContext* draw_context, Context* context, const sead::SafeString& name,
                         TextureFormat format, TextureType texture_type, u32 width, u32 height,
                         u32 depth, MultiSampleType multisample_type, u32 array_size,
@@ -57,6 +61,10 @@ public:
                         bool arg2, bool arg3);
 
     void free(const agl::TextureData* texture_data);
+
+    u64 getUseSize() const;
+    void dump() const;
+    void dump_(s32 index) const;
 
 private:
     u32 mFlags = 0x40;                        // 0x28
