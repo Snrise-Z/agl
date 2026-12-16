@@ -2,8 +2,8 @@
 
 #include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
-#include <hostio/seadHostIONode.h>
 #include <prim/seadSafeString.h>
+#include "KingSystem/Graphics/aglLightPrePass.h"
 #include "common/aglGPUMemAddr.h"
 #include "detail/aglUniformBlock.h"
 #include "lght/aglLightPrePassLightMgrBase.h"
@@ -26,7 +26,9 @@ class LightPrePass;
 /// Manages the lights of one light type, including their per-view GPU data.
 template <typename Light, typename Context, typename CallbackArg>
 class LightPrePassLightMgr : public LightPrePassLightMgrBase<Context, CallbackArg> {
-    using Base = LightPrePassLightMgrBase<Context, CallbackArg>;
+    // The original's type info chains through the interface declared in LightPrePass, which is the
+    // base of the typed light manager interface.
+    using Base = LightPrePass::LightPrePassLightMgrBase;
 
     SEAD_RTTI_OVERRIDE(LightPrePassLightMgr, Base)
 
@@ -476,8 +478,7 @@ bool LightPrePassLightMgr<Light, Context, CallbackArg>::isVisible(s32 index, s32
 
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::genMessage(sead::hostio::Context* context) {
-    // The unused label is built in its own scope so the loop can reuse its stack slot, as the
-    // original does.
+    // The original formats the light range label and discards it.
     {
         sead::FormatFixedSafeString<256> name("Min=0, Max=%d", mLights.size() - 1);
     }

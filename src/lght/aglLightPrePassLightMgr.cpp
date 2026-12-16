@@ -8,5 +8,7 @@ template class LightPrePassLightMgr<LightPrePass::PointLight, LightPrePass::Cont
                                     LightPrePass::CallbackArg>;
 template class LightPrePassLightMgr<LightPrePass::ProjLight, LightPrePass::Context,
                                     LightPrePass::CallbackArg>;
+template class LightPrePassLightMgr<LightPrePass::SpotLight, LightPrePass::Context,
+                                    LightPrePass::CallbackArg>;
 
 }  // namespace agl::lght
