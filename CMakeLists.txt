@@ -186,11 +186,13 @@ add_library(agl OBJECT
   src/common/aglRenderBuffer.cpp
   src/common/aglRenderTarget.cpp
   src/common/aglShader.cpp
+  src/common/aglShaderCompileInfo.cpp
   src/common/aglShaderLocation.cpp
   src/common/aglShaderProgram.cpp
   src/common/aglShaderProgramArchive.cpp
   src/common/aglTextureData.cpp
   src/common/aglTextureDataSerializer.cpp
+  src/common/aglTextureFormatInfo.cpp
   src/common/aglVertexBuffer.cpp
   src/cull/aglOcclusionQueryDrawer.cpp
   src/detail/aglFileIOMgr.cpp
@@ -200,6 +202,7 @@ add_library(agl OBJECT
   src/detail/aglRootNode.cpp
   src/detail/aglSamplerObject.cpp
   src/detail/aglShaderHolder.cpp
+  src/detail/aglShaderStorageBlock.cpp
   src/detail/aglTextureDataUtil.cpp
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp

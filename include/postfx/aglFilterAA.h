@@ -51,7 +51,6 @@ public:
         GPUMemBlock<u8> mXXXMemBlock2;           // 0xe90
         UniformBlock mUniformBlock;              // 0xec8
         ShaderStorageBlock mShaderStorageBlock;  // 0xf40
-        u8 _fb8[0x8];                            // 0xfb8
     };
 
     KSYS_CHECK_SIZE_NX150(Context, 0xfc0);

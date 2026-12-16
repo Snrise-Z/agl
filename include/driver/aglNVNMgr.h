@@ -24,6 +24,12 @@ namespace agl::driver {
 
 class NVNMgr : public GraphicsDriverMgr {
 public:
+    // GPU cache invalidated by nvnCommandBufferBarrier.
+    enum Barrier {
+        Barrier_Texture = 0,
+        Barrier_Shader = 1,
+    };
+
     NVNMgr();
     ~NVNMgr() override;
 
@@ -55,6 +61,7 @@ public:
 
     void toLinearSync(GPUMemVoidAddr addr, const agl::TextureData& texture);
     void invalidateGPUCacheColor(agl::DrawContext* draw_context, s32 texture_index) const;
+    void nvnCommandBufferBarrier(agl::DrawContext* draw_context, Barrier barrier);
 
 private:
     // A sampler table entry: the NVN sampler object followed by agl bookkeeping. Note that the SDK

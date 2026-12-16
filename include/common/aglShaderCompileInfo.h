@@ -34,21 +34,20 @@ private:
     virtual ~ShaderCompileInfo();
 
     void destroy();
-    void create(s32, s32 bufferSize, sead::Heap*);
+    void create(s32 numMacros, s32 numVariations, sead::Heap*);
     void clearVariation();
     void pushBackVariation(const char*, const char*);
     void calcCompileSource(ShaderType, sead::BufferedSafeString*, Target, bool);
 
 private:
-    void* _8;
-    const char* mName;
-    void* _18;
-    void* _20;
-    sead::PtrArray<const char*> _28;
-    sead::PtrArray<const char*> _38;
-    sead::PtrArray<const char*> _48;
-    sead::PtrArray<const char*> _58;
-    ShaderSource* mShaderSource;  // 0x68
+    sead::SafeString mName = "unititled";         // 0x08
+    void* _18 = nullptr;                          // 0x18
+    void* _20 = nullptr;                          // 0x20
+    sead::PtrArray<const char> mMacroNames;       // 0x28
+    sead::PtrArray<const char> mMacroValues;      // 0x38
+    sead::PtrArray<const char> mVariationNames;   // 0x48
+    sead::PtrArray<const char> mVariationValues;  // 0x58
+    ShaderSource* mShaderSource;                  // 0x68
 };
 #ifdef SWITCH
 static_assert(sizeof(ShaderCompileInfo) == 0x70, "agl::ShaderCompileInfo size mismatch");
