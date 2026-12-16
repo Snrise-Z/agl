@@ -54,6 +54,7 @@ private:
     friend class UniformBlock;
     friend class DisplayList;
     friend class VertexBuffer;
+    friend class IndexStream;
     friend class detail::PrivateResource;
 
     detail::MemoryPool* mMemoryPool = nullptr;

@@ -8,6 +8,10 @@ s32 FragmentShader::getShaderType() const {
     return cShaderType_Fragment;
 }
 
+s32 GeometryShader::getShaderType() const {
+    return cShaderType_Geometry;
+}
+
 s32 ComputeShader::getShaderType() const {
     return cShaderType_Compute;
 }

@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "common/aglShaderBinaryData.h"
 #include "common/aglShaderProgram.h"
 
 namespace agl {
@@ -29,25 +30,15 @@ static s32 findLocation(const UniformBlockLocation& loc, const ShaderProgram& pr
     if (!data)
         return -1;
 
-    // TODO: replace with proper types in headers
-    using UniformBlock = struct {
-        const char* name;
-        u32 location;
-    };
-    using ShaderBinary = struct {
-        u8 _0[0x14];
-        u32 numUniformBlocks;
-        UniformBlock* uniformBlocks;
-    };
-
-    const ShaderBinary* shaderBinary = reinterpret_cast<const ShaderBinary*>(data);
+    const ShaderBinaryData* shaderBinary = reinterpret_cast<const ShaderBinaryData*>(data);
     const char* name = loc.getName().cstr();
 
-    // TODO: probably an inlined search function returning UniformBlock*
-    for (u32 i = 0; i < shaderBinary->numUniformBlocks; i++) {
-        if (strcmp(shaderBinary->uniformBlocks[i].name, name) == 0) {
-            if (&shaderBinary->uniformBlocks[i])
-                return shaderBinary->uniformBlocks[i].location;
+    // The original searches with an inlined helper that hands the matched entry back as a
+    // pointer, which is why the entries are tested again after the name comparison.
+    for (u32 i = 0; i < shaderBinary->mNumUniformBlocks; i++) {
+        if (strcmp(shaderBinary->mUniformBlocks[i].mName, name) == 0) {
+            if (&shaderBinary->mUniformBlocks[i])
+                return shaderBinary->mUniformBlocks[i].mLocation;
             break;
         }
     }
@@ -71,25 +62,13 @@ static s32 findAttributeLocation(const AttributeLocation& loc, const ShaderProgr
     if (!data)
         return -1;
 
-    // TODO: replace with proper types in headers
-    using Attribute = struct {
-        const char* name;
-        u32 location;
-    } __attribute__((packed));
-    using ShaderBinary = struct {
-        u8 _0[0x2c];
-        u32 numAttributes;
-        Attribute* attributes;
-    };
-
-    const ShaderBinary* shaderBinary = reinterpret_cast<const ShaderBinary*>(data);
+    const ShaderBinaryData* shaderBinary = reinterpret_cast<const ShaderBinaryData*>(data);
     const char* name = loc.getName().cstr();
 
-    // TODO: probably an inlined search function returning Attribute*
-    for (u32 i = 0; i < shaderBinary->numAttributes; i++) {
-        if (strcmp(shaderBinary->attributes[i].name, name) == 0) {
-            if (&shaderBinary->attributes[i])
-                return shaderBinary->attributes[i].location;
+    for (u32 i = 0; i < shaderBinary->mNumAttributes; i++) {
+        if (strcmp(shaderBinary->mAttributes[i].mName, name) == 0) {
+            if (&shaderBinary->mAttributes[i])
+                return shaderBinary->mAttributes[i].mLocation;
             break;
         }
     }
@@ -106,6 +85,36 @@ void AttributeLocation::search(const ShaderProgram& program) {
     for (s32 i = 0; i < cShaderType_Num; ++i) {
         ShaderType type = static_cast<ShaderType>(i);
         setLocation(type, findAttributeLocation(*this, program, type));
+    }
+}
+
+static s32 findImageLocation(const ImageLocation& loc, const ShaderProgram& program,
+                             ShaderType type) {
+    if (!program.hasStage(type))
+        return -1;
+
+    const void* data = program.getShader(type).getShaderBinary();
+    if (!data)
+        return -1;
+
+    const ShaderBinaryData* shaderBinary = reinterpret_cast<const ShaderBinaryData*>(data);
+    const char* name = loc.getName().cstr();
+
+    for (u32 i = 0; i < shaderBinary->mNumImages; i++) {
+        if (strcmp(shaderBinary->mImages[i].mName, name) == 0) {
+            if (&shaderBinary->mImages[i])
+                return shaderBinary->mImages[i].mLocation;
+            break;
+        }
+    }
+
+    return -1;
+}
+
+void ImageLocation::search(const ShaderProgram& program) {
+    for (s32 i = 0; i < cShaderType_Num; ++i) {
+        ShaderType type = static_cast<ShaderType>(i);
+        setLocation(type, findImageLocation(*this, program, type));
     }
 }
 

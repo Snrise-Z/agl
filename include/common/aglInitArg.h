@@ -23,12 +23,13 @@ public:
     u64 mDynamicTextureHeapSize;       // 0x30
     u64 mDynamicUniformBlockHeapSize;  // 0x38
     u64 mMinBlockSize;                 // 0x40
-    u32 _48;                           // 0x48
-    u32 _4c;                           // 0x4c
+    // Their purpose is not known yet; gsys::SystemTask::prepare turns the flag at 0x16a on.
+    u32 mReserved0;                    // 0x48
+    u32 mReserved1;                    // 0x4c
     sead::FixedSafeString<256> mName;  // 0x50
     bool mArchiveOptions;              // 0x168
     bool mFileIOCheckout;              // 0x169
-    bool _16a;                         // 0x16a
+    bool mReserved2;                   // 0x16a
 };
 
 }  // namespace agl

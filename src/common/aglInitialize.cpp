@@ -32,6 +32,14 @@ sead::Heap* getHeap(sead::Heap* heap) {
 
 }  // namespace
 
+InitArg::InitArg()
+    : mHeap(nullptr), mWorkHeapSize(0x800000), mDebugHeap(nullptr), mDebugHeapSize(0x3000000),
+      mDynamicTextureCount(0x100), mDynamicTextureAllocSize(0x2000000),
+      mDynamicTextureHeapSize(0x2000000), mDynamicUniformBlockHeapSize(0x100000),
+      mMinBlockSize(0x1000), mReserved0(0x10), mReserved1(0x80),
+      mName(sead::SafeStringBase<char>::cEmptyString), mArchiveOptions(true),
+      mFileIOCheckout(false), mReserved2(false) {}
+
 void Initialize(const InitArg& arg) {
     sead::Heap* p_heap = arg.mHeap;
     sead::Heap* heap = getHeap(p_heap);

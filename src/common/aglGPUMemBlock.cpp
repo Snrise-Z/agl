@@ -8,6 +8,8 @@
 #include "KingSystem/Graphics/aglFxOccludedEffectMgr.h"
 #include "KingSystem/Graphics/aglFxOcclusionRenderer.h"
 #include "KingSystem/Graphics/aglOcclusionQuery.h"
+#include "KingSystem/Graphics/gfxLocationalLightMgr.h"
+#include "KingSystem/Graphics/gfxNoiseGauge.h"
 #include "detail/aglGPUMemBlockMgr.h"
 #include "detail/aglMemoryPoolHeap.h"
 #include "effect/aglFxDecalSimple.h"
@@ -205,11 +207,15 @@ template class GPUMemBlockT<u32>;
 template class GPUMemBlockT<NVNcounterData>;
 template class GPUMemBlockT<cull::OcclusionQuery::QueryData>;
 template class GPUMemBlockT<fx::DecalSimple::PrimMat>;
+template class GPUMemBlockT<ksys::gfx::LocationalLightMgr>;
+template class GPUMemBlockT<ksys::gfx::NoiseGauge>;
 template class GPUMemBlock<sead::Vector4f>;
 template class GPUMemBlock<u8>;
 template class GPUMemBlock<u16>;
 template class GPUMemBlock<u32>;
 template class GPUMemBlock<NVNcounterData>;
 template class GPUMemBlock<cull::OcclusionQuery::QueryData>;
+template class GPUMemBlock<ksys::gfx::LocationalLightMgr>;
+template class GPUMemBlock<ksys::gfx::NoiseGauge>;
 
 }  // namespace agl

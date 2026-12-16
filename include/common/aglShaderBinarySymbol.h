@@ -4,7 +4,7 @@
 
 namespace agl {
 
-// One reflected block/symbol of a compiled shader binary.
+// One reflected uniform block or shader storage block of a compiled shader binary.
 struct ShaderBinarySymbol {
     const char* mName;  // 0x0
     u32 mLocation;      // 0x8

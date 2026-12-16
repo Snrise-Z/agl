@@ -28,6 +28,7 @@ add_library(agl OBJECT
   include/common/aglSamplerLocation.h
   include/common/aglShader.h
   include/common/aglShaderBinaryData.h
+  include/common/aglShaderBinaryElement.h
   include/common/aglShaderBinarySymbol.h
   include/common/aglShaderCompileInfo.h
   include/common/aglShaderEnum.h
@@ -174,6 +175,7 @@ add_library(agl OBJECT
   src/common/aglGPUCache.cpp
   src/common/aglGPUMemAddr.cpp
   src/common/aglGPUMemBlock.cpp
+  src/common/aglIndexStream.cpp
   src/common/aglInitialize.cpp
   src/common/aglRenderBuffer.cpp
   src/common/aglRenderTarget.cpp

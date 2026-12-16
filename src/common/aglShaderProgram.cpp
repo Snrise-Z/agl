@@ -311,10 +311,10 @@ bool ShaderProgram::forceValidate_(bool param) const {
             continue;
 
         const char* registerName = ShaderCompileInfo::getRegitserUniformBlockName().cstr();
-        for (u32 j = 0; j < binary->mNumSymbols; ++j) {
-            if (strcmp(binary->mSymbols[j].mName, registerName) == 0) {
+        for (u32 j = 0; j < binary->mNumUniformBlocks; ++j) {
+            if (strcmp(binary->mUniformBlocks[j].mName, registerName) == 0) {
                 mVariationBuffer->mVariationBuffer.mRegisterUniformBlockIndex =
-                    binary->mSymbols[j].mIndex;
+                    binary->mUniformBlocks[j].mIndex;
                 break;
             }
         }
