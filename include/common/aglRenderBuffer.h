@@ -32,6 +32,8 @@ public:
                u32 stencil) const override;
     void bindImpl_(sead::DrawContext* draw_context) const override;
 
+    void clear(DrawContext* draw_context, u32 color_target, u32 clr_flag,
+               const sead::Color4f& color, f32 depth, u32 stencil) const;
     void fastClear(DrawContext* draw_context, u32 color_target, u32 clr_flag,
                    const sead::Color4f& color, f32 depth, u32 stencil,
                    const sead::Viewport& viewport, bool) const;
