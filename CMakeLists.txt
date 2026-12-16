@@ -48,6 +48,7 @@ add_library(agl OBJECT
   include/common/aglTextureEnum.h
   include/common/aglTextureFormatInfo.h
   include/common/aglVertexBuffer.h
+  include/cull/aglOcclusionQueryDrawer.h
   include/detail/aglCompSel.h
   include/detail/aglDynamicUniformBlock.h
   include/detail/aglFileIOMgr.h
@@ -186,6 +187,7 @@ add_library(agl OBJECT
   src/common/aglTextureData.cpp
   src/common/aglTextureDataSerializer.cpp
   src/common/aglVertexBuffer.cpp
+  src/cull/aglOcclusionQueryDrawer.cpp
   src/detail/aglFileIOMgr.cpp
   src/detail/aglGPUMemBlockMgr.cpp
   src/detail/aglMemoryPoolHeap.cpp
