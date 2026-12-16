@@ -62,6 +62,7 @@ add_library(agl OBJECT
   include/detail/aglShaderHolder.h
   include/detail/aglShaderProgramInfo.h
   include/detail/aglShaderStorageBlock.h
+  include/detail/aglShaderTextUtil.h
   include/detail/aglSurface.h
   include/detail/aglTextureDataUtil.h
   include/detail/aglUniformBlock.h
