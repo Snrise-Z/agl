@@ -84,7 +84,7 @@ public:
     virtual void drawDebugImpl_(agl::DrawContext* drawContext, const Light& light, s32 viewIndex,
                                 const Context& context) const = 0;
     virtual void drawDebugTestImpl_(agl::DrawContext* drawContext, const Light& light,
-                                    s32 viewIndex, const Context& context) const = 0;
+                                    s32 viewIndex, const Context& context) const {}
     virtual void genMessagePrepareImpl_(sead::hostio::Context* context) {}
     virtual void genMessageImpl_(sead::hostio::Context* context, Light& light, s32 index) = 0;
     virtual void listenPropertyEventPrepareImpl_(const sead::hostio::PropertyEvent* event) {}
@@ -115,8 +115,9 @@ private:
     sead::Buffer<u32> mDrawLightNum;  // 0x28
 };
 
-// NON_MATCHING: identical logic; the array allocation and per-light GPU buffer loops
-// differ only in instruction scheduling and register allocation.
+// NON_MATCHING: identical logic; the compiler inlines the light array allocation
+// (sead::Buffer::tryAllocBuffer) here instead of keeping it as a call, and the per-light GPU
+// buffer loops differ only in instruction scheduling and register allocation.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::initialize(LightPrePass* lightPrePass,
                                                                    s32 lightMax, s32 viewNum,
@@ -126,8 +127,7 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::initialize(LightPrePass*
 
     initPrepareImpl_(heap);
 
-    if (lightMax >= 1)
-        mLights.tryAllocBuffer(lightMax, heap, 8);
+    mLights.tryAllocBuffer(lightMax, heap, 8);
 
     if (viewNum >= 1)
         mDrawLightNum.tryAllocBuffer(viewNum, heap, 8);
@@ -135,9 +135,11 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::initialize(LightPrePass*
     if (mLights.size() == 0)
         return;
 
+    Light* lights = mLights.getBufferPtr();
+    const u32 lightNum = static_cast<u32>(mLights.size());
     agl::UniformBlock* declared = nullptr;
-    for (u64 i = 0; i != mLights.size(); ++i) {
-        Light& light = mLights[i];
+    for (u64 i = 0; i != lightNum; ++i) {
+        Light& light = lights[i];
         if (viewNum >= 1) {
             light.mUbos = new (heap, 8, std::nothrow) typename Light::Ubo[viewNum];
             if (light.mUbos)
@@ -147,8 +149,10 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::initialize(LightPrePass*
         setVisibleAll(i, true);
         initImpl_(light, heap);
 
-        for (u64 v = 0; v != light.mViewNum; ++v) {
-            agl::UniformBlock& block = light.mUbos[v].mBlock;
+        typename Light::Ubo* ubos = light.mUbos;
+        const u32 uboNum = light.mViewNum;
+        for (u64 v = 0; v != uboNum; ++v) {
+            agl::UniformBlock& block = ubos[v].mBlock;
             if (declared == nullptr) {
                 initViewUboImpl_(&block, heap);
                 declared = &block;
@@ -164,8 +168,10 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::initialize(LightPrePass*
 // instruction scheduling and register allocation.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::destroy() {
-    for (u64 i = 0; i != mLights.size(); ++i) {
-        Light& light = mLights[i];
+    Light* lights = mLights.getBufferPtr();
+    const u32 lightNum = static_cast<u32>(mLights.size());
+    for (u64 i = 0; i != lightNum; ++i) {
+        Light& light = lights[i];
 
         typename Light::Ubo* ubo = light.mUbos;
         u64 num = light.mViewNum;
@@ -206,7 +212,8 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::calc() {
     }
 }
 
-// NON_MATCHING: identical logic; the per-light loop's light and uniform block pointer
+// NON_MATCHING: identical logic; the clamp of the valid light count is compiled to a branch
+// instead of a conditional select, and the per-light loop's light and uniform block pointer
 // temporaries are allocated differently.
 template <typename Light, typename Context, typename CallbackArg>
 s32 LightPrePassLightMgr<Light, Context, CallbackArg>::calcView(s32 viewIndex,
@@ -242,7 +249,7 @@ s32 LightPrePassLightMgr<Light, Context, CallbackArg>::calcView(s32 viewIndex,
         if (!enabled)
             continue;
 
-        typename Light::Ubo* target = getLight(i)->getUbo(viewIndex);
+        typename Light::Ubo* target = light->getUbo(viewIndex);
         target->mBlock.mViewIndex = bufferIndex8;
         const agl::GPUMemAddrBase addr(target->mBlock.mMemAddr, target->mBlock.mViewStride *
                                                                     bufferIndex8 *
@@ -275,8 +282,9 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::updateGPU() const {
     }
 }
 
-// NON_MATCHING: identical logic; the per-light loop's light and uniform block pointer
-// temporaries are allocated differently.
+// NON_MATCHING: identical logic; the per-light loop indexes the light array with a running
+// byte offset and a wider comparison in the original, and the uniform block pointer temporaries
+// are allocated differently.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::updateViewGPU(
     s32 viewIndex, const Context& context) const {
@@ -308,7 +316,7 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::updateViewGPU(
         updateViewGpuImpl_(*light, viewIndex, context);
         updateUBO_(*light, viewIndex, context);
 
-        const typename Light::Ubo* target = getLight(i)->getUbo(viewIndex);
+        const typename Light::Ubo* target = light->getUbo(viewIndex);
         const agl::GPUMemAddrBase addr(target->mBlock.mMemAddr, target->mBlock.mViewStride *
                                                                     target->mBlock.mViewIndex *
                                                                     target->mBlock.mStride);
@@ -316,8 +324,9 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::updateViewGPU(
     }
 }
 
-// NON_MATCHING: identical logic; the per-light loop's light and uniform block pointer
-// temporaries are allocated differently.
+// NON_MATCHING: identical logic; the per-light loop indexes the light array with a running
+// byte offset and a wider comparison in the original, and the uniform block pointer temporaries
+// are allocated differently.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::draw(agl::DrawContext* drawContext,
                                                              s32 viewIndex, const Context& context,
@@ -351,8 +360,9 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::draw(agl::DrawContext* d
     }
 }
 
-// NON_MATCHING: identical logic; the per-light loop's light and uniform block pointer
-// temporaries are allocated differently.
+// NON_MATCHING: identical logic; the per-light loop indexes the light array with a running
+// byte offset and a wider comparison in the original, and the uniform block pointer temporaries
+// are allocated differently.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::drawDebug(agl::DrawContext* drawContext,
                                                                   s32 viewIndex,
@@ -378,8 +388,9 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::drawDebug(agl::DrawConte
     }
 }
 
-// NON_MATCHING: identical logic; the per-light loop's light and uniform block pointer
-// temporaries are allocated differently.
+// NON_MATCHING: identical logic; the per-light loop indexes the light array with a running
+// byte offset and a wider comparison in the original, and the uniform block pointer temporaries
+// are allocated differently.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::drawDebugTest(
     agl::DrawContext* drawContext, s32 viewIndex, const Context& context) const {
@@ -424,13 +435,10 @@ s32 LightPrePassLightMgr<Light, Context, CallbackArg>::getDrawLightNum(s32 viewI
     return *getDrawLightNumRef(viewIndex);
 }
 
-// NON_MATCHING: identical logic; the set and clear candidates are computed in a different
-// order.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::enableLight(s32 index, bool enabled) {
     Light* light = getLight(index);
-    light->mEnabled =
-        enabled ? static_cast<u16>(light->mEnabled | 1) : static_cast<u16>(light->mEnabled & ~1);
+    light->mEnabled = enabled ? light->mEnabled | 1 : light->mEnabled & ~1;
 }
 
 template <typename Light, typename Context, typename CallbackArg>
@@ -454,8 +462,8 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::setVisibleDirect(s32 ind
     getLight(index)->mVisibleFlags = visible;
 }
 
-// NON_MATCHING: identical logic; the expansion of the visibility flag is scheduled
-// differently.
+// NON_MATCHING: identical logic; the expansion of the visibility flag is scheduled before the
+// bounds check of the light lookup instead of after it.
 template <typename Light, typename Context, typename CallbackArg>
 void LightPrePassLightMgr<Light, Context, CallbackArg>::setVisibleAll(s32 index, bool visible) {
     getLight(index)->mVisibleFlags = visible ? ~0u : 0u;
