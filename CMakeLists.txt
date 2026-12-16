@@ -122,6 +122,8 @@ add_library(agl OBJECT
   include/perf/aglGPUTimeStampArray.h
   include/pfx/aglpfxSky.h
   include/postfx/aglAutoExposure.h
+  include/postfx/aglAutoExposureVtx.h
+  include/postfx/aglAutoExposureVtxStream.h
   include/postfx/aglBloom.h
   include/postfx/aglBloomParameter.h
   include/postfx/aglDepthOfField.h
@@ -232,7 +234,11 @@ add_library(agl OBJECT
   src/lyr/aglRenderer.cpp
   src/lyr/aglRenderInfo.cpp
   src/lyr/aglRenderStep.cpp
+  src/perf/aglGPUTimeStamp.cpp
   src/perf/aglGPUTimeStampArray.cpp
+  src/postfx/aglAutoExposure.cpp
+  src/postfx/aglAutoExposureVtxStream.cpp
+  src/postfx/aglBloom.cpp
   src/postfx/aglBloomParameter.cpp
   src/postfx/aglDepthOfField.cpp
   src/postfx/aglFilterAA.cpp

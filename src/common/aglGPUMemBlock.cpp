@@ -14,7 +14,7 @@
 #include "detail/aglMemoryPoolHeap.h"
 #include "effect/aglFxDecalSimple.h"
 #include "effect/aglFxRadialBlur.h"
-#include "postfx/aglAutoExposure.h"
+#include "postfx/aglAutoExposureVtx.h"
 #include "postfx/aglDepthOfField.h"
 #include "utility/aglPrimitiveShape.h"
 
