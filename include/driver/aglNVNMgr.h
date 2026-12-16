@@ -32,6 +32,13 @@ public:
                         const char* name);
     void releaseTexture(u32 texture_id);
 
+    // TODO: postponed. The sampler table entries are 0x68 bytes (a 0x60-byte NVNsampler followed by
+    // a u16 reference count, a u16 hash and a flag) and the whole table is guarded by the critical
+    // section at 0xd8, but the SDK header still declares NVNsampler as 0x30 bytes, so the table
+    // cannot be laid out yet.
+    u32 registerSampler(const NVNsampler* sampler, const char* name);
+    bool releaseSampler(u32 sampler_id);
+
     void toLinearSync(GPUMemVoidAddr addr, const TextureData& texture);
     void invalidateGPUCacheColor(agl::DrawContext* draw_context, s32 texture_index) const;
 
