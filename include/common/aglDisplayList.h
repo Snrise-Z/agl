@@ -35,6 +35,7 @@ public:
     void callDirect(DrawContext* context) const;
     void setDisplayName(const char* name) { mDisplayName = name; }
     GPUMemAddr<u8> getBuffer() const { return mBuffer; }
+    bool isValid() const { return mFlag.isOn(Flag::cFlagValid); }
     static void* suspend(void** out);
     static void resume(void* state, u64 size);
     u64 calcRemainingSize();
@@ -46,10 +47,10 @@ private:
     static const u32 cControlMemorySize = 0x200;
 
     enum Flag : u8 {
-        isValid = 1 << 0,                  // the list holds recorded commands
-        isRecorded = 1 << 1,               // recording has finished
-        isRecording = 1 << 3,              // recording is in progress
-        isControlMemoryExternal = 1 << 4,  // the control memory is not the default buffer
+        cFlagValid = 1 << 0,                  // the list holds recorded commands
+        cFlagRecorded = 1 << 1,               // recording has finished
+        cFlagRecording = 1 << 3,              // recording is in progress
+        cFlagControlMemoryExternal = 1 << 4,  // the control memory is not the default buffer
     };
 
     GPUMemAddr<u8> mBuffer;                     // 0x08

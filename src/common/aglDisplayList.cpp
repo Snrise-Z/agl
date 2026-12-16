@@ -29,9 +29,9 @@ DisplayList::~DisplayList() {
 
 void DisplayList::setControlMemory(void* memory, u64 size) {
     if (memory != nullptr) {
-        mFlag.set(Flag::isControlMemoryExternal);
+        mFlag.set(Flag::cFlagControlMemoryExternal);
     } else {
-        mFlag.reset(Flag::isControlMemoryExternal);
+        mFlag.reset(Flag::cFlagControlMemoryExternal);
         memory = sead::PtrUtil::align(mControlMemoryBuffer, 8);
         size = cControlMemorySize;
     }
@@ -45,8 +45,9 @@ void DisplayList::setControlMemory(void* memory, u64 size) {
 // of the independent stores differ.
 void DisplayList::clear() {
     // The valid bit mirrors whether the control memory still holds recorded commands.
-    mFlag.setDirect(static_cast<u8>((mFlag.getDirect() & ~(Flag::isValid | Flag::isRecorded)) |
-                                    (mControlMemoryUsed != 0 ? Flag::isValid : 0)));
+    mFlag.setDirect(
+        static_cast<u8>((mFlag.getDirect() & ~(Flag::cFlagValid | Flag::cFlagRecorded)) |
+                        (mControlMemoryUsed != 0 ? Flag::cFlagValid : 0)));
 
     mBufferSize = 0;
     mBuffer.mMemoryPool = nullptr;
@@ -59,40 +60,40 @@ void DisplayList::setBuffer(GPUMemAddr<u8> buffer, u64 size) {
     mBufferSize = buffer.isValid() ? static_cast<u32>(size) : 0;
     mBuffer = buffer;
 
-    mFlag.reset(Flag::isRecorded);
+    mFlag.reset(Flag::cFlagRecorded);
     if (mControlMemoryUsed == 0)
-        mFlag.reset(Flag::isValid);
+        mFlag.reset(Flag::cFlagValid);
     else
-        mFlag.set(Flag::isValid);
+        mFlag.set(Flag::cFlagValid);
     mUsedSize = 0;
 }
 
 void DisplayList::copyTo(DisplayList* other) const {
     other->mBuffer = mBuffer;
     other->mBufferSize = mBufferSize;
-    other->mFlag.change(Flag::isValid, mFlag.isOn(Flag::isValid));
-    other->mFlag.change(Flag::isRecorded, mFlag.isOn(Flag::isRecorded));
+    other->mFlag.change(Flag::cFlagValid, mFlag.isOn(Flag::cFlagValid));
+    other->mFlag.change(Flag::cFlagRecorded, mFlag.isOn(Flag::cFlagRecorded));
     other->mUsedSize = mUsedSize;
     other->mCommandHandle = mCommandHandle;
 }
 
 void DisplayList::copyTo(ExecuteDisplayList* other) const {
-    if (!mFlag.isOn(Flag::isValid)) {
+    if (!mFlag.isOn(Flag::cFlagValid)) {
         other->mFlag.makeAllZero();
         other->mCommandHandle = 0;
         return;
     }
 
     other->mFlag.set(ExecuteDisplayList::Flag::isRecorded);
-    other->mFlag.change(ExecuteDisplayList::Flag::isValid, mFlag.isOn(Flag::isRecorded));
+    other->mFlag.change(ExecuteDisplayList::Flag::isValid, mFlag.isOn(Flag::cFlagRecorded));
     other->mCommandHandle = mCommandHandle;
 }
 
 bool DisplayList::beginDisplayList() {
     if (mControlMemoryUsed == 0)
-        mFlag.reset(Flag::isValid);
+        mFlag.reset(Flag::cFlagValid);
     else
-        mFlag.set(Flag::isValid);
+        mFlag.set(Flag::cFlagValid);
     mUsedSize = 0;
 
     NVNdevice* device = driver::GraphicsDriverMgr::instance()->getNVNDevice();
@@ -106,7 +107,7 @@ bool DisplayList::beginDisplayList() {
         sead::Mathu::max(mBufferSize, cControlMemorySize));
     nvnCommandBufferBeginRecording(mCommandBuffer);
 
-    mFlag.set(Flag::isRecording);
+    mFlag.set(Flag::cFlagRecording);
     return true;
 }
 
@@ -118,14 +119,14 @@ u32 DisplayList::endDisplayList() {
 
     u64 command_memory_used = nvnCommandBufferGetCommandMemoryUsed(mCommandBuffer);
     if (command_memory_used != 0 || mControlMemoryUsed != 0)
-        mFlag.set(Flag::isValid);
+        mFlag.set(Flag::cFlagValid);
     else
-        mFlag.reset(Flag::isValid);
+        mFlag.reset(Flag::cFlagValid);
     mUsedSize = command_memory_used;
 
     nvnCommandBufferFinalize(mCommandBuffer);
-    mFlag.reset(Flag::isRecording);
-    mFlag.set(Flag::isRecorded);
+    mFlag.reset(Flag::cFlagRecording);
+    mFlag.set(Flag::cFlagRecorded);
     mCommandBuffer = nullptr;
 
     return mUsedSize;
@@ -142,8 +143,9 @@ bool DisplayList::beginDisplayListBuffer(GPUMemAddr<u8> addr, u64 size, bool inv
     mBuffer.mAlignmentAddr = addr.mAlignmentAddr;
     mBuffer.mMemoryPool = addr.mMemoryPool;
     mBufferSize = valid ? static_cast<u32>(size) : 0;
-    mFlag.setDirect(static_cast<u8>((mFlag.getDirect() & ~(Flag::isValid | Flag::isRecorded)) |
-                                    (mControlMemoryUsed != 0 ? Flag::isValid : 0)));
+    mFlag.setDirect(
+        static_cast<u8>((mFlag.getDirect() & ~(Flag::cFlagValid | Flag::cFlagRecorded)) |
+                        (mControlMemoryUsed != 0 ? Flag::cFlagValid : 0)));
     mBuffer.mMemoryBlock = addr.mMemoryBlock;
     mUsedSize = 0;
 
@@ -158,7 +160,7 @@ bool DisplayList::beginDisplayListBuffer(GPUMemAddr<u8> addr, u64 size, bool inv
         sead::Mathu::max(mBufferSize, cControlMemorySize));
     nvnCommandBufferBeginRecording(mCommandBuffer);
 
-    mFlag.set(Flag::isRecording);
+    mFlag.set(Flag::cFlagRecording);
     return true;
 }
 
@@ -171,17 +173,17 @@ void DisplayList::endDisplayListBuffer(sead::Heap* heap) {
 
     if (size == 0) {
         if (mControlMemoryUsed != 0) {
-            mFlag.set(Flag::isValid);
-            mFlag.set(Flag::isRecorded);
+            mFlag.set(Flag::cFlagValid);
+            mFlag.set(Flag::cFlagRecorded);
         } else {
-            mFlag.reset(Flag::isValid);
-            mFlag.reset(Flag::isRecorded);
-            mFlag.reset(Flag::isRecording);
+            mFlag.reset(Flag::cFlagValid);
+            mFlag.reset(Flag::cFlagRecorded);
+            mFlag.reset(Flag::cFlagRecording);
         }
         mUsedSize = 0;
     } else {
-        mFlag.set(Flag::isValid);
-        mFlag.set(Flag::isRecorded);
+        mFlag.set(Flag::cFlagValid);
+        mFlag.set(Flag::cFlagRecorded);
 
         GPUMemBlock<u8>* block = new (heap, 8) GPUMemBlock<u8>;
         block->allocBuffer_(size, heap, 4, MemoryAttribute::CommandMemory);
@@ -201,8 +203,8 @@ void DisplayList::endDisplayListBuffer(sead::Heap* heap) {
     mBuffer.mMemoryPool = addr.mMemoryPool;
     mBuffer.mMemoryBlock = addr.mMemoryBlock;
     mBufferSize = addr.isValid() ? size : 0;
-    mFlag.change(Flag::isValid, mControlMemoryUsed != 0 || size != 0);
-    mFlag.reset(Flag::isRecorded);
+    mFlag.change(Flag::cFlagValid, mControlMemoryUsed != 0 || size != 0);
+    mFlag.reset(Flag::cFlagRecorded);
     mUsedSize = size;
 }
 
