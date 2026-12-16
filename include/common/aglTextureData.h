@@ -20,6 +20,7 @@ class TextureUtilG3D;
 }  // namespace g3d
 
 class TextureDataSerializerTGA;
+class DrawContext;
 class RenderTargetColor;
 class RenderTargetDepth;
 
@@ -81,6 +82,10 @@ public:
     void flushCPUCache() const;
     void setDebugLabel(const sead::SafeString& debug_label);
     sead::SafeString getDebugLabel() const;
+
+    /// Compresses this texture into dst with the BC image filter.
+    void compressTo(DrawContext* draw_context, const TextureData* dst, s32 array_slice,
+                    s32 mip_level) const;
 
 protected:
     GPUMemVoidAddr mImageAddr;  // 0x0

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <thread/seadAtomic.h>
+#include <thread/seadThread.h>
+#include <time/seadTickSpan.h>
 
 #include "common/aglTextureData.h"
 
@@ -17,6 +19,22 @@ public:
     void onApplyTextureData_();
     void initRegs_(u32) const;
     void invalidateGPUCache(DrawContext* draw_context) const;
+
+    /// Applies the pending texture view changes to the NVN texture view registers and clears them.
+    /// The highest bit of the change flags marks the registers as being updated, so a thread that
+    /// finds it already set waits for the update to finish instead.
+    void applyPendingRegs_() {
+        const u32 flags = mFlags.fetchOr(0x80000000);
+        if (flags & 0x7fffffff) {
+            if (flags & 0x80000000) {
+                while (mFlags.load() & 0x80000000)
+                    sead::Thread::sleep(sead::TickSpan::makeFromMicroSeconds(1));
+            } else {
+                initRegs_(flags);
+            }
+        }
+        mFlags.exchange(0);
+    }
 
     /// Copies the given texture data into this render target and marks the texture as changed.
     /// Also updates the array slice and mip level when they differ from the current ones.
@@ -68,6 +86,22 @@ public:
 
     void onApplyTextureData_();
     void initRegs_(u32) const;
+
+    /// Applies the pending texture view changes to the NVN texture view registers and clears them.
+    /// The highest bit of the change flags marks the registers as being updated, so a thread that
+    /// finds it already set waits for the update to finish instead.
+    void applyPendingRegs_() {
+        const u32 flags = mFlags.fetchOr(0x80000000);
+        if (flags & 0x7fffffff) {
+            if (flags & 0x80000000) {
+                while (mFlags.load() & 0x80000000)
+                    sead::Thread::sleep(sead::TickSpan::makeFromMicroSeconds(1));
+            } else {
+                initRegs_(flags);
+            }
+        }
+        mFlags.exchange(0);
+    }
 
     /// Copies the given texture data into this render target and marks the texture as changed.
     /// Also updates the array slice and mip level when they differ from the current ones.

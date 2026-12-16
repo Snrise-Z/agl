@@ -9,6 +9,7 @@
 namespace sead {
 class DisplayBuffer;
 class DrawContext;
+class Viewport;
 }  // namespace sead
 
 namespace agl {
@@ -30,6 +31,10 @@ public:
     void clear(sead::DrawContext* draw_context, u32 clr_flag, const sead::Color4f& color, f32 depth,
                u32 stencil) const override;
     void bindImpl_(sead::DrawContext* draw_context) const override;
+
+    void fastClear(DrawContext* draw_context, u32 color_target, u32 clr_flag,
+                   const sead::Color4f& color, f32 depth, u32 stencil,
+                   const sead::Viewport& viewport, bool) const;
 
     RenderTargetColor* getRenderTargetColor(s32 index) const { return mRenderTargetColor[index]; }
     RenderTargetDepth* getRenderTargetDepth() const { return mRenderTargetDepth; }
