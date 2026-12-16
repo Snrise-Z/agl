@@ -87,6 +87,9 @@ public:
     void compressTo(DrawContext* draw_context, const TextureData* dst, s32 array_slice,
                     s32 mip_level) const;
 
+    /// Compresses every level shared with dst into dst with the high-quality BC image filter.
+    void compressToAllHQ(DrawContext* draw_context, const TextureData* dst) const;
+
 protected:
     GPUMemVoidAddr mImageAddr;  // 0x0
     GPUMemVoidAddr mMipAddr;    // 0x18
