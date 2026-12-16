@@ -11,7 +11,8 @@ enum class MemoryAttribute : u32 {
     CpuUncached = 1 << 1,
     CompressibleMemory = 1 << 2,
     CpuCached = 1 << 3,
-    _04 = 1 << 4,
+    // Uncached for both the CPU and the GPU.
+    CpuGpuUncached = 1 << 4,
     // PHYSICAL, no CPU and GPU access.
     MemoryReserved = 1 << 7,
     GpuCached = 1 << 8,

@@ -111,6 +111,8 @@ add_library(agl OBJECT
   include/lyr/aglRenderStep.h
   include/nn/g3d/MaterialAnimObj.h
   include/nn/g3d/MaterialObjData.h
+  include/perf/aglGPUTimeStamp.h
+  include/perf/aglGPUTimeStampArray.h
   include/pfx/aglpfxSky.h
   include/postfx/aglAutoExposure.h
   include/postfx/aglBloom.h
@@ -218,6 +220,7 @@ add_library(agl OBJECT
   src/lyr/aglRenderer.cpp
   src/lyr/aglRenderInfo.cpp
   src/lyr/aglRenderStep.cpp
+  src/perf/aglGPUTimeStampArray.cpp
   src/postfx/aglBloomParameter.cpp
   src/postfx/aglDepthOfField.cpp
   src/postfx/aglFilterAA.cpp

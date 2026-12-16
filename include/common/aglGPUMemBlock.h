@@ -16,6 +16,10 @@ class MemoryPool;
 class MemoryPoolHeap;
 }  // namespace detail
 
+namespace perf {
+class GPUTimeStampArray;
+}  // namespace perf
+
 class GPUMemBlockBase {
 public:
     GPUMemBlockBase();
@@ -41,6 +45,7 @@ public:
 private:
     friend class detail::MemoryPoolHeap;
     friend class GPUMemAddrBase;
+    friend class perf::GPUTimeStampArray;
 
     void* mMemoryBuffer;
     u64 mMemoryBufferSize;
