@@ -46,6 +46,8 @@ public:
     void listenPropertyEvent(const sead::hostio::PropertyEvent* property_event);
 
 private:
+    friend class ShaderProgramEdit;
+
     ResBinaryShaderArchive mBinaryShaderArchive;          // 0x28
     ResShaderArchive mResShaderArchive;                   // 0x30
     sead::Buffer<ShaderProgram> mShaderPrograms;          // 0x38

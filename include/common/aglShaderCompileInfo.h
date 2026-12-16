@@ -41,7 +41,7 @@ private:
 
 private:
     sead::SafeString mName = "unititled";         // 0x08
-    void* _18 = nullptr;                          // 0x18
+    sead::HeapSafeString* mRawText = nullptr;     // 0x18
     void* _20 = nullptr;                          // 0x20
     sead::PtrArray<const char> mMacroNames;       // 0x28
     sead::PtrArray<const char> mMacroValues;      // 0x38

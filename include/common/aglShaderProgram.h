@@ -55,6 +55,7 @@ public:
 
         friend class ShaderProgram;
         friend class ShaderProgramArchive;
+        friend class ShaderProgramEdit;
 
         s32 getVariationNum() const { return mVariations.getSize(); }
         ShaderProgram* getVariation(s32 index) { return &mVariations.getBufferPtr()[index]; }
@@ -131,6 +132,7 @@ public:
 
 private:
     friend class ShaderProgramArchive;
+    friend class ShaderProgramEdit;
 
     void setUpForVariation_() const;
     bool validate_() const;

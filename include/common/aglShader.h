@@ -25,6 +25,7 @@ public:
 
 private:
     friend class ShaderProgramArchive;
+    friend class ShaderProgramEdit;
 
     void* mShaderBinary;                      // 0x8
     mutable ShaderCompileInfo* mCompileInfo;  // 0x10

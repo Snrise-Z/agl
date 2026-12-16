@@ -34,6 +34,7 @@ public:
     void expand();
 
     friend class ShaderProgramArchive;
+    friend class ShaderProgramEdit;
 
 private:
     s32 mIndex;                                     // 0x28
