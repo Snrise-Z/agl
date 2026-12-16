@@ -81,10 +81,10 @@ public:
 
 #ifdef SEAD_DEBUG
     virtual void genMessageParameter(sead::hostio::Context* context);
-    void genMessageParameter(sead::hostio::Context* context, const sead::SafeString&);
     virtual void listenPropertyEventParameter(sead::hostio::Reflexible* reflexible,
                                               const sead::hostio::PropertyEvent* event);
 #endif
+    void genMessageParameter(sead::hostio::Context* context, const sead::SafeString& label);
 
     virtual void writeToXML(sead::XmlElement* element, sead::Heap* heap) const;
     virtual s32 readFromXML(const sead::XmlElement& element, bool x);

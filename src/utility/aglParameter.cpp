@@ -83,6 +83,37 @@ sead::SafeString ParameterBase::getMeta() const {
 #endif
 }
 
+// NON_MATCHING: the compiler lowers the type switch to a bit-mask membership test instead of a
+// jump table (the register allocation follows from that); the dispatch and the calls are otherwise
+// identical.
+void ParameterBase::genMessageParameter(sead::hostio::Context* context,
+                                        const sead::SafeString& label) {
+    const char* const empty = getParameterName().cstr();
+    switch (getParameterType()) {
+    case ParameterType::Bool:
+    case ParameterType::F32:
+    case ParameterType::Int:
+    case ParameterType::Vec2:
+    case ParameterType::Vec3:
+    case ParameterType::Vec4:
+    case ParameterType::Color:
+    case ParameterType::String32:
+    case ParameterType::String64:
+    case ParameterType::String256:
+    case ParameterType::Quat:
+    case ParameterType::U32:
+        typePtr();
+        break;
+    case ParameterType::StringRef: {
+        sead::FormatFixedSafeString<1024> str("%s(変更不可) [%s]", empty,
+                                              static_cast<sead::SafeString*>(typePtr())->cstr());
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 template <typename T>
 ParameterBase* Parameter<T>::clone(sead::Heap* heap, IParameterObj* obj) const {
     return new (heap) Parameter<T>(mValue, getName(), getLabel(), getMeta(), obj);
