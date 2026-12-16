@@ -14,6 +14,10 @@ namespace detail {
 class PrivateResource;
 }  // namespace detail
 
+namespace driver {
+class NVNMgr;
+}  // namespace driver
+
 namespace g3d {
 class TextureDataInitializerG3D;
 class TextureUtilG3D;
@@ -31,6 +35,7 @@ class TextureData {
     friend class detail::PrivateResource;
     friend class RenderTargetColor;
     friend class RenderTargetDepth;
+    friend class driver::NVNMgr;
 
 public:
     class CompressToWork {
@@ -64,7 +69,7 @@ public:
     void updateNVNtexture();
     void setMipLevelNum_(s32, bool);
     s32 getMinHeight_() const;
-    u16 getMinSlice_() const;
+    s32 getMinSlice_() const;
 
     u16 getWidth() const { return mSurface.mWidth; }
     u16 getHeight() const { return mSurface.mHeight; }
