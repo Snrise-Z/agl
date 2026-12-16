@@ -268,6 +268,7 @@ add_library(agl OBJECT
   src/utility/aglResParameter.cpp
   src/utility/aglScreenShotMgr.cpp
   src/utility/aglTextureDataEx.cpp
+  src/utility/aglTextureMemoryAllocator.cpp
   src/utility/aglTextureTileConverter.cpp
   src/utility/aglVertexAttributeHolder.cpp
   src/utility/common/aglResCommon.cpp

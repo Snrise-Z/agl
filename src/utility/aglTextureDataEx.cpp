@@ -83,21 +83,16 @@ void TextureDataEx::initialize(TextureFormat format, TextureType type, u32 width
     mAllocateArg.mTotalSize = total_size + alignment;
 }
 
-// NON_MATCHING: only instruction scheduling and register allocation differ; the logic is the
-// same.
 void TextureDataEx::reset(DrawContext* draw_context, const sead::SafeString& name,
                           bool update_image, u32 last_used_time) {
     if (update_image) {
         const u32 old_image_byte_size = mImageByteSize;
 
-        GPUMemVoidAddr image_addr;
-        image_addr.mMemoryPool = mMemoryBlock->mImageAddr.mMemoryPool;
-        image_addr.mAlignmentAddr = mMemoryBlock->mImageAddr.mAlignmentAddr;
-        image_addr.mAddress = mMemoryBlock->mImageAddr.mAddress;
+        GPUMemVoidAddr image_addr = mMemoryBlock->mImageAddr.getVoidAddr();
         TextureData::setImagePtr(image_addr, 0);
 
         if (mMemoryBlock->mMipAddr.isValid())
-            TextureData::setMipPtr(mMemoryBlock->mMipAddr);
+            TextureData::setMipPtr(mMemoryBlock->mMipAddr.getVoidAddr());
 
         mStateFlags = old_image_byte_size != mImageByteSize ? static_cast<u8>(mStateFlags | 2) :
                                                               static_cast<u8>(mStateFlags & ~2);

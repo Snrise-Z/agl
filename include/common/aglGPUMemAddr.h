@@ -16,6 +16,10 @@ namespace detail {
 class PrivateResource;
 }  // namespace detail
 
+namespace utl {
+class TextureMemoryAllocator;
+}  // namespace utl
+
 class GPUMemAddrBase {
 public:
     GPUMemAddrBase() = default;
@@ -56,6 +60,7 @@ private:
     friend class VertexBuffer;
     friend class IndexStream;
     friend class detail::PrivateResource;
+    friend class utl::TextureMemoryAllocator;
 
     detail::MemoryPool* mMemoryPool = nullptr;
     int mAlignmentAddr = 0;
