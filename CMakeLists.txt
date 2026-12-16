@@ -209,6 +209,7 @@ add_library(agl OBJECT
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
+  src/driver/aglNVNtexture.cpp
   src/effect/aglFxDecalTrailMgr.cpp
   src/effect/aglFxRadialBlur.cpp
   src/effect/aglFxVolumeMask.cpp

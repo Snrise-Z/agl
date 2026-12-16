@@ -23,6 +23,8 @@ class DrawContext;
 
 namespace agl::driver {
 
+class NVNtexture_;
+
 class NVNMgr : public GraphicsDriverMgr {
 public:
     // GPU cache invalidated by nvnCommandBufferBarrier.
@@ -80,6 +82,8 @@ public:
     void endTiledCachingDebug(agl::DrawContext* draw_context) const;
 
 private:
+    friend class NVNtexture_;
+
     // A sampler table entry: the NVN sampler object followed by agl bookkeeping. Note that the SDK
     // header currently declares NVNsampler as 0x30 bytes even though the real object is 0x60 bytes
     // long, hence the explicit padding.

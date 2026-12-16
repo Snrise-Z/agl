@@ -20,12 +20,16 @@ public:
     void setReference_() const;
 
 private:
-    NVNtexture mTexture;
-    s32 mTextureID;
-    u8 _c4;
-    u8 _c5;
-    u8 _c6;
-    u8 _c7;
+    NVNtexture mTexture;  // 0x00
+    s32 mTextureID;       // 0xc0
+    // Bit 0 is set while this object owns the NVN texture, i.e. the texture has to be finalized
+    // when it is released.
+    u8 mFlags = 0;  // 0xc4
+    u8 _c5;         // 0xc5
+    u8 _c6;         // 0xc6
+    u8 _c7;         // 0xc7
 };
+
+static_assert(sizeof(NVNtexture_) == 0xc8);
 
 }  // namespace agl::driver
