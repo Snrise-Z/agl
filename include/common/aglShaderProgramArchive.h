@@ -7,6 +7,7 @@
 #include "common/aglGPUMemAddr.h"
 #include "common/aglResBinaryShaderArchive.h"
 #include "common/aglResShaderArchive.h"
+#include "common/aglShaderProgram.h"
 #include "common/aglShaderProgramArchiveListener.h"
 
 namespace agl {
@@ -32,6 +33,15 @@ public:
     bool setUp_(bool);
     void setUpFromObjectReflector(bool, bool);
     int searchShaderProgramIndex(const sead::SafeString&) const;
+
+    bool isValid() const { return mBinaryShaderArchive.isValid() || mResShaderArchive.isValid(); }
+
+    ShaderProgram* getShaderProgram(s32 index) {
+        if (index >= 0 && index < mShaderPrograms.size())
+            return &mShaderPrograms[index];
+        return nullptr;
+    }
+
     sead::FormatFixedSafeString<1024> genMessage(sead::hostio::Context* context);
     void listenPropertyEvent(const sead::hostio::PropertyEvent* property_event);
 

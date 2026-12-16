@@ -58,6 +58,7 @@ add_library(agl OBJECT
   include/detail/aglRootNode.h
   include/detail/aglSamplerObject.h
   include/detail/aglShaderHolder.h
+  include/detail/aglShaderProgramInfo.h
   include/detail/aglShaderStorageBlock.h
   include/detail/aglSurface.h
   include/detail/aglTextureDataUtil.h
@@ -69,6 +70,7 @@ add_library(agl OBJECT
   include/driver/aglNVNtexture.h
   include/effect/aglFxRadialBlur.h
   include/effect/aglFxVolumeMask.h
+  include/eft/aglefStar.h
   include/environment/aglEnvObj.h
   include/environment/aglEnvObjBuffer.h
   include/environment/aglEnvObjMgr.h
@@ -109,6 +111,7 @@ add_library(agl OBJECT
   include/lyr/aglRenderStep.h
   include/nn/g3d/MaterialAnimObj.h
   include/nn/g3d/MaterialObjData.h
+  include/pfx/aglpfxSky.h
   include/postfx/aglAutoExposure.h
   include/postfx/aglBloom.h
   include/postfx/aglBloomParameter.h
