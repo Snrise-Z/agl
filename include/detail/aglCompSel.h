@@ -8,7 +8,7 @@ namespace agl::detail {
 // The component selection of a texture: a fixed zero/one or the R/G/B/A channel.
 class CompSel {
 public:
-    CompSel() : mCompSel0(2), mCompSel1(3), mCompSel2(4), mCompSel3(5) {}
+    CompSel();
     void setDefault(TextureFormat format);
 
     u8 mCompSel0;  // 0x0

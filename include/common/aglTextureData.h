@@ -35,6 +35,7 @@ class TextureData {
     friend class detail::PrivateResource;
     friend class RenderTargetColor;
     friend class RenderTargetDepth;
+    friend class TextureImage;
     friend class driver::NVNMgr;
 
 public:
@@ -67,6 +68,7 @@ public:
     void setCompSel(TextureCompSel, TextureCompSel, TextureCompSel, TextureCompSel);
     void setCompSelDefault();
     void updateNVNtexture();
+    void updateNVNtextureView(const NVNtextureView* texture_view);
     void setMipLevelNum_(s32, bool);
     s32 getMinHeight_() const;
     s32 getMinSlice_() const;

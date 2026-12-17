@@ -21,6 +21,10 @@ namespace perf {
 class GPUTimeStampArray;
 }  // namespace perf
 
+namespace cull {
+class OcclusionQuery;
+}  // namespace cull
+
 class GPUMemBlockBase {
 public:
     GPUMemBlockBase();
@@ -54,6 +58,7 @@ private:
     friend class detail::MemoryPoolHeap;
     friend class GPUMemAddrBase;
     friend class perf::GPUTimeStampArray;
+    friend class cull::OcclusionQuery;
 
     void* mMemoryBuffer;
     u64 mMemoryBufferSize;

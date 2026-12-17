@@ -13,6 +13,8 @@ public:
     NVNimage_ operator=(const NVNimage_& other);
     void updateImageId(s32 id);
 
+    u64 getImageId() const { return mImageId; }
+
 private:
     u64 mImageId;
 };

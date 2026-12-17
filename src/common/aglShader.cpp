@@ -4,6 +4,10 @@
 
 namespace agl {
 
+s32 VertexShader::getShaderType() const {
+    return cShaderType_Vertex;
+}
+
 s32 FragmentShader::getShaderType() const {
     return cShaderType_Fragment;
 }
