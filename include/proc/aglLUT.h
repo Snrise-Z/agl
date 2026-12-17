@@ -23,7 +23,7 @@ public:
     void listenPropertyEventParameters(sead::hostio::Reflexible* reflexible,
                                        const sead::hostio::PropertyEvent* event);
 
-private:
+public:
     /// The curves the table is made of.
     agl::utl::ParameterCurve<4> mCurve;  // 0x000
     /// The number of curves the table is made of.

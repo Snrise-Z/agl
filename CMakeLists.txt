@@ -130,6 +130,7 @@ add_library(agl OBJECT
   include/nn/g3d/MaterialObjData.h
   include/perf/aglGPUTimeStamp.h
   include/perf/aglGPUTimeStampArray.h
+  include/pfx/aglpfxColorCorrection.h
   include/pfx/aglpfxSky.h
   include/postfx/aglAutoExposure.h
   include/postfx/aglAutoExposureVtx.h
@@ -274,6 +275,7 @@ add_library(agl OBJECT
   src/lyr/aglRenderStep.cpp
   src/perf/aglGPUTimeStamp.cpp
   src/perf/aglGPUTimeStampArray.cpp
+  src/pfx/aglpfxColorCorrection.cpp
   src/pfx/aglpfxSky.cpp
   src/postfx/aglAutoExposure.cpp
   src/postfx/aglAutoExposureVtxStream.cpp
