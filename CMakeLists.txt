@@ -257,6 +257,7 @@ add_library(agl OBJECT
   src/g3d/aglTextureUtilG3D.cpp
   src/g3d/aglVertexFormatInfo.cpp
   src/lght/aglLightMapMgr.cpp
+  src/lght/aglLightPrePass.cpp
   src/lght/aglLightPrePassLightMgr.cpp
   src/lght/aglLocalLightMapObj.cpp
   src/lght/aglSH.cpp
