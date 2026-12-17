@@ -78,13 +78,20 @@ public:
     void initialize_(TextureType, TextureFormat, u32, u32, u32, u32, TextureAttribute,
                      MultiSampleType, bool);
     void initializeSize_(u32, u32, u32);
-    void initializeCubeMapArray(TextureFormat, u32, u32, u32, u32, TextureAttribute);
-    void setImagePtr(GPUMemVoidAddr, u32);
+    void initializeCubeMapArray(TextureFormat format, u32 width, u32 height, u32 cube_map_num,
+                                u32 mip_level_num, TextureAttribute attribute);
+    /// Stores the GPU address of the image. Bit 0 of flags releases the NVN texture without
+    /// building a new one, so the caller can install one itself.
+    void setImagePtr(GPUMemVoidAddr image_addr, u32 flags);
     void setMipPtr(GPUMemVoidAddr);
+    void shareImagePtr(const TextureData& other);
     void setCompSel(TextureCompSel, TextureCompSel, TextureCompSel, TextureCompSel);
     void setCompSelDefault();
     void updateNVNtexture();
     void updateNVNtextureView(const NVNtextureView* texture_view);
+    void initializeNVNtextureBuilder(NVNtextureBuilder* builder) const;
+    void forceChangeUNormToSRGB();
+    void forceChangeSRGBToUNorm();
     void setMipLevelNum_(u32, bool);
     s32 getMinHeight_() const;
     s32 getMinSlice_() const;
@@ -102,6 +109,12 @@ public:
     void flushCPUCache() const;
     void setDebugLabel(const sead::SafeString& debug_label);
     sead::SafeString getDebugLabel() const;
+
+    /// Generates the mip levels below the first one by drawing each level from the one above it.
+    void generateMipMap(DrawContext* draw_context) const;
+
+    /// Tells the GPU that the image was written from the CPU.
+    void invalidateGPUWriteCache(DrawContext* draw_context) const;
 
     /// Copies one array slice of one mip level of this texture into dst.
     void copyTo(DrawContext* draw_context, const TextureData* dst, s32 array_slice,

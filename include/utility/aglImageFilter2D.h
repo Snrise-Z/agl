@@ -9,7 +9,6 @@ class Viewport;
 
 namespace agl {
 
-class CubeMapFace;
 class DrawContext;
 class ShaderProgram;
 class TextureSampler;
@@ -54,8 +53,7 @@ public:
     static void drawTexture3D(DrawContext*, const TextureSampler&, const sead::Viewport&, f32,
                               const sead::Vector2f&, const sead::Vector2f&, f32);
     static void drawTextureCubeArray(DrawContext*, const TextureSampler&, const sead::Viewport&,
-                                     s32, CubeMapFace, const sead::Vector2f&, const sead::Vector2f&,
-                                     f32);
+                                     s32, const sead::Vector2f&, const sead::Vector2f&, f32);
     static void drawTextureTexCoord(DrawContext*, const TextureSampler&, const sead::Viewport&,
                                     const sead::Vector2f&, f32, const sead::Vector2f&,
                                     const sead::Vector2f&, const sead::Vector2f&);

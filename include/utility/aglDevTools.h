@@ -17,7 +17,7 @@ class Viewport;
 
 namespace agl {
 
-class CubeMapFace;
+enum class CubeMapFace : s32;
 class DrawContext;
 class RenderBuffer;
 class ShaderProgram;

@@ -76,6 +76,8 @@ private:
     void* _160;
     void* _168;
     void* _170;
+
+    friend class TextureData;
 };
 
 class RenderTargetDepth : public TextureData {

@@ -85,6 +85,16 @@ enum class TextureAttribute {};
 
 enum class MultiSampleType {};
 
+/// One face of a cube map, in the order the faces are stored in the image.
+enum class CubeMapFace : s32 {
+    cCubeMapFace_PositiveX = 0,
+    cCubeMapFace_NegativeX = 1,
+    cCubeMapFace_PositiveY = 2,
+    cCubeMapFace_NegativeY = 3,
+    cCubeMapFace_PositiveZ = 4,
+    cCubeMapFace_NegativeZ = 5,
+};
+
 // Selects which component of the source texture a shader reads and where the value is written.
 // The values match the component selection encoding used by the NVN texture builder: a fixed
 // zero/one or the R/G/B/A channel of the source texture.

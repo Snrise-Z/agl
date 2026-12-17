@@ -7,6 +7,7 @@
 #include "common/aglTextureDataCompressToWork.h"
 #include "common/aglTextureFormatInfo.h"
 #include "detail/aglTextureDataUtil.h"
+#include "driver/aglNVNMgr.h"
 #include "utility/aglImageFilter2D.h"
 
 namespace agl {
@@ -67,6 +68,21 @@ void TextureData::initializeSize_(u32 width, u32 height, u32 depth) {
     mMipLevelNumMax = static_cast<u8>(mip_level_num);
 }
 
+void TextureData::initializeCubeMapArray(TextureFormat format, u32 width, u32 height,
+                                         u32 cube_map_num, u32 mip_level_num,
+                                         TextureAttribute attribute) {
+    // A cube map array slice is one cube map face, so the image has six slices per cube map.
+    const u32 depth = cube_map_num * 6;
+    mTextureFormat = static_cast<u16>(format);
+    mSurface.initialize(TextureType::cTextureType_CubeMap_Array, format, mip_level_num, attribute,
+                        MultiSampleType(0));
+    // GPUMemVoidAddr and GPUMemAddrBase describe the same address.
+    reinterpret_cast<GPUMemAddrBase*>(&mImageAddr)->invalidate();
+    reinterpret_cast<GPUMemAddrBase*>(&mMipAddr)->invalidate();
+    initializeSize_(width, height, depth);
+    setMipLevelNum_(mip_level_num, true);
+}
+
 void TextureData::setMipLevelNum_(u32 mip_level_num, bool calc_size) {
     if (mSurface.mTextureType == u16(TextureType::cTextureType_2D_Array) ||
         mSurface.mTextureType == u16(TextureType::cTextureType_2D_MSAA)) {
@@ -123,6 +139,142 @@ void TextureData::flushCPUCache() const {
     if (mMipAddr.isValid()) {
         const GPUMemAddrBase mip_addr(*reinterpret_cast<const GPUMemAddrBase*>(&mMipAddr), 0);
         mip_addr.flushCPUCache(mSurface.mMipSize);
+    }
+}
+
+// Kept out of line so that shareImagePtr goes through the function, as the original does.
+__attribute__((noinline)) void TextureData::setImagePtr(GPUMemVoidAddr image_addr, u32 flags) {
+    const GPUMemVoidAddr old_addr = mImageAddr;
+    mImageAddr = image_addr;
+
+    if (flags & 1) {
+        mTexture.releaseTexture();
+        return;
+    }
+
+    // Nothing changed, so the registered texture is still valid.
+    if (old_addr.mMemoryPool == mImageAddr.mMemoryPool &&
+        old_addr.mAlignmentAddr == mImageAddr.mAlignmentAddr &&
+        old_addr.mAddress == mImageAddr.mAddress)
+        return;
+
+    if (mImageAddr.mMemoryPool == nullptr) {
+        mTexture.releaseTexture();
+        return;
+    }
+
+    NVNmemoryPool* pool = static_cast<NVNmemoryPool*>(mImageAddr.mMemoryPool);
+    const u32 offset = mImageAddr.mAlignmentAddr;
+    NVNtextureBuilder builder;
+    NVNtexture texture;
+    memset(&texture, 0, sizeof(texture));
+    mSurface.setupNVNtextureBuilder(&builder);
+    nvnTextureBuilderSetStorage(&builder, pool, offset);
+    nvnTextureInitialize(&texture, &builder);
+    if (!mTexture.registerTexture(&texture, nullptr, mDebugLabel, true))
+        nvnTextureFinalize(&texture);
+}
+
+// NON_MATCHING: the compiler copies the three fields of the by-value address argument in a
+// different order, so the load and store instructions are interleaved differently.
+void TextureData::shareImagePtr(const TextureData& other) {
+    setImagePtr(other.mImageAddr, 0);
+}
+
+void TextureData::invalidateGPUWriteCache(DrawContext* draw_context) const {
+    driver::NVNMgr::instance()->nvnCommandBufferBarrier(draw_context,
+                                                        driver::NVNMgr::Barrier_Texture);
+}
+
+// NON_MATCHING: the same setup and drawing calls are emitted, but the compiler places the mip
+// scale temporary in a different stack slot, materialises the render buffer physical area with
+// floating-point min/max selects instead of integer ones, and schedules the sampler, viewport
+// and render target updates differently.
+void TextureData::generateMipMap(DrawContext* draw_context) const {
+    if (mSurface.mMipLevelNum <= 1)
+        return;
+
+    RenderBuffer render_buffer;
+    RenderTargetColor render_target_color(*this, 0, 0);
+    TextureSampler texture_sampler(*this);
+
+    // The source level is sampled directly, not filtered into the next one.
+    texture_sampler.mSamplerObject.mMipFilter = 0;
+    texture_sampler.setDirtyFlag(4);
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.apply(draw_context);
+
+    for (u32 mip_level = 1; mip_level < mSurface.mMipLevelNum; mip_level++) {
+        const s32 prev_mip_level = static_cast<s32>(mip_level) - 1;
+        const s32 width = sead::Mathi::max(s32(mSurface.mWidth >> mip_level), 1);
+        const s32 height = sead::Mathi::max(getMinHeight_(), s32(mSurface.mHeight >> mip_level));
+        const s32 slice_num = sead::Mathi::max(getMinSlice_(), s32(mSurface.mDepth >> mip_level));
+
+        // Sample only the level the pass draws from.
+        texture_sampler.mSamplerObject.mLodClampMin = static_cast<f32>(prev_mip_level);
+        texture_sampler.mSamplerObject.mLodClampMax = static_cast<f32>(prev_mip_level);
+        texture_sampler.mSamplerObject.mLodBias = 0.0f;
+        texture_sampler.setDirtyFlag(8);
+
+        render_buffer.setVirtualSize(
+            sead::Vector2f(static_cast<f32>(width), static_cast<f32>(height)));
+        render_buffer.setPhysicalArea(0.0f, 0.0f, static_cast<f32>(width),
+                                      static_cast<f32>(height));
+
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+
+        const sead::Vector2f mip_scale(
+            static_cast<f32>(width) /
+                static_cast<f32>(sead::Mathu::max(static_cast<u32>(mSurface.mWidth), 1u)),
+            static_cast<f32>(height) /
+                static_cast<f32>(sead::Mathu::max(static_cast<u32>(getMinHeight_()),
+                                                  static_cast<u32>(mSurface.mHeight))));
+
+        for (s32 array_slice = 0; array_slice < slice_num; array_slice++) {
+            if (render_target_color.mArraySlice != array_slice) {
+                render_target_color.mFlags.fetchOr(2);
+                render_target_color.mArraySlice = static_cast<u16>(array_slice);
+            }
+            if (render_target_color.mMipLevel != mip_level) {
+                render_target_color.mFlags.fetchOr(1);
+                render_target_color.mMipLevel = static_cast<u8>(mip_level);
+            }
+
+            render_buffer.bind(draw_context);
+
+            switch (static_cast<TextureType>(mSurface.mTextureType)) {
+            case TextureType::cTextureType_2D:
+                utl::ImageFilter2D::drawTextureMipLevel(draw_context, texture_sampler, viewport,
+                                                        static_cast<f32>(prev_mip_level), mip_scale,
+                                                        sead::Vector2f::zero);
+                break;
+            case TextureType::cTextureType_3D:
+                utl::ImageFilter2D::drawTexture3D(
+                    draw_context, texture_sampler, viewport,
+                    static_cast<f32>(array_slice) / static_cast<f32>(slice_num), mip_scale,
+                    sead::Vector2f::zero, static_cast<f32>(prev_mip_level));
+                break;
+            case TextureType::cTextureType_1D_Array:
+                utl::ImageFilter2D::drawTexture2DArray(draw_context, texture_sampler, viewport,
+                                                       array_slice, mip_scale, sead::Vector2f::zero,
+                                                       static_cast<f32>(prev_mip_level));
+                break;
+            case TextureType::cTextureType_CubeMap_Array:
+                utl::ImageFilter2D::drawTextureCubeArray(
+                    draw_context, texture_sampler, viewport, array_slice, mip_scale,
+                    sead::Vector2f::zero, static_cast<f32>(prev_mip_level));
+                break;
+            default:
+                break;
+            }
+        }
+
+        render_target_color.invalidateGPUCache(draw_context);
     }
 }
 
@@ -421,6 +573,29 @@ void TextureData::updateNVNtexture() {
     nvnTextureInitialize(&texture, &builder);
     if (!mTexture.registerTexture(&texture, nullptr, mDebugLabel, true))
         nvnTextureFinalize(&texture);
+}
+
+void TextureData::updateNVNtextureView(const NVNtextureView* texture_view) {
+    mTexture.registerTexture(nullptr, texture_view, mDebugLabel, true);
+}
+
+void TextureData::initializeNVNtextureBuilder(NVNtextureBuilder* builder) const {
+    mSurface.setupNVNtextureBuilder(builder);
+}
+
+// The NVN port does not need to convert the format; the functions are kept for the callers that
+// switch between the SRGB and UNorm views of a texture.
+void TextureData::forceChangeUNormToSRGB() {}
+
+void TextureData::forceChangeSRGBToUNorm() {}
+
+// NON_MATCHING: the compiler emits a call to the out-of-line CompSel constructor whose stores
+// setDefault overwrites immediately; the original only keeps the setDefault call.
+void TextureData::setCompSelDefault() {
+    detail::CompSel comp_sel;
+    comp_sel.setDefault(static_cast<TextureFormat>(mTextureFormat));
+    mSurface.mCompSel = comp_sel;
+    updateNVNtexture();
 }
 
 // NON_MATCHING: register allocation, instruction scheduling and stack frame layout only; the
