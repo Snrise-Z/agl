@@ -35,6 +35,7 @@ public:
     void callDirect(DrawContext* context) const;
     void setDisplayName(const char* name) { mDisplayName = name; }
     GPUMemAddr<u8> getBuffer() const { return mBuffer; }
+    NVNcommandHandle getCommandHandle() const { return mCommandHandle; }
     bool isValid() const { return mFlag.isOn(Flag::cFlagValid); }
     static void* suspend(void** out);
     static void resume(void* state, u64 size);
