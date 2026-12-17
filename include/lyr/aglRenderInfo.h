@@ -30,6 +30,9 @@ public:
     const RenderBuffer* getFrameBuffer() const;
     void bindFrameBufferAndApplyViewport(DrawContext* drawContext) const;
 
+    DrawContext* getDrawContext() const { return mDrawContext; }
+    s32 getDisplayIndex() const { return mDisplayIndex; }
+
 private:
     s32 mRenderStep;                   // 0x00
     FrameworkType mFrameworkType;      // 0x04
