@@ -31,4 +31,99 @@ void ImageFilter2D::drawTextureTexCoord(DrawContext* draw_context, const Texture
     draw(draw_context, *program, sampler, viewport, scale, offset);
 }
 
+void ImageFilter2D::drawTextureGamma(DrawContext* draw_context, const TextureSampler& sampler,
+                                     const sead::Viewport& viewport, f32 gamma,
+                                     const sead::Vector2f& scale, const sead::Vector2f& offset) {
+    if (gamma == 1.0f) {
+        ShaderProgram* program =
+            detail::ShaderHolder::instance()->getShaderProgram(2)->getVariation(0);
+        program->activate(draw_context, true);
+        draw(draw_context, *program, sampler, viewport, scale, offset);
+        return;
+    }
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(53)->getVariation(0);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(23);
+    const f32 gamma_value = gamma;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &gamma_value);
+
+    draw(draw_context, *program, sampler, viewport, scale, offset);
+}
+
+void ImageFilter2D::drawTextureGammaQuadTriangle(DrawContext* draw_context,
+                                                 const TextureSampler& sampler, f32 gamma) {
+    if (gamma == 1.0f) {
+        ShaderProgram* program =
+            detail::ShaderHolder::instance()->getShaderProgram(2)->getVariation(1);
+        program->activate(draw_context, true);
+        drawQuadTriangle(draw_context, *program, sampler);
+        return;
+    }
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(53)->getVariation(1);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(23);
+    const f32 gamma_value = gamma;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &gamma_value);
+
+    drawQuadTriangle(draw_context, *program, sampler);
+}
+
+void ImageFilter2D::drawDepthMaskQuadTriangle(DrawContext* draw_context,
+                                              const TextureSampler& sampler) {
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(34)->getVariation(1);
+    program->activate(draw_context, true);
+
+    drawQuadTriangle(draw_context, *program, sampler);
+}
+
+void ImageFilter2D::drawLuminanceQuadTriangle(DrawContext* draw_context,
+                                              const TextureSampler& sampler,
+                                              const sead::Vector3f& luminance_weight) {
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(35)->getVariation(1);
+    program->activate(draw_context, true);
+
+    const sead::Vector4f color(luminance_weight.x, luminance_weight.y, luminance_weight.z, 1.0f);
+    UniformLocation* uniform = program->getUniform(8);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &color);
+
+    drawQuadTriangle(draw_context, *program, sampler);
+}
+
+void ImageFilter2D::draw2DArrayColorQuadTriangle(DrawContext* draw_context,
+                                                 const TextureSampler& sampler, s32 slice) {
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(27);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(3);
+    const f32 slice_index = static_cast<f32>(slice);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &slice_index);
+
+    drawQuadTriangle(draw_context, *program, sampler);
+}
+
+void ImageFilter2D::draw2DArrayDepthQuadTriangle(DrawContext* draw_context,
+                                                 const TextureSampler& sampler, s32 slice) {
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(22);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(3);
+    const f32 slice_index = static_cast<f32>(slice);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &slice_index);
+
+    drawQuadTriangle(draw_context, *program, sampler);
+}
+
 }  // namespace agl::utl

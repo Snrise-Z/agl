@@ -123,11 +123,13 @@ public:
     void dispatchCompute(DrawContext*, s32, s32, s32) const;
     void dispatchComputeIndirect(DrawContext*, const ShaderStorageBlock&, s32, s64) const;
 
-    UniformLocation* getUniform(s32 index) {
-        UniformLocation* location = mUniformLocations.getBufferPtr();
-        if (index < mUniformLocations.getSize())
-            location = &mUniformLocations[index];
-        return location;
+    UniformLocation* getUniform(s32 index) { return &mUniformLocations[index]; }
+
+    /// Returns the program of a variation; variation 0 is the base program itself.
+    ShaderProgram* getVariation(s32 index) {
+        if (index <= 0)
+            return mVariationBuffer->mVariationBuffer.mProgram;
+        return &mVariationBuffer->mVariationBuffer.mVariations[index - 1];
     }
 
 private:
