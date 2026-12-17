@@ -42,6 +42,8 @@ public:
     static s32 compare(const LayerJob* a, const LayerJob* b);
 
 private:
+    friend class Renderer;
+
     Type mType;                           // 0x18
     const Layer* mLayer;                  // 0x20
     const RenderDisplay* mRenderDisplay;  // 0x28

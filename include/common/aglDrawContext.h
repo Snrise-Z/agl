@@ -13,9 +13,14 @@ class RenderBuffer;
 class DisplayList;
 enum ShaderOptimizeType {};
 
+namespace lyr {
+class Renderer;
+}
+
 class DrawContext : public sead::DrawContext {
     SEAD_RTTI_OVERRIDE(DrawContext, sead::DrawContext)
     friend class ShaderProgram;
+    friend class lyr::Renderer;
 
 public:
     DrawContext();
