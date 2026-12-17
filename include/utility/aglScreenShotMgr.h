@@ -3,22 +3,110 @@
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 #include <prim/seadSafeString.h>
+#include "KingSystem/Graphics/aglDebugTexturePage.h"
+#include "KingSystem/Graphics/aglTextureSampler.h"
+#include "common/aglRenderBuffer.h"
+#include "common/aglRenderTarget.h"
+#include "common/aglTextureData.h"
 #include "common/aglTextureDataSerializer.h"
 
-namespace agl::utl {
+namespace sead {
+class Heap;
+}
 
-// TODO
+namespace agl {
+
+class DrawContext;
+class TextureData;
+
+namespace utl {
+
+/// Manages screenshot requests. A caller queues a capture with reserveCapture; the renderer
+/// later calls captureTV/captureDRC, which trigger the actual capture through calc.
 class ScreenShotMgr : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(ScreenShotMgr)
     ScreenShotMgr();
     virtual ~ScreenShotMgr();
 
 public:
-    void reserveCaptureWithDebugHeap(bool unk, agl::TextureDataSerializerTGA::TGAFormat format,
-                                     const sead::SafeString&, bool unk2);
+    /// Capture mode requested for the queued capture.
+    enum class Mode {
+        cMode_None = 0,
+        cMode_Save = 1,  // capture to a file, appending a timestamp to the name
+        cMode_TextureTV = 2,
+        cMode_TextureDRC = 3,
+    };
+
+    void initialize(sead::Heap* heap);
+    void calc();
+
+    void reserveCapture(bool tv, agl::TextureDataSerializerTGA::TGAFormat format,
+                        const sead::SafeString& name, sead::Heap* heap, bool time_stamp);
+
+    void reserveCaptureWithDebugHeap(bool tv, agl::TextureDataSerializerTGA::TGAFormat format,
+                                     const sead::SafeString& name, bool time_stamp);
+
+    void captureTV(agl::DrawContext* draw_context);
+    void captureDRC(agl::DrawContext* draw_context);
 
 private:
-    u8 _28[0x778 - 0x28];  // 0x28, data members not decompiled yet
+    void reserveCapture_(bool tv, agl::TextureDataSerializerTGA::TGAFormat format,
+                         const sead::SafeString& name, sead::Heap* heap, bool use_debug_heap,
+                         bool time_stamp);
+
+    void addTimeStamp_(sead::FixedSafeString<256>* out, sead::SafeStringBase<char> base,
+                       bool tv) const;
+
+    bool capture_(agl::DrawContext* draw_context, RenderBuffer* render_buffer,
+                  agl::TextureDataSerializerTGA::TGAFormat format, const sead::SafeString& name,
+                  sead::Heap* heap, bool time_stamp);
+
+    bool captureToTexture_(agl::DrawContext* draw_context, const agl::TextureData* texture) const;
+
+    bool captureToFile_(agl::DrawContext* draw_context, agl::TextureData* texture,
+                        agl::TextureDataSerializerTGA::TGAFormat format,
+                        const sead::SafeString& name, sead::Heap* heap);
+
+    sead::Heap* mHeap = nullptr;  // 0x28
+    bool mTvReserved = false;     // 0x30
+    bool mDrcReserved = false;    // 0x31
+    bool mIsCapturing = false;    // 0x32
+    agl::TextureDataSerializerTGA::TGAFormat mTvFormat =
+        agl::TextureDataSerializerTGA::TGAFormat::cTGAFormat_32bit;  // 0x34
+    agl::TextureDataSerializerTGA::TGAFormat mDrcFormat =
+        agl::TextureDataSerializerTGA::TGAFormat::cTGAFormat_32bit;  // 0x38
+    f32 mGamma = 1.0f;                                               // 0x3c
+    bool mUseDebugHeap = false;                                      // 0x40
+    sead::Heap* mTvHeap = nullptr;                                   // 0x48
+    sead::Heap* mDrcHeap = nullptr;                                  // 0x50
+    bool mTvTimeStamp = false;                                       // 0x58
+    bool mDrcTimeStamp = false;                                      // 0x59
+    u32 mValue5c = 2;                                                // 0x5c
+    sead::FixedSafeString<256> mName;                                // 0x60
+    sead::FixedSafeString<256> mTvFileName;                          // 0x178
+    sead::FixedSafeString<256> mDrcFileName;                         // 0x290
+    bool mGammaCorrect = false;                                      // 0x3a8
+    TextureSampler mTextureSampler;                                  // 0x3b0
+    RenderBuffer mRenderBuffer;                                      // 0x520
+    RenderTargetColor mRenderTargetColor;                            // 0x588
+    bool mCaptureToTexture = false;                                  // 0x700
+    RenderBuffer* mTvRenderBuffer = nullptr;                         // 0x708
+    RenderBuffer* mDrcRenderBuffer = nullptr;                        // 0x710
+    void* mCaptureCallback = nullptr;                                // 0x718
+    u8 _720[0x20];                                                   // 0x720
+    u8 mCallbackFlags = 2;                                           // 0x740
+    u32 mValue744 = 1;                                               // 0x744
+    u32 mMode = 0;                                                   // 0x748
+    u32 mFormatIndex = 0;                                            // 0x74c
+    u32 mValue750 = 4;                                               // 0x750
+    bool mForceNoGamma = false;                                      // 0x754
+    DebugTexturePage* mDebugTexturePage = nullptr;                   // 0x758
+    mutable TextureData* mTvTexture = nullptr;                       // 0x760
+    mutable TextureData* mDrcTexture = nullptr;                      // 0x768
+    void* mRequest = nullptr;                                        // 0x770
 };
 
-}  // namespace agl::utl
+KSYS_CHECK_SIZE_NX150(ScreenShotMgr, 0x778);
+
+}  // namespace utl
+}  // namespace agl
