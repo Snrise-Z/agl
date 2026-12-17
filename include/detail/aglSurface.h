@@ -32,7 +32,7 @@ public:
     u16 mStorageClass;    // 0x18
     u8 mAttribute;        // 0x1a
     u8 mPixelByteSize;    // 0x1b
-    u32 _1c;              // 0x1c
+    u32 mRowPitch;        // 0x1c, aligned size in bytes of one row of the image
     CompSel mCompSel;     // 0x20
 };
 
