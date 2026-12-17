@@ -10,10 +10,6 @@ namespace agl::perf {
 // Alignment of the NVN buffer that holds the counter data.
 static const s32 cAlignment = 0x10;
 
-// NON_MATCHING: identical initialisation; the original stores the vtable pointer between the
-// stores of the first slot while here it is stored after all slots.
-GPUTimeStampArray::GPUTimeStampArray() {}
-
 GPUTimeStampArray::~GPUTimeStampArray() {
     for (s32 i = 0; i < cSlotNum; i++) {
         TimeStampSlot& slot = mSlots[i];

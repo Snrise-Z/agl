@@ -91,6 +91,7 @@ add_library(agl OBJECT
   include/effect/aglFxCloudParam.h
   include/effect/aglFxDecalSimple.h
   include/effect/aglFxOfxLensFlare.h
+  include/fctr/aglGPUStressChecker.h
   include/g3d/aglMaterialAnimObj.h
   include/g3d/aglMaterialObj.h
   include/g3d/aglModelShaderAttribute.h
@@ -224,6 +225,7 @@ add_library(agl OBJECT
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjBuffer.cpp
   src/environment/aglEnvObjSetMgr.cpp
+  src/fctr/aglGPUStressChecker.cpp
   src/g3d/aglMaterialAnimObj.cpp
   src/g3d/aglMaterialObj.cpp
   src/g3d/aglModelShaderAttribute.cpp

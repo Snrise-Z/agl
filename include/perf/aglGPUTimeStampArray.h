@@ -22,7 +22,12 @@ namespace perf {
 // reports the counters of the arrays and reads back the recorded time stamps.
 class GPUTimeStampArray {
 public:
-    GPUTimeStampArray();
+    // NON_MATCHING: identical initialisation; the original stores the vtable pointer between the
+    // stores of the first slot while here it is stored after all slots. The defaulted (not
+    // user-provided) constructor makes value-initialisation zero the object before the constructor
+    // runs, which is what emits the memset in GPUStressChecker::initialize; noinline keeps the
+    // constructor call out of line instead of inlining it into initialize.
+    __attribute__((noinline)) GPUTimeStampArray() = default;
     virtual ~GPUTimeStampArray();
 
     // Prepares the NVN buffer for num counter data per slot. num < 1 keeps the arrays that were
