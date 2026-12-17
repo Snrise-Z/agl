@@ -3,6 +3,7 @@
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 #include "KingSystem/Graphics/aglDebugTexturePage.h"
+#include "KingSystem/Graphics/aglTextureSampler.h"
 
 namespace sead {
 class Heap;
@@ -10,11 +11,14 @@ class Heap;
 
 namespace agl::utl {
 
-// TODO: this class has not been decompiled yet.
+/// Holds a small set of one-pixel/mip debug textures that the renderer and the debug tools sample
+/// from. The textures are created once at start-up.
 class PrimitiveTexture : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(PrimitiveTexture)
 
 public:
+    static const s32 cTextureNum = 26;
+
     PrimitiveTexture();
     virtual ~PrimitiveTexture();
 
@@ -22,10 +26,8 @@ public:
     void entryDebugPage();
 
 private:
-    // The real type of the texture address table has not been decompiled yet; only its size is
-    // known from the constructor.
-    u8 mTextureAddrs[0xd0];              // 0x28
-    DebugTexturePage mDebugTexturePage;  // 0xf8
+    TextureSampler* mTextureSamplers[cTextureNum];  // 0x28
+    DebugTexturePage mDebugTexturePage;             // 0xf8
 };
 static_assert(sizeof(PrimitiveTexture) == 0x338);
 

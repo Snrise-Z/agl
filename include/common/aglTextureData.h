@@ -5,6 +5,7 @@
 #include <nvn/nvn_FuncPtrInline.h>
 #include <prim/seadSafeString.h>
 #include "common/aglGPUCommon.hpp"
+#include "common/aglGPUMemAddr.h"
 #include "detail/aglSurface.h"
 #include "driver/aglNVNtexture.h"
 
@@ -23,6 +24,10 @@ class TextureDataInitializerG3D;
 class TextureUtilG3D;
 }  // namespace g3d
 
+namespace utl {
+class PrimitiveTexture;
+}  // namespace utl
+
 class TextureDataSerializerTGA;
 class TextureDataInitializerRAW;
 class DrawContext;
@@ -39,6 +44,7 @@ class TextureData {
     friend class RenderTargetDepth;
     friend class TextureImage;
     friend class driver::NVNMgr;
+    friend class utl::PrimitiveTexture;
 
 public:
     class CompressToWork {
@@ -60,6 +66,14 @@ public:
 
     TextureData();
     ~TextureData() { mTexture.~NVNtexture_(); }
+
+    /// Releases the GPU memory block the image address refers to.
+    void deleteGPUMemBlock() const {
+        // The address is stored in the same layout as a GPUMemAddrBase, so the block is released
+        // through that type.
+        const GPUMemAddrBase image_addr = *reinterpret_cast<const GPUMemAddrBase*>(&mImageAddr);
+        image_addr.deleteGPUMemBlock();
+    }
 
     void initialize_(TextureType, TextureFormat, u32, u32, u32, u32, TextureAttribute,
                      MultiSampleType, bool);
