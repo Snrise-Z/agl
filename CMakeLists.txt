@@ -64,6 +64,7 @@ add_library(agl OBJECT
   include/detail/aglShaderProgramInfo.h
   include/detail/aglShaderStorageBlock.h
   include/detail/aglShaderTextUtil.h
+  include/detail/aglSMAAResTextureGenerator.h
   include/detail/aglSurface.h
   include/detail/aglTextureDataUtil.h
   include/detail/aglUniformBlock.h
@@ -210,6 +211,7 @@ add_library(agl OBJECT
   src/detail/aglSamplerObject.cpp
   src/detail/aglShaderHolder.cpp
   src/detail/aglShaderStorageBlock.cpp
+  src/detail/aglSMAAResTextureGenerator.cpp
   src/detail/aglTextureDataUtil.cpp
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
