@@ -184,6 +184,7 @@ add_library(agl OBJECT
   include/utility/aglResParameter.h
   include/utility/aglScreenShotMgr.h
   include/utility/aglTextureDataEx.h
+  include/utility/aglTextureDataInitializerGTX.h
   include/utility/aglTextureDataInitializerRAW.h
   include/utility/aglTextureMemoryAllocator.h
   include/utility/aglTextureTileConverter.h
@@ -307,6 +308,7 @@ add_library(agl OBJECT
   src/utility/aglResParameter.cpp
   src/utility/aglScreenShotMgr.cpp
   src/utility/aglTextureDataEx.cpp
+  src/utility/aglTextureDataInitializerGTX.cpp
   src/utility/aglTextureDataInitializerRAW.cpp
   src/utility/aglTextureMemoryAllocator.cpp
   src/utility/aglTextureTileConverter.cpp

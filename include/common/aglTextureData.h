@@ -29,6 +29,7 @@ class PrimitiveTexture;
 }  // namespace utl
 
 class TextureDataSerializerTGA;
+class TextureDataInitializerGTX;
 class TextureDataInitializerRAW;
 class DrawContext;
 class RenderTargetColor;
@@ -38,6 +39,7 @@ class TextureData {
     friend class g3d::TextureDataInitializerG3D;
     friend class g3d::TextureUtilG3D;
     friend class TextureDataSerializerTGA;
+    friend class TextureDataInitializerGTX;
     friend class TextureDataInitializerRAW;
     friend class detail::PrivateResource;
     friend class RenderTargetColor;
