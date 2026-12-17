@@ -6,8 +6,6 @@ namespace agl::lght {
 
 LocalLightMapObj::CreateArg::CreateArg() : mLightMapSize(0x20), mMipLevelNum(0) {}
 
-LocalLightMapObj::CreateArg::~CreateArg() = default;
-
 LocalLightMapObj::LocalLightMapObj() {
     mName.format("local_lightmap_%p", this);
     // Runs the string's termination pass so the hostio name is ready for display.

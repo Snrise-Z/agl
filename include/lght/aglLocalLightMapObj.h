@@ -36,7 +36,7 @@ public:
     class CreateArg {
     public:
         CreateArg();
-        virtual ~CreateArg();
+        virtual ~CreateArg() = default;
 
         u32 mLightMapSize;  // 0x08
         u8 mMipLevelNum;    // 0x0c
@@ -75,6 +75,11 @@ public:
 
     /// The light map texture sampler; model draw code activates it to read the assigned light map.
     const TextureSampler& getTextureSampler() const { return mTextureSampler; }
+
+    /// The world position of the object; the light probe data is looked up here.
+    const sead::Vector3f& getPosition() const { return mPosition; }
+    /// Assigns the SH colour the spherical harmonics are scaled with when they are uploaded.
+    void setSHColor(const sead::Color4f& color) { mSHColor = color; }
 
     void updateGPU() const;
     void applyGraphicsContext(agl::DrawContext* draw_context);
