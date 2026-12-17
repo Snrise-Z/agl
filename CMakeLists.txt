@@ -261,6 +261,10 @@ add_library(agl OBJECT
   src/lght/aglLightPrePassLightMgr.cpp
   src/lght/aglLocalLightMapObj.cpp
   src/lght/aglSH.cpp
+  src/lght/aglSSII.cpp
+  src/lght/aglSSSSS.cpp
+  src/lght/aglSHUtil.cpp
+  src/lyr/aglDrawMethod.cpp
   src/lyr/aglLayer.cpp
   src/lyr/aglLayerJob.cpp
   src/lyr/aglRenderDL.cpp
