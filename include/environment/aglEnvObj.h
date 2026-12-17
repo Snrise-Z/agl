@@ -8,6 +8,7 @@
 #include <math/seadVector.h>
 #include <prim/seadRuntimeTypeInfo.h>
 #include <prim/seadSafeString.h>
+#include "utility/aglINamedObjIndex.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterObj.h"
 
@@ -32,9 +33,23 @@ struct TypeInfo {
 
 class EnvObj : public agl::utl::IParameterObj, public agl::utl::INamedObj {
 public:
+    SEAD_RTTI_BASE(EnvObj)
+
     struct ViewData;
 
-    class Index;
+    // Resolves the names of the env objects of one type through the named object manager the index
+    // is bound to.
+    class Index : public agl::utl::INamedObjIndex {
+    public:
+        ~Index() override;
+
+        const sead::SafeString& getNamedObjName(s32 obj_index) const override;
+        s32 getNamedObjNum() const override;
+
+    private:
+        // 0x78: the named object group of the env object type, i.e. the id of its TypeInfo.
+        s32 mGroupIndex;
+    };
 
     // Allocates and constructs one EnvObj-derived object. EnvObj::registClass takes this as the
     // factory used to create the registered type's instances.
@@ -46,10 +61,6 @@ public:
 
     EnvObj();
     ~EnvObj() override;
-
-    virtual bool
-    checkDerivedRuntimeTypeInfo(const sead::RuntimeTypeInfo::Interface* typeInfo) const;
-    virtual const sead::RuntimeTypeInfo::Interface* getRuntimeTypeInfo() const;
 
     virtual void initialize(s32 index, sead::Heap* heap);
     virtual void update();

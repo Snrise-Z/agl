@@ -159,6 +159,7 @@ add_library(agl OBJECT
   include/utility/aglDynamicTextureCache.h
   include/utility/aglExpandFilter.h
   include/utility/aglImageFilter2D.h
+  include/utility/aglINamedObjIndex.h
   include/utility/aglINamedObjIndexCallback.h
   include/utility/aglINamedObjMgr.h
   include/utility/aglMultiFilter.h
@@ -218,10 +219,13 @@ add_library(agl OBJECT
   src/detail/aglShaderHolder.cpp
   src/detail/aglShaderStorageBlock.cpp
   src/detail/aglSMAAResTextureGenerator.cpp
+  src/detail/aglSurface.cpp
   src/detail/aglTextureDataUtil.cpp
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
   src/driver/aglNVNMgr.cpp
+  src/driver/aglNVNimage.cpp
+  src/driver/aglNVNsampler.cpp
   src/driver/aglNVNtexture.cpp
   src/effect/aglFxDecalTrailMgr.cpp
   src/effect/aglFxRadialBlur.cpp

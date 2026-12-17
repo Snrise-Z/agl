@@ -5,6 +5,10 @@
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 
+namespace sead {
+class Heap;
+}
+
 namespace agl {
 class DrawContext;
 class DisplayList;
@@ -36,7 +40,7 @@ public:
 #endif
 
 protected:
-    void initialize_(sead::Heap p_heap);
+    void initialize_(sead::Heap* heap);
 
 private:
     agl::DisplayList* mDefaultCommandBuffer;  // 0x28

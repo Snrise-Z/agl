@@ -40,8 +40,8 @@ public:
     void constructListByName(bool);
     void constructListByGroup(bool);
 
-    s32 getNamedObjNum(s32 group_index) const;
-    sead::SafeString getNamedObjName(s32 group_index, s32 obj_index) const;
+    virtual const sead::SafeString& getNamedObjName(s32 obj_index, s32 group_index) const;
+    virtual s32 getNamedObjNum(s32 group_index) const;
 
     const sead::SafeString& getSaveFilePath() const;
 

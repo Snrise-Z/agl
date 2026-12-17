@@ -5,6 +5,8 @@
 
 namespace agl::driver {
 
+// A registered NVN sampler together with the texture handle built from it: the handle is the
+// combination of the texture and the sampler that is bound to the shader.
 class NVNsampler_ {
 public:
     NVNsampler_();
@@ -12,12 +14,14 @@ public:
     ~NVNsampler_();
 
     void releaseSampler();
-    bool registerSampler(const NVNsampler& sampler, const char*);
-    void updateTextureId(s32);
+    bool registerSampler(const NVNsampler& sampler, const char* name);
+    void updateTextureId(s32 texture_id);
+
+    NVNsampler_& operator=(const NVNsampler_& other);
 
 private:
-    void* _0;
-    s16 _8;
+    NVNtextureHandle mTextureHandle;  // 0x00
+    s16 mSamplerId;                   // 0x08
 };
 
 }  // namespace agl::driver

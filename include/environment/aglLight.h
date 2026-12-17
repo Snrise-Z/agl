@@ -8,6 +8,8 @@ namespace agl::env {
 
 class AmbientLight : public EnvObj {
 public:
+    SEAD_RTTI_OVERRIDE(AmbientLight, EnvObj)
+
     AmbientLight()
         : mColor(sead::Color4f::cBlack, "Color", "アンビエントカラ―", this),
           mIntensity(1.0f, "Intensity", "インテンシティ", "Min=0,Max=8", this) {}
@@ -17,7 +19,7 @@ public:
     void update() override;
     void drawDebug(agl::DrawContext* context, const sead::Matrix34f& mtx,
                    const sead::Matrix44f& mtx2, s32 index) const override;
-    virtual s16 getTypeID() const;
+    virtual s32 getTypeID() const;
 
     static const TypeInfo* sTypeInfo;
 
@@ -29,13 +31,15 @@ KSYS_CHECK_SIZE_NX150(AmbientLight, 0x158);
 
 class DirectionalLight : public EnvObj {
 public:
+    SEAD_RTTI_OVERRIDE(DirectionalLight, EnvObj)
+
     DirectionalLight();
     ~DirectionalLight() override;
 
     void update() override;
     void drawDebug(agl::DrawContext* context, const sead::Matrix34f& mtx,
                    const sead::Matrix44f& mtx2, s32 index) const override;
-    virtual s16 getTypeID() const;
+    virtual s32 getTypeID() const;
 
     static const TypeInfo* sTypeInfo;
 
@@ -59,7 +63,7 @@ public:
     void update() override;
     void drawDebug(agl::DrawContext* context, const sead::Matrix34f& mtx,
                    const sead::Matrix44f& mtx2, s32 index) const override;
-    virtual s16 getTypeID() const;
+    virtual s32 getTypeID() const;
 
     static const TypeInfo* sTypeInfo;
 
