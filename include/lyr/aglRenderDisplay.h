@@ -21,6 +21,7 @@ class DrawContext;
 
 namespace agl::lyr {
 
+class DrawMethod;
 class Layer;
 class LayerJob;
 class RenderDL;
@@ -88,7 +89,13 @@ private:
     sead::Viewport mFrameBufferViewport;     // 0xa08
     sead::Viewport mViewport;                // 0xa30
     u32 mFlags;                              // 0xa58
-    u8 _a5c[0xfb8 - 0xa5c];                  // 0xa5c
+    u8 _a5c[0xfa0 - 0xa5c];                  // 0xa5c
+    /// The draw method that is invoked before this display is drawn.
+    DrawMethod* mBeginDrawMethod;  // 0xfa0
+    /// The draw method that is invoked after this display was drawn.
+    DrawMethod* mEndDrawMethod;  // 0xfa8
+    /// The draw method that is invoked after a display list was pushed back on this display.
+    DrawMethod* mPushBackDLMethod;  // 0xfb0
 };
 KSYS_CHECK_SIZE_NX150(RenderDisplay, 0xfb8);
 

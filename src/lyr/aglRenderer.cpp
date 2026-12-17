@@ -385,4 +385,148 @@ bool Renderer::draw(DrawContext* drawContext, s32 index) const {
     return true;
 }
 
+void Renderer::setCallback(CallbackType type, DrawMethod* method) {
+    switch (type) {
+    case cCallbackType_BeginDraw:
+        getRenderDisplay(0)->mBeginDrawMethod = method;
+        break;
+    case cCallbackType_BeginDrawDRC:
+        getRenderDisplay(1)->mBeginDrawMethod = method;
+        break;
+    case cCallbackType_EndDraw:
+        getRenderDisplay(0)->mEndDrawMethod = method;
+        break;
+    case cCallbackType_EndDrawDRC:
+        getRenderDisplay(1)->mEndDrawMethod = method;
+        break;
+    case cCallbackType_PushBackDL:
+        getRenderDisplay(0)->mPushBackDLMethod = method;
+        getRenderDisplay(1)->mPushBackDLMethod = method;
+        break;
+    }
+}
+
+void Renderer::removeDrawMethodByObject(const void* object) {
+    lockLayerList_();
+
+    for (Layer* layer : mLayers) {
+        if (layer != nullptr)
+            layer->removeDrawMethodByObject(object);
+    }
+
+    unlockLayerList_();
+}
+
+// NON_MATCHING: the compiler materialises the boolean result in a value shared by every return
+// path and orders the final layer-list unlock around it; the same locks, stores and calls are
+// emitted.
+bool Renderer::removeLayer(Layer* layer) {
+    lockLayerList_();
+
+    if (layer == nullptr) {
+        unlockLayerList_();
+        return false;
+    }
+
+    lockLayerList_();
+
+    Layer** layers = mLayers.getBufferPtr();
+    s32 index = -1;
+    for (s32 i = 0; i != mLayers.size(); i++) {
+        if (layers[i] == layer) {
+            index = i;
+            break;
+        }
+    }
+
+    unlockLayerList_();
+    if (index == -1) {
+        unlockLayerList_();
+        return false;
+    }
+
+    for (RenderDisplay* display : mRenderDisplays)
+        display->erase(layer);
+
+    mLayers[index] = nullptr;
+
+    layer->mDrawJob->finalize();
+    layer->mSubDrawJob->finalize();
+    layer->mGpuCalcJob->finalize();
+
+    mFlags |= 1;
+
+    unlockLayerList_();
+    return true;
+}
+
+void Renderer::changeDebugCameraState(DebugCameraState state) {
+    if (mDebugCameraState == state)
+        return;
+
+    lockLayerList_();
+
+    for (Layer* layer : mLayers) {
+        if (layer == nullptr)
+            continue;
+
+        if (mDebugCameraState == cDebugCameraState_Disabled) {
+            layer->copyCurrentCameraToDebugCamera_();
+            layer->copyCurrentProjectionToDebugProjection_();
+        }
+
+        if (state != cDebugCameraState_Disabled)
+            layer->mFlags2 |= 1;
+        else
+            layer->mFlags2 &= ~1;
+    }
+
+    mDebugCameraState = state;
+    mDebugCameraToggled = 0x3c;
+    if (state == cDebugCameraState_Disabled)
+        mDebugCameraToggleTimer = 0;
+
+    unlockLayerList_();
+}
+
+// NON_MATCHING: the compiler splits the copy of the display viewport into the layer viewport at
+// different field boundaries: the last twelve bytes are written as one eight-byte and one
+// four-byte store instead of three four-byte stores; the same bytes are copied.
+void Renderer::initLayer_(Layer* layer, s32 index, const sead::SafeStringBase<char>& name,
+                          s32 displayType, sead::Heap* heap) {
+    layer->mRenderer = this;
+    layer->mName.copy(name);
+    layer->mFlags |= 0x40;
+    layer->mOrder = index;
+
+    layer->setDisplayType(displayType);
+    layer->initialize_(heap);
+
+    RenderDisplay* display = getRenderDisplay(displayType);
+    layer->mViewport = display->mFrameBufferViewport;
+
+    lockLayerList_();
+
+    mLayers[index] = layer;
+    mLayerJobs[index].initialize(LayerJob::Draw, layer, heap);
+    mSubLayerJobs[index].initialize(LayerJob::SubDraw, layer, heap);
+    mGpuLayerJobs[index].initialize(LayerJob::GPUCalc, layer, heap);
+
+    layer->mDrawJob = &mLayerJobs[index];
+    layer->mSubDrawJob = &mSubLayerJobs[index];
+    layer->mGpuCalcJob = &mGpuLayerJobs[index];
+
+    mFlags |= 1;
+
+    unlockLayerList_();
+}
+
+void Renderer::lockLayerList_() {
+    mCriticalSection.lock();
+}
+
+void Renderer::unlockLayerList_() {
+    mCriticalSection.unlock();
+}
+
 }  // namespace agl::lyr
