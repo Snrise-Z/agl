@@ -68,5 +68,9 @@ private:
 };
 
 template <typename T>
-class GPUMemAddr : public GPUMemAddrBase {};
+class GPUMemAddr : public GPUMemAddrBase {
+public:
+    GPUMemAddr() = default;
+    GPUMemAddr(const GPUMemBlockBase& memBlock, u64 offset) : GPUMemAddrBase(memBlock, offset) {}
+};
 }  // namespace agl
