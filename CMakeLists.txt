@@ -140,6 +140,8 @@ add_library(agl OBJECT
   include/postfx/aglFilterAA.h
   include/postfx/aglFlareFilter.h
   include/postfx/aglGlareFilter.h
+  include/proc/aglLUT.h
+  include/sdw/aglShadowFrustum.h
   include/shader_text/aglShaderTextClause.h
   include/shader_text/aglShaderTextDefineLinker.h
   include/shader_text/aglShaderTextExpressionEvaluator.h
@@ -272,6 +274,7 @@ add_library(agl OBJECT
   src/postfx/aglBloomParameter.cpp
   src/postfx/aglDepthOfField.cpp
   src/postfx/aglFilterAA.cpp
+  src/sdw/aglShadowFrustum.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglContextParameterBufferImpl.cpp
   src/utility/aglDebugPrimitiveMgr.cpp

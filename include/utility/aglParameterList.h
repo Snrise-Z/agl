@@ -65,7 +65,11 @@ protected:
     virtual bool preWrite_() const { return true; }
     virtual void postWrite_() const {}
     virtual bool preRead_() { return true; }
+
+public:
     virtual void postRead_() {}
+
+protected:
     virtual bool isApply_(ResParameterList list) const {
         return list.getParameterListNameHash() == mNameHash;
     }
