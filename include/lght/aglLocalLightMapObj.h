@@ -73,6 +73,9 @@ public:
     bool setSHFloatArray(s32 index, const f32* values, u32 num);
     void setBufferIndex(s32 buffer_index);
 
+    /// The light map texture sampler; model draw code activates it to read the assigned light map.
+    const TextureSampler& getTextureSampler() const { return mTextureSampler; }
+
     void updateGPU() const;
     void applyGraphicsContext(agl::DrawContext* draw_context);
     void draw(agl::DrawContext* draw_context, const LightMapMgr& light_map_mgr,
