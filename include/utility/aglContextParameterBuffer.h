@@ -32,6 +32,9 @@ ContextParameterBuffer<T, P>::~ContextParameterBuffer() {
     effect->mParameterBuffer.freeBuffer();
 }
 
+// NON_MATCHING: every effect allocates the same buffers and initializes the same contexts; the
+// bloom instantiation differs only in register allocation, instruction scheduling and the width of
+// the stores chosen for the context state, which are identical operations with different codegen.
 template <typename T, typename P>
 void ContextParameterBuffer<T, P>::initializeContextParameterBuffer(s32 context_num, bool is_single,
                                                                     sead::Heap* heap) {

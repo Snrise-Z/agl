@@ -23,3 +23,6 @@ void Bloom::MRT::entry(DrawContext*, s32, const utl::DebugTexturePage&) const {
 }
 
 }  // namespace agl::pfx
+
+// Emits the shared parameter buffer code of the bloom effect in this translation unit.
+template class agl::utl::ContextParameterBuffer<agl::pfx::Bloom, agl::pfx::BloomParameter>;

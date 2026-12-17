@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <container/seadBuffer.h>
 
 #include "KingSystem/Graphics/aglDebugTexturePage.h"
 #include "KingSystem/Graphics/aglTextureSampler.h"
@@ -10,6 +11,7 @@
 #include "environment/aglEnvObj.h"
 #include "postfx/aglBloomParameter.h"
 #include "utility/aglContextParameterBuffer.h"
+#include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureCache.h"
 
 namespace agl {
@@ -28,13 +30,34 @@ public:
         void entry(DrawContext* draw_context, s32 index, const utl::DebugTexturePage& page) const;
 
     private:
-        TextureData* mTextureData[5];  // 0x000
+        TextureData* mTextureData[5] = {};  // 0x000
     };
 
     /// One view's worth of bloom render targets.
     class Context {
     public:
         ~Context();
+
+        /// Resets the per-view bloom state. Inlined into the shared context buffer setup because it
+        /// is called once per context there.
+        KSYS_ALWAYS_INLINE void initialize(sead::Heap* heap) {
+            // The original marks the component selection dirty twice, so the sampler is reset with
+            // the same component selection and dirtied again here.
+            mTextureSampler2.setCompSel(
+                TextureCompSel::cTextureCompSel_R, TextureCompSel::cTextureCompSel_G,
+                TextureCompSel::cTextureCompSel_B, TextureCompSel::cTextureCompSel_One);
+            mTextureSampler2.setCompSel(
+                TextureCompSel::cTextureCompSel_R, TextureCompSel::cTextureCompSel_G,
+                TextureCompSel::cTextureCompSel_B, TextureCompSel::cTextureCompSel_One);
+            mDepthNear = utl::DevTools::calcScale(0.1f);
+            mDepthFar = utl::DevTools::calcScale(10000.0f);
+            mScaleY = 1.0f;
+            mScale = 0.25f;
+            mAspect = 1.0f;
+            mScaleX = 1.0f;
+            mDynamicTextureCache.initialize(0x80, heap);
+            mSrcTextureSampler = nullptr;
+        }
 
     private:
         TextureSampler mTextureSampler0;                // 0x000
@@ -48,11 +71,21 @@ public:
         MRT mMRT1;                                      // 0x938
         TextureSampler mTextureSampler5;                // 0x960
         RenderTargetColor mRenderTargetColor1;          // 0xad0
-        u8 _c48[0x20];                                  // 0xc48, read by Bloom::draw_ only
+        const TextureSampler* mSrcTextureSampler;       // 0xc48, sampled back by Bloom::draw_
+        f32 mScale;                                     // 0xc50
+        f32 mAspect;                                    // 0xc54
+        f32 mScaleX;                                    // 0xc58
+        f32 mScaleY;                                    // 0xc5c
+        f32 mDepthNear;                                 // 0xc60
+        f32 mDepthFar;                                  // 0xc64
         utl::DynamicTextureCache mDynamicTextureCache;  // 0xc68
     };
 
     KSYS_CHECK_SIZE_NX150(Context, 0xc98);
+
+    sead::Buffer<Context> mContexts;                   // 0x580
+    sead::Buffer<BloomParameter*> mContextParameters;  // 0x590
+    sead::Buffer<BloomParameter> mParameterBuffer;     // 0x5a0
 };
 
 /// The environment object that owns a bloom effect. Its definition is not needed yet.
