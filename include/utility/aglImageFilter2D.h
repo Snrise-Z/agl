@@ -30,7 +30,15 @@ public:
         cBlurType_XY = 3,
         cBlurType_All = 4,
     };
-    enum TextureCompressType {};
+    /// The BC format the compressor shader writes, in the order the shaders are stored in.
+    enum TextureCompressType {
+        cTextureCompressType_BC1 = 0,
+        cTextureCompressType_BC3 = 1,
+        cTextureCompressType_BC4 = 2,
+        cTextureCompressType_BC4_SNorm = 3,
+        cTextureCompressType_BC5 = 4,
+        cTextureCompressType_BC5_SNorm = 5,
+    };
 
     static void drawTexture(DrawContext*, const TextureSampler&, const sead::Viewport&,
                             const sead::Vector2f&, const sead::Vector2f&);

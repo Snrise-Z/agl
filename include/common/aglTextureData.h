@@ -48,22 +48,9 @@ class TextureData {
     friend class utl::PrimitiveTexture;
 
 public:
-    class CompressToWork {
-    public:
-        explicit CompressToWork(const TextureData&);
-
-        void* _0;
-        void* _8;
-        void* _10;
-        void* _18;
-        u32 _20;
-        void* _28;
-        void* _30;
-        u32 _38;
-        void* _40;
-        detail::Surface mSurface;
-        driver::NVNtexture_ mTexture;
-    };
+    /// The GPU objects a BC compression pass draws with. Defined in
+    /// aglTextureDataCompressToWork.h, because the class cannot be complete while TextureData is.
+    class CompressToWork;
 
     TextureData();
     ~TextureData() { mTexture.~NVNtexture_(); }
@@ -98,7 +85,7 @@ public:
     void setCompSelDefault();
     void updateNVNtexture();
     void updateNVNtextureView(const NVNtextureView* texture_view);
-    void setMipLevelNum_(s32, bool);
+    void setMipLevelNum_(u32, bool);
     s32 getMinHeight_() const;
     s32 getMinSlice_() const;
 
@@ -108,29 +95,50 @@ public:
     u32 calcMipByteSize(u32) const;
     bool isCompressedFormat() const;
     bool isRenderTargetCompressAvailable() const;
-    bool isDepthFormat() const {
-        return static_cast<u32>(mTextureFormat) -
-                   static_cast<u32>(TextureFormat::cTextureFormat_Depth_16) <
-               4;
-    }
+    bool isDepthFormat() const;
     bool hasStencil() const;
-    void invalidateCPUCache();
+    void invalidateCPUCache() const;
     void flushCPUCache() const;
     void setDebugLabel(const sead::SafeString& debug_label);
     sead::SafeString getDebugLabel() const;
+
+    /// Copies one array slice of one mip level of this texture into dst.
+    void copyTo(DrawContext* draw_context, const TextureData* dst, s32 array_slice,
+                s32 mip_level) const;
+
+    /// Copies the given slice and mip level of this texture into the given slice and mip level of
+    /// dst.
+    void copyTo(DrawContext* draw_context, const TextureData* dst, s32 dst_array_slice,
+                s32 dst_mip_level, s32 array_slice, s32 mip_level) const;
 
     /// Compresses this texture into dst with the BC image filter.
     void compressTo(DrawContext* draw_context, const TextureData* dst, s32 array_slice,
                     s32 mip_level) const;
 
-    /// Compresses every level shared with dst into dst with the high-quality BC image filter.
+    /// Compresses every mip level and array slice shared with dst into dst with the BC image
+    /// filter.
+    void compressToAll(DrawContext* draw_context, const TextureData* dst) const;
+
+    /// Compresses every mip level and array slice shared with dst into dst with the high-quality BC
+    /// image filter.
     void compressToAllHQ(DrawContext* draw_context, const TextureData* dst) const;
+
+    /// Compresses the given number of array slices, starting at the given slice and mip level of
+    /// each texture, into dst with the BC image filter.
+    void compressToForce(DrawContext* draw_context, const TextureData* dst, s32 slice_num,
+                         s32 mip_level_num, s32 dst_array_slice, s32 dst_mip_level,
+                         s32 src_array_slice, s32 src_mip_level) const;
+
+    /// Draws one compression pass with the GPU objects prepared in work.
+    void compressTo_(DrawContext* draw_context, const CompressToWork& work,
+                     bool high_quality) const;
 
 protected:
     GPUMemVoidAddr mImageAddr;  // 0x0
     GPUMemVoidAddr mMipAddr;    // 0x18
     detail::Surface mSurface;   // 0x30
     u16 mTextureFormat;         // 0x54
+    u8 mMipLevelNumMax;         // 0x56, number of mip levels the image size allows
     // The texture owns this storage; mImageByteSize is the same bytes seen as the NVN texture id,
     // under the name the rest of agl refers to them by.
     union {

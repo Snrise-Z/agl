@@ -37,6 +37,7 @@ add_library(agl OBJECT
   include/common/aglShaderProgramEdit.h
   include/common/aglShaderSource.h
   include/common/aglShaderStorageBlockLocation.h
+  include/common/aglTextureDataCompressToWork.h
   include/common/aglTextureDataImageAccessor.h
   include/common/aglTextureImage.h
   include/common/aglUniformLocation.h
