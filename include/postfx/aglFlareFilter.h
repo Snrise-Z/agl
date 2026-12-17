@@ -82,6 +82,9 @@ public:
         Context();
         ~Context();
 
+        // The flare render targets are embedded in the context, so there is nothing to allocate.
+        void initialize(sead::Heap*) {}
+
         Tex mTex[6];  // 0x238
     };
 

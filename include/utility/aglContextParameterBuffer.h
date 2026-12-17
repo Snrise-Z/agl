@@ -43,6 +43,11 @@ void ContextParameterBuffer<T, P>::initializeContextParameterBuffer(s32 context_
     if (mContextNum > 0)
         effect->mContexts.tryAllocBuffer(mContextNum, heap);
 
+    // Every effect allocates its own type-specific buffers per context, and needs the context
+    // themselves for that, so each context initializes itself.
+    for (auto& context : effect->mContexts)
+        context.initialize(heap);
+
     if (!single && mNum > 1)
         effect->mParameterBuffer.tryAllocBuffer(mNum - 1, heap);
 

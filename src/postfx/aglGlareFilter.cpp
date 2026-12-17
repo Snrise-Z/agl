@@ -112,3 +112,7 @@ void GlareFilter::Tex::allocNext(DrawContext* draw_context) const {
 }
 
 }  // namespace agl::pfx
+
+// Emits the shared parameter buffer code of the glare filter in this translation unit.
+template class agl::utl::ContextParameterBuffer<agl::pfx::GlareFilter,
+                                                agl::pfx::GlareFilterParameter>;

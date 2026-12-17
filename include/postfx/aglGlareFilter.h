@@ -12,6 +12,7 @@
 #include "common/aglRenderBuffer.h"
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureData.h"
+#include "utility/aglContextParameterBuffer.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglParameter.h"
 
@@ -49,7 +50,7 @@ private:
 static_assert(sizeof(GlareFilterParameter) == 0x178);
 
 /// The glare post effect.
-class GlareFilter {
+class GlareFilter : public utl::ContextParameterBuffer<GlareFilter, GlareFilterParameter> {
 public:
     /// One render target a glare texture is referred into.
     class Tex {
@@ -78,7 +79,17 @@ public:
         Context();
         ~Context();
 
+        /// Builds the per-context anamorphic smear textures. Inlined into the shared context
+        /// buffer setup because it is called once per context there.
+        KSYS_ALWAYS_INLINE void initialize(sead::Heap* heap) {
+            mIsDirty = false;
+            mAnamorphicTex.tryAllocBuffer(cAnamorphicTexNum, heap);
+        }
+
     private:
+        /// Number of anamorphic smear textures one context builds.
+        static const s32 cAnamorphicTexNum = 10;
+
         /// Cleared when the view changes and before the anamorphic textures are built.
         bool mIsDirty;  // 0x238
 
@@ -89,6 +100,13 @@ public:
         Tex mTexWork;                      // 0x1198
         Tex mTexDepth;                     // 0x16b0
     };
+
+    GlareFilter();
+    ~GlareFilter();
+
+    sead::Buffer<Context> mContexts;                         // 0x1a8
+    sead::Buffer<GlareFilterParameter*> mContextParameters;  // 0x1b8
+    sead::Buffer<GlareFilterParameter> mParameterBuffer;     // 0x1c8
 };
 
 }  // namespace pfx
