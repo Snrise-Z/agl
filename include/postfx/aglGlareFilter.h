@@ -1,8 +1,29 @@
 #pragma once
 
+#include <basis/seadTypes.h>
+#include <container/seadBuffer.h>
+#include <gfx/seadColor.h>
+#include <gfx/seadViewport.h>
+#include <math/seadVector.h>
+
+#include "KingSystem/Graphics/aglTextureSampler.h"
+#include "KingSystem/Graphics/aglViewFrustumCulling.h"
+#include "KingSystem/Utils/Types.h"
+#include "common/aglRenderBuffer.h"
+#include "common/aglRenderTarget.h"
+#include "common/aglTextureData.h"
+#include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglParameter.h"
 
-namespace agl::pfx {
+namespace sead {
+class Heap;
+}
+
+namespace agl {
+
+class DrawContext;
+
+namespace pfx {
 
 class GlareFilterParameter {
 public:
@@ -27,4 +48,48 @@ private:
 
 static_assert(sizeof(GlareFilterParameter) == 0x178);
 
-}  // namespace agl::pfx
+/// The glare post effect.
+class GlareFilter {
+public:
+    /// One render target a glare texture is referred into.
+    class Tex {
+    public:
+        void refer(DrawContext* draw_context, const TextureData* texture_data) const;
+        void allocNext(DrawContext* draw_context) const;
+
+        mutable const TextureData* mTextureData = nullptr;      // 0x000
+        mutable TextureSampler mTextureSampler;                 // 0x008
+        mutable RenderBuffer mRenderBuffer;                     // 0x178
+        mutable RenderTargetColor mRenderTargetColor;           // 0x1e0
+        mutable RenderTargetDepth mRenderTargetDepth;           // 0x358
+        mutable sead::Viewport mViewport;                       // 0x4d0
+        mutable u32 mWidth = 0;                                 // 0x4f8
+        mutable u32 mHeight = 0;                                // 0x4fc
+        const char* mName = "";                                 // 0x500
+        mutable const TextureData* mPrevTextureData = nullptr;  // 0x508
+        mutable bool mIsValid = false;                          // 0x510
+        mutable bool mIsDepth = false;                          // 0x511
+        mutable bool mIsReduce = false;                         // 0x512
+    };
+
+    /// One view's worth of glare render targets.
+    class Context : public cull::ViewFrustumCulling {
+    public:
+        Context();
+        ~Context();
+
+    private:
+        /// Cleared when the view changes and before the anamorphic textures are built.
+        bool mIsDirty;  // 0x238
+
+        Tex mTexSeed;                      // 0x240
+        Tex mTexGlare;                     // 0x758
+        sead::Buffer<Tex> mAnamorphicTex;  // 0xc70
+        Tex mTexMerge;                     // 0xc80
+        Tex mTexWork;                      // 0x1198
+        Tex mTexDepth;                     // 0x16b0
+    };
+};
+
+}  // namespace pfx
+}  // namespace agl

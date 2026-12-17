@@ -251,6 +251,7 @@ add_library(agl OBJECT
   src/lyr/aglRenderStep.cpp
   src/perf/aglGPUTimeStamp.cpp
   src/perf/aglGPUTimeStampArray.cpp
+  src/pfx/aglpfxSky.cpp
   src/postfx/aglAutoExposure.cpp
   src/postfx/aglAutoExposureVtxStream.cpp
   src/postfx/aglBloom.cpp
