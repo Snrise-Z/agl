@@ -16,7 +16,8 @@ public:
     static constexpr s32 kSHVec4Num = 7;
 
     static void fillZero(sead::SafeArray<f32, 27>* coeffs);
-    static void copy(sead::SafeArray<f32, 27>* dst, const sead::SafeArray<f32, 27>& src);
+    /// Copies the coefficients \a num of \a values, i.e. all 27 of them, into \a dst.
+    static void copy(sead::SafeArray<f32, 27>* dst, const f32* values, u32 num);
     static u32 getSHVec4ArraySize(const SH& sh);
     static void getSHVec4Array(sead::Vector4f* array, u32 num, const SH& sh,
                                const sead::Color4f& color);

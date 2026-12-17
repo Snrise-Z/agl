@@ -24,8 +24,9 @@ void SHUtil::fillZero(sead::SafeArray<f32, 27>* coeffs) {
     memset(coeffs, 0, sizeof(sead::SafeArray<f32, 27>));
 }
 
-void SHUtil::copy(sead::SafeArray<f32, 27>* dst, const sead::SafeArray<f32, 27>& src) {
-    memcpy(dst, &src, sizeof(sead::SafeArray<f32, 27>));
+void SHUtil::copy(sead::SafeArray<f32, 27>* dst, const f32* values, u32 num) {
+    SEAD_ASSERT(num <= static_cast<u32>(dst->size()));
+    memcpy(dst->getBufferPtr(), values, dst->getByteSize());
 }
 
 u32 SHUtil::getSHVec4ArraySize(const SH&) {

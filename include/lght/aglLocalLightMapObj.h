@@ -29,6 +29,10 @@ namespace agl::lght {
 
 class LightMapMgr;
 
+/// The texture format the local light maps are allocated with. The texture holds the light map in
+/// its image and the spherical harmonics data in its mip levels.
+extern TextureFormat localLightMapFormat;
+
 /// A local light map object. It holds the light map texture of a dynamic environment and uploads
 /// its per-view uniform data to the GPU.
 class LocalLightMapObj : public sead::hostio::Node {
@@ -50,6 +54,8 @@ public:
         s8 mLightMapIndex = -1;  // 0x0
         s8 mMipLevel = 0;        // 0x1
         f32 mIntensity = 0.0f;   // 0x4
+
+        ~LightMapInfo() {}
     };
     KSYS_CHECK_SIZE_NX150(LightMapInfo, 0x8);
 
@@ -82,7 +88,7 @@ public:
     void setSHColor(const sead::Color4f& color) { mSHColor = color; }
 
     void updateGPU() const;
-    void applyGraphicsContext(agl::DrawContext* draw_context);
+    static void applyGraphicsContext(agl::DrawContext* draw_context);
     void draw(agl::DrawContext* draw_context, const LightMapMgr& light_map_mgr,
               s32 view_index) const;
     bool updateSHDataId(s32 id);
@@ -99,8 +105,7 @@ private:
     f32 mSHInfoValue = 0.0f;                                               // 0x0d0
     sead::Color4f mSHColor = sead::Color4f::cWhite;                        // 0x0d4
     SH mSH;                                                                // 0x0e4
-    u32 mRenderBufferNum = 0;                                              // 0x150
-    RenderBufferSet* mRenderBuffer = nullptr;                              // 0x158
+    sead::Buffer<RenderBufferSet> mRenderBuffer;                           // 0x150
     TextureSampler mTextureSampler;                                        // 0x160
     TextureData mTextureData;                                              // 0x2d0
     GPUMemAddrBase mLightMapMemAddr;                                       // 0x3f8

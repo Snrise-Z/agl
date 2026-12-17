@@ -55,6 +55,21 @@ public:
 
         onApplyTextureData_();
     }
+    /// Selects the array slice the texture view of the render target points at.
+    void setArraySlice(u32 array_slice) {
+        if (mArraySlice != array_slice) {
+            mFlags.fetchOr(2);
+            mArraySlice = static_cast<u16>(array_slice);
+        }
+    }
+    /// Selects the mip level the texture view of the render target points at.
+    void setMipLevel(u32 mip_level) {
+        if (mMipLevel != mip_level) {
+            mFlags.fetchOr(1);
+            mMipLevel = static_cast<u8>(mip_level);
+        }
+    }
+
     /// Applies the texture data while keeping the render target's current array slice and mip
     /// level.
     void applyTextureData(const TextureData& texture) {
