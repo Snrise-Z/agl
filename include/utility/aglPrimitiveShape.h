@@ -1,7 +1,11 @@
 #pragma once
 
+#include <basis/seadTypes.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
+#include "KingSystem/Graphics/aglIndexStream.h"
+#include "KingSystem/Graphics/aglVertexBuffer.h"
+#include "common/aglGPUMemBlock.h"
 
 namespace sead {
 class Heap;
@@ -9,7 +13,7 @@ class Heap;
 
 namespace agl::utl {
 
-// TODO: this class has not been decompiled yet.
+/// The primitive meshes the debug drawing helpers render.
 class PrimitiveShape : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(PrimitiveShape)
 
@@ -18,15 +22,102 @@ public:
     // TODO: the vertex layout has not been decompiled yet.
     struct Vertex;
 
+    /// How the index streams of a primitive rasterize its vertices. Only Solid and Wired are
+    /// generated for the tessellated primitives, Points is only used by the circle.
+    enum class DrawType {
+        Solid,   // triangle list
+        Wired,   // line list
+        Points,  // point list
+    };
+
+    /// Level of detail of a tessellated primitive. The distance between two neighbouring
+    /// vertices doubles with each level.
+    enum class Quality {
+        High,    // step of 1
+        Middle,  // step of 2
+        Low,     // step of 4
+    };
+
     PrimitiveShape();
     virtual ~PrimitiveShape();
 
     void initialize(sead::Heap* heap);
 
 private:
-    // The real members (GPUMemBlocks, VertexBuffers, ...) have not been decompiled yet; only the
-    // total size is known from the allocation in createInstance.
-    u8 _28[0x31d0];  // 0x28
+    void setUpStreamQuad_(sead::Heap* heap);
+    void setUpStreamQuadTriangle_(sead::Heap* heap);
+    void setUpStreamCube_(sead::Heap* heap);
+    void setUpStreamPyramid_(sead::Heap* heap);
+    void setUpStreamCircle_(u32 sliceNum, sead::Heap* heap);
+    void setUpStreamSphere_(u32 sliceNum, u32 stackNum, sead::Heap* heap);
+    void setUpStreamHemisphere_(u32 sliceNum, u32 stackNum, sead::Heap* heap);
+    void setUpStreamCylinder_(u32 sliceNum, u32 stackNum, sead::Heap* heap);
+    void setUpStreamCapsule_(u32 sliceNum, u32 stackNum, u32 capStackNum, sead::Heap* heap);
+    void setUpStreamCone_(u32 sliceNum, u32 stackNum, sead::Heap* heap);
+    // The last two arguments scale the sweep angle of the ring and of the tube of the torus.
+    void setUpStreamTorus_(u32 sliceNum, u32 stackNum, sead::Heap* heap, f32 ringRadius,
+                           f32 tubeRadius, s32 ringRepeat, s32 tubeRepeat);
+
+    // Each primitive owns the GPU memory block the vertices are generated in, the vertex buffer
+    // that describes them and, for every way the primitive can be drawn, an index GPU memory
+    // block together with the index stream that draws it. The variants are ordered by quality
+    // level first and draw type second; the primitives that are not tessellated (quad, quad
+    // triangle, cube and pyramid) have no quality level and are only generated solid or wired.
+
+    GPUMemBlock<Vertex> mQuadVtxMemBlock;  // 0x28
+    GPUMemBlock<u16> mQuadIdxMemBlock[2];  // 0x60
+    VertexBuffer mQuadVtxBuffer;           // 0xd0
+    IndexStream mQuadIdxStream[2];         // 0x1f0
+
+    GPUMemBlock<Vertex> mQuadTriangleVtxMemBlock;  // 0x2b0
+    GPUMemBlock<u16> mQuadTriangleIdxMemBlock[2];  // 0x2e8
+    VertexBuffer mQuadTriangleVtxBuffer;           // 0x358
+    IndexStream mQuadTriangleIdxStream[2];         // 0x478
+
+    GPUMemBlock<Vertex> mCubeVtxMemBlock;  // 0x538
+    GPUMemBlock<u16> mCubeIdxMemBlock[2];  // 0x570
+    VertexBuffer mCubeVtxBuffer;           // 0x5e0
+    IndexStream mCubeIdxStream[2];         // 0x700
+
+    GPUMemBlock<Vertex> mPyramidVtxMemBlock;  // 0x7c0
+    GPUMemBlock<u16> mPyramidIdxMemBlock[2];  // 0x7f8
+    VertexBuffer mPyramidVtxBuffer;           // 0x868
+    IndexStream mPyramidIdxStream[2];         // 0x988
+
+    GPUMemBlock<Vertex> mCircleVtxMemBlock;     // 0xa48
+    GPUMemBlock<u16> mCircleIdxMemBlock[3][3];  // 0xa80
+    VertexBuffer mCircleVtxBuffer;              // 0xc78
+    IndexStream mCircleIdxStream[3][3];         // 0xd98
+
+    GPUMemBlock<Vertex> mSphereVtxMemBlock;     // 0x10f8
+    GPUMemBlock<u16> mSphereIdxMemBlock[3][3];  // 0x1130
+    VertexBuffer mSphereVtxBuffer;              // 0x1328
+    IndexStream mSphereIdxStream[3][3];         // 0x1448
+
+    GPUMemBlock<Vertex> mHemisphereVtxMemBlock;     // 0x17a8
+    GPUMemBlock<u16> mHemisphereIdxMemBlock[3][3];  // 0x17e0
+    VertexBuffer mHemisphereVtxBuffer;              // 0x19d8
+    IndexStream mHemisphereIdxStream[3][3];         // 0x1af8
+
+    GPUMemBlock<Vertex> mCylinderVtxMemBlock;     // 0x1e58
+    GPUMemBlock<u16> mCylinderIdxMemBlock[3][2];  // 0x1e90
+    VertexBuffer mCylinderVtxBuffer;              // 0x1fe0
+    IndexStream mCylinderIdxStream[3][2];         // 0x2100
+
+    GPUMemBlock<Vertex> mCapsuleVtxMemBlock;     // 0x2340
+    GPUMemBlock<u16> mCapsuleIdxMemBlock[3][2];  // 0x2378
+    VertexBuffer mCapsuleVtxBuffer;              // 0x24c8
+    IndexStream mCapsuleIdxStream[3][2];         // 0x25e8
+
+    GPUMemBlock<Vertex> mConeVtxMemBlock;     // 0x2828
+    GPUMemBlock<u16> mConeIdxMemBlock[3][2];  // 0x2860
+    VertexBuffer mConeVtxBuffer;              // 0x29b0
+    IndexStream mConeIdxStream[3][2];         // 0x2ad0
+
+    GPUMemBlock<Vertex> mTorusVtxMemBlock;     // 0x2d10
+    GPUMemBlock<u16> mTorusIdxMemBlock[3][2];  // 0x2d48
+    VertexBuffer mTorusVtxBuffer;              // 0x2e98
+    IndexStream mTorusIdxStream[3][2];         // 0x2fb8
 };
 static_assert(sizeof(PrimitiveShape) == 0x31f8);
 
