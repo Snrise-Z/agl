@@ -117,29 +117,24 @@ void ChangeFormat::doDraw_(agl::DrawContext* draw_context, MultiFilterDrawContex
         static_cast<u32>(format) < 5 ? cFormatTable[format] : context->mFormat;
 
     const s32 comp_sel_r = mCompSelR.ref();
-    const u8 comp_sel0 =
-        static_cast<u8>(static_cast<u32>(comp_sel_r) < 6 ? cCompSelTable[comp_sel_r] :
-                                                           agl::TextureCompSel::cTextureCompSel_R);
+    const agl::TextureCompSel comp_sel0 = static_cast<u32>(comp_sel_r) < 6 ?
+                                              cCompSelTable[comp_sel_r] :
+                                              agl::TextureCompSel::cTextureCompSel_R;
     const s32 comp_sel_g = mCompSelG.ref();
-    const u8 comp_sel1 =
-        static_cast<u8>(static_cast<u32>(comp_sel_g) < 6 ? cCompSelTable[comp_sel_g] :
-                                                           agl::TextureCompSel::cTextureCompSel_G);
+    const agl::TextureCompSel comp_sel1 = static_cast<u32>(comp_sel_g) < 6 ?
+                                              cCompSelTable[comp_sel_g] :
+                                              agl::TextureCompSel::cTextureCompSel_G;
     const s32 comp_sel_b = mCompSelB.ref();
-    const u8 comp_sel2 =
-        static_cast<u8>(static_cast<u32>(comp_sel_b) < 6 ? cCompSelTable[comp_sel_b] :
-                                                           agl::TextureCompSel::cTextureCompSel_B);
+    const agl::TextureCompSel comp_sel2 = static_cast<u32>(comp_sel_b) < 6 ?
+                                              cCompSelTable[comp_sel_b] :
+                                              agl::TextureCompSel::cTextureCompSel_B;
     const s32 comp_sel_a = mCompSelA.ref();
-    const u8 comp_sel3 =
-        static_cast<u8>(static_cast<u32>(comp_sel_a) < 6 ? cCompSelTable[comp_sel_a] :
-                                                           agl::TextureCompSel::cTextureCompSel_A);
+    const agl::TextureCompSel comp_sel3 = static_cast<u32>(comp_sel_a) < 6 ?
+                                              cCompSelTable[comp_sel_a] :
+                                              agl::TextureCompSel::cTextureCompSel_A;
 
     context->mFormat = format_value;
-    context->mFlag |= 2;
-    context->mCompSel.mCompSel0 = comp_sel0;
-    context->mCompSel.mCompSel1 = comp_sel1;
-    context->mCompSel.mCompSel2 = comp_sel2;
-    context->mCompSel.mCompSel3 = comp_sel3;
-    context->mFlags.setBitOn(0);
+    context->mSampler.setCompSel(comp_sel0, comp_sel1, comp_sel2, comp_sel3);
     context->mCompSelChanged = true;
 }
 

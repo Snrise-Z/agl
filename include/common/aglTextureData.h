@@ -91,6 +91,7 @@ public:
 
     u16 getWidth() const { return mSurface.mWidth; }
     u16 getHeight() const { return mSurface.mHeight; }
+    TextureFormat getTextureFormat() const { return static_cast<TextureFormat>(mTextureFormat); }
     void getTextureFormatName() const;
     u32 calcMipByteSize(u32) const;
     bool isCompressedFormat() const;
