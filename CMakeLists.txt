@@ -195,6 +195,7 @@ add_library(agl OBJECT
   src/common/aglShaderProgram.cpp
   src/common/aglShaderProgramArchive.cpp
   src/common/aglShaderProgramEdit.cpp
+  src/common/aglShaderSource.cpp
   src/common/aglTextureData.cpp
   src/common/aglTextureDataSerializer.cpp
   src/common/aglTextureFormatInfo.cpp
@@ -284,6 +285,7 @@ add_library(agl OBJECT
   src/utility/aglResParameter.cpp
   src/utility/aglScreenShotMgr.cpp
   src/utility/aglTextureDataEx.cpp
+  src/utility/aglTextureDataInitializerRAW.cpp
   src/utility/aglTextureMemoryAllocator.cpp
   src/utility/aglTextureTileConverter.cpp
   src/utility/aglVertexAttributeHolder.cpp

@@ -24,6 +24,7 @@ class TextureUtilG3D;
 }  // namespace g3d
 
 class TextureDataSerializerTGA;
+class TextureDataInitializerRAW;
 class DrawContext;
 class RenderTargetColor;
 class RenderTargetDepth;
@@ -32,6 +33,7 @@ class TextureData {
     friend class g3d::TextureDataInitializerG3D;
     friend class g3d::TextureUtilG3D;
     friend class TextureDataSerializerTGA;
+    friend class TextureDataInitializerRAW;
     friend class detail::PrivateResource;
     friend class RenderTargetColor;
     friend class RenderTargetDepth;

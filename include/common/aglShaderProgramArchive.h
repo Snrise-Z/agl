@@ -47,6 +47,7 @@ public:
 
 private:
     friend class ShaderProgramEdit;
+    friend class ShaderSource;
 
     ResBinaryShaderArchive mBinaryShaderArchive;          // 0x28
     ResShaderArchive mResShaderArchive;                   // 0x30

@@ -4,6 +4,7 @@
 
 #include "common/aglShaderBinaryData.h"
 #include "common/aglShaderProgram.h"
+#include "common/aglShaderStorageBlockLocation.h"
 
 namespace agl {
 
@@ -50,6 +51,38 @@ void UniformBlockLocation::search(const ShaderProgram& program) {
     for (s32 i = 0; i < cShaderType_Num; ++i) {
         ShaderType type = static_cast<ShaderType>(i);
         setLocation(type, findLocation(*this, program, type));
+    }
+}
+
+static s32 findShaderStorageBlockLocation(const ShaderStorageBlockLocation& loc,
+                                          const ShaderProgram& program, ShaderType type) {
+    if (!program.hasStage(type))
+        return -1;
+
+    const void* data = program.getShader(type).getShaderBinary();
+    if (!data)
+        return -1;
+
+    const ShaderBinaryData* shaderBinary = reinterpret_cast<const ShaderBinaryData*>(data);
+    const char* name = loc.getName().cstr();
+
+    // The original searches with an inlined helper that hands the matched entry back as a
+    // pointer, which is why the entries are tested again after the name comparison.
+    for (u32 i = 0; i < shaderBinary->mNumShaderStorageBlocks; i++) {
+        if (strcmp(shaderBinary->mShaderStorageBlocks[i].mName, name) == 0) {
+            if (&shaderBinary->mShaderStorageBlocks[i])
+                return shaderBinary->mShaderStorageBlocks[i].mLocation;
+            break;
+        }
+    }
+
+    return -1;
+}
+
+void ShaderStorageBlockLocation::search(const ShaderProgram& program) {
+    for (s32 i = 0; i < cShaderType_Num; ++i) {
+        ShaderType type = static_cast<ShaderType>(i);
+        setLocation(type, findShaderStorageBlockLocation(*this, program, type));
     }
 }
 

@@ -27,6 +27,7 @@ class PrivateResource : public sead::hostio::Node {
 
 public:
     sead::Heap* getWorkHeap() const { return mWorkHeap; }
+    sead::Heap* getShaderHeap() const { return mShaderHeap; }
     sead::Heap* getDebugHeap() const { return mDebugHeap; }
 
     void initialize(sead::Heap* work_heap, sead::Heap* debug_heap, u64 work_heap_size,
@@ -37,7 +38,7 @@ private:
     static void debugPrintFn(const sead::SafeString& str);
 
     sead::Heap* mWorkHeap{};
-    void* _30{};
+    sead::Heap* mShaderHeap{};  // 0x30, used when expanding shader source text
     u8 _38[0x58 - 0x38];
     u32 _58{};
     void* _60{};
