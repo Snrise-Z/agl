@@ -110,6 +110,7 @@ add_library(agl OBJECT
   include/lght/aglLocalLightMapObj.h
   include/lght/aglLocalReflection.h
   include/lght/aglSH.h
+  include/lght/aglSHUtil.h
   include/lyr/aglDrawMethod.h
   include/lyr/aglFrameworkType.h
   include/lyr/aglLayer.h
