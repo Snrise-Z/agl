@@ -104,6 +104,7 @@ add_library(agl OBJECT
   include/g3d/aglResMaterialAnim.h
   include/g3d/aglResTexture.h
   include/g3d/aglResTextureDataEx.h
+  include/g3d/aglShaderUtilG3D.h
   include/g3d/aglShapeObj.h
   include/g3d/aglTextureDataInitializerG3D.h
   include/g3d/aglTextureUtilG3D.h
@@ -225,8 +226,8 @@ add_library(agl OBJECT
   src/detail/aglTextureDataUtil.cpp
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
-  src/driver/aglNVNimage.cpp
   src/driver/aglNVNMgr.cpp
+  src/driver/aglNVNimage.cpp
   src/driver/aglNVNsampler.cpp
   src/driver/aglNVNtexture.cpp
   src/effect/aglFxDecalTrailMgr.cpp
@@ -247,6 +248,7 @@ add_library(agl OBJECT
   src/g3d/aglResMaterialAnim.cpp
   src/g3d/aglResTexture.cpp
   src/g3d/aglResTextureDataEx.cpp
+  src/g3d/aglShaderUtilG3D.cpp
   src/g3d/aglShapeObj.cpp
   src/g3d/aglTextureDataInitializerG3D.cpp
   src/g3d/aglTextureUtilG3D.cpp
