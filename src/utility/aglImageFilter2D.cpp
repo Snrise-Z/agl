@@ -126,4 +126,37 @@ void ImageFilter2D::draw2DArrayDepthQuadTriangle(DrawContext* draw_context,
     drawQuadTriangle(draw_context, *program, sampler);
 }
 
+void ImageFilter2D::draw2DMinMaxQuadTriangle(DrawContext* draw_context,
+                                             const TextureSampler& sampler, bool is_min,
+                                             bool is_depth) {
+    s32 shader_index;
+    if (is_depth)
+        shader_index = is_min ? 23 : 25;
+    else
+        shader_index = is_min ? 28 : 30;
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(shader_index);
+    program->activate(draw_context, true);
+
+    drawQuadTriangle(draw_context, *program, sampler);
+}
+
+void ImageFilter2D::draw2DArrayMinMaxQuadTriangle(DrawContext* draw_context,
+                                                  const TextureSampler& sampler, bool is_min,
+                                                  bool is_depth, s32 slice) {
+    s32 shader_index;
+    if (is_depth)
+        shader_index = is_min ? 24 : 26;
+    else
+        shader_index = is_min ? 29 : 31;
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(shader_index);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(3);
+    const f32 slice_index = static_cast<f32>(slice);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &slice_index);
+
+    drawQuadTriangle(draw_context, *program, sampler);
+}
+
 }  // namespace agl::utl
