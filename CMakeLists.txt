@@ -73,6 +73,7 @@ add_library(agl OBJECT
   include/driver/aglNVNMgr.h
   include/driver/aglNVNimage.h
   include/driver/aglNVNsampler.h
+  include/driver/aglNVNsamplerObject.h
   include/driver/aglNVNtexture.h
   include/effect/aglFxDecalBase.h
   include/effect/aglFxDecalTrail.h
@@ -205,6 +206,7 @@ add_library(agl OBJECT
   src/common/aglTextureDataSerializer.cpp
   src/common/aglTextureFormatInfo.cpp
   src/common/aglTextureImage.cpp
+  src/common/aglTextureSampler.cpp
   src/common/aglVertexBuffer.cpp
   src/cull/aglOcclusionQuery.cpp
   src/cull/aglOcclusionQueryDrawer.cpp
@@ -223,8 +225,8 @@ add_library(agl OBJECT
   src/detail/aglTextureDataUtil.cpp
   src/detail/aglUniformBlock.cpp
   src/driver/aglGraphicsDriverMgr.cpp
-  src/driver/aglNVNMgr.cpp
   src/driver/aglNVNimage.cpp
+  src/driver/aglNVNMgr.cpp
   src/driver/aglNVNsampler.cpp
   src/driver/aglNVNtexture.cpp
   src/effect/aglFxDecalTrailMgr.cpp

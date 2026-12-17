@@ -25,6 +25,8 @@ public:
     void initialize(sead::Heap* heap);
     void entryDebugPage();
 
+    TextureSampler* getTextureSampler(s32 index) const { return mTextureSamplers[index]; }
+
 private:
     TextureSampler* mTextureSamplers[cTextureNum];  // 0x28
     DebugTexturePage mDebugTexturePage;             // 0xf8

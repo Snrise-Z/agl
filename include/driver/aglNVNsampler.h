@@ -19,6 +19,8 @@ public:
 
     NVNsampler_& operator=(const NVNsampler_& other);
 
+    u64 getTextureHandle() const { return mTextureHandle; }
+
 private:
     NVNtextureHandle mTextureHandle;  // 0x00
     s16 mSamplerId;                   // 0x08

@@ -194,10 +194,10 @@ void PrimitiveTexture::initialize(sead::Heap* heap) {
             sampler->mSamplerObject.mWrapModeT = 7;
             sampler->mSamplerObject.mWrapModeR = 7;
             sampler->setDirtyFlag(2);
-            sampler->markCompSelDirty();
+            sampler->markCompareDirty();
             sampler->setDirtyFlag(0x10);
             sampler->mSamplerObject.mCompareFunc = 8;
-            sampler->markCompSelDirty();
+            sampler->markCompareDirty();
             sampler->setDirtyFlag(0x10);
         }
 

@@ -43,6 +43,7 @@ class TextureData {
     friend class RenderTargetColor;
     friend class RenderTargetDepth;
     friend class TextureImage;
+    friend class TextureSampler;
     friend class driver::NVNMgr;
     friend class utl::PrimitiveTexture;
 
@@ -66,6 +67,18 @@ public:
 
     TextureData();
     ~TextureData() { mTexture.~NVNtexture_(); }
+
+    /// Copies the whole texture description. The assignment operator is not generated implicitly
+    /// because the NVN texture is a variant member of the anonymous union below.
+    TextureData& operator=(const TextureData& other) {
+        // Fields up to the NVN texture are trivial; the texture needs its own assignment so its
+        // reference count is updated.
+        memcpy(this, &other, 0x57);
+        driver::NVNtexture_& texture = mTexture;
+        texture = other.mTexture;
+        mDebugLabel = other.mDebugLabel;
+        return *this;
+    }
 
     /// Releases the GPU memory block the image address refers to.
     void deleteGPUMemBlock() const {
