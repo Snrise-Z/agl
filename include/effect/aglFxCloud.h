@@ -69,6 +69,15 @@ public:
     void updateViewGPU(s32 view_index, const sead::Matrix34f& view_mtx,
                        const sead::Matrix44f& proj_mtx, f32 near, f32 far, bool flag,
                        s32 block_index);
+    void calc();
+
+    void draw(agl::DrawContext* draw_context, s32 view_index, const RenderBuffer& render_buffer,
+              s32 block_index) const;
+
+    /// Registers a cloud texture that the shader samples. A texture named "cloudTexture" is the
+    /// default one and is skipped.
+    void addCloudTexture(const sead::SafeString& name, const TextureSampler* sampler);
+    void clearCloudTexture();
 
 private:
     void initVertex_(s32 numAround, s32 numHeight, sead::Heap* heap);
@@ -76,6 +85,12 @@ private:
     void initVertexSunOcc_(u32 size, sead::Heap* heap);
     void initIndexSunOcc_(u32 size, sead::Heap* heap);
     void allocSunOccRenderTexture(sead::Heap* heap);
+
+    void drawCloudImpl(agl::DrawContext* draw_context, s32 view_index,
+                       const RenderBuffer& render_buffer, bool sun_occ, s32 block_index) const;
+    void drawSunOcc(agl::DrawContext* draw_context, s32 view_index,
+                    const RenderBuffer& render_buffer) const;
+    void finishRenderTexture(agl::DrawContext* draw_context, s32 view_index) const;
 
     /// The context of the given view, or the first context when the view does not have one.
     Context& getContext_(s32 view_index) const {
@@ -111,6 +126,8 @@ private:
         sead::SafeString mName;                // 0x0
         const agl::TextureSampler* mpSampler;  // 0x10
     };
+
+    static constexpr u32 cCloudTextureNum = 16;
 
     /// The cloud texture registered at the given slot; a slot at the end of the registered
     /// textures wraps around to the first one.
@@ -153,7 +170,7 @@ private:
     f32 mSunOccTexScale;                                    // 0x624
     s32 mContextNum = 0;                                    // 0x628
     Context* mpContexts = nullptr;                          // 0x630
-    Context mContext[2];                                    // 0x638
+    mutable Context mContext[2];                            // 0x638
     s32 mCalcToggle;                                        // 0x28d8
     CloudParam mCloudParam[3];                              // 0x28e0
 
@@ -168,14 +185,14 @@ private:
     agl::GPUMemBlock<u16> mSunOccIndexMemBlock;      // 0x7440
     agl::VertexBuffer mSunOccVertexBuffer;           // 0x7478
 
-    s32 mCloudDrawParam;                      // 0x7598
+    f32 mCloudDrawParam;                      // 0x7598
     bool mIsCloudTextureValid;                // 0x759c
-    Texture mCloudTexture[16];                // 0x75a0
-    s32 mCloudTextureNum;                     // 0x7720
+    Texture mCloudTexture[cCloudTextureNum];  // 0x75a0
+    u32 mCloudTextureNum;                     // 0x7720
     f32 mCloudTexScale = 1.0f;                // 0x7724
     mutable bool mIsSunOccAllocated = false;  // 0x7728 (guards freeSunOccRenderTexture())
-    s32 mSunOccIndex = 0;                     // 0x772c
-    f32 mSunOccScale = 1.0f;                  // 0x7730
+    mutable s32 mSunOccIndex = 0;             // 0x772c
+    mutable f32 mSunOccScale = 1.0f;          // 0x7730
     bool mIsSunOccEnable = false;             // 0x7734
     bool mIsSubTexEnable = false;             // 0x7735
     void* mpSubTex = nullptr;                 // 0x7738

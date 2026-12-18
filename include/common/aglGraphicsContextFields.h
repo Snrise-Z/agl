@@ -39,7 +39,9 @@ struct GraphicsContextFields {
     sead::Graphics::DepthFunc mDepthFunc;      // 0x64
     sead::Graphics::CullingMode mCullingMode;  // 0x65
     sead::Graphics::AlphaFunc mAlphaTestFunc;  // 0x66
-    u8 _67[0x11];                              // 0x67
+    u8 _67[6];                                 // 0x67
+    u8 mPolygonOffsetFillEnable;               // 0x6d
+    u8 _6e[0xa];                               // 0x6e
 };
 static_assert(sizeof(GraphicsContextFields) >= 0x78);
 

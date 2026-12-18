@@ -1,7 +1,18 @@
 #include "effect/aglFxCloud.h"
 
+#include <cstring>
 #include <basis/seadNew.h>
+#include <gfx/seadViewport.h>
 #include <math/seadMathCalcCommon.h>
+
+#include <gfx/seadGraphicsContext.h>
+#include "KingSystem/Graphics/aglTextureDataAccessor.h"
+#include "common/aglDrawContext.h"
+#include "common/aglGraphicsContextFields.h"
+#include "common/aglShaderProgram.h"
+#include "common/aglTextureDataImageAccessor.h"
+#include "detail/aglShaderHolder.h"
+#include "utility/aglVertexAttributeHolder.h"
 
 namespace agl::fx {
 
@@ -502,6 +513,371 @@ void Cloud::updateViewGPU(s32 view_index, const sead::Matrix34f& view_mtx,
                               param.mNoiseTextureSamplerBlend);
             bindCloudTexture_(param.mNoiseTextureNo_Blend.ref(), param.mNoiseTextureDataBlend,
                               param.mSubTextureSampler);
+        }
+    }
+}
+
+void Cloud::draw(DrawContext* draw_context, s32 view_index, const RenderBuffer& render_buffer,
+                 s32 block_index) const {
+    drawCloudImpl(draw_context, view_index, render_buffer, false, block_index);
+}
+
+// NON_MATCHING: identical logic; the register allocator assigns the context pointer and the
+// context count to different registers than the original. Codegen only.
+void Cloud::finishRenderTexture(DrawContext* draw_context, s32 view_index) const {
+    getContext_(view_index).mRenderTargetColor.invalidateGPUCache(draw_context);
+}
+
+void Cloud::clearCloudTexture() {
+    mCloudTextureNum = 0;
+}
+
+void Cloud::addCloudTexture(const sead::SafeString& name, const TextureSampler* sampler) {
+    if (mCloudTextureNum == cCloudTextureNum)
+        return;
+
+    // The default cloud texture "cloudTexture" is not registered again.
+    if (name.comparen("cloudTexture", 12) == 0)
+        return;
+
+    Texture& texture = mCloudTexture[mCloudTextureNum++];
+    texture.mName = name;
+    texture.mpSampler = sampler;
+}
+
+// NON_MATCHING: identical indices; the original keeps a GPU memory address temporary from the
+// allocation alive across the fill loop and constructs a second one for setUpStream_, so its
+// frame is one slot larger. Codegen only.
+void Cloud::initIndexSunOcc_(u32 size, sead::Heap* heap) {
+    const u32 index_num = size * size;
+    mSunOccIndexMemBlock.allocBuffer_(index_num * sizeof(u16), heap, 4, MemoryAttribute::Default);
+
+    for (s32 i = 0; i < static_cast<s32>(index_num); ++i)
+        reinterpret_cast<u16*>(mSunOccIndexMemBlock.getAlignmentAddress())[i] = static_cast<u16>(i);
+
+    mSunOccIndexStream.setUpStream_(GPUMemAddrBase(mSunOccIndexMemBlock, 0).getVoidAddr(),
+                                    cIndexStreamFormat_U16,
+                                    mSunOccIndexMemBlock.getMemoryBufferSize() / 2);
+    mSunOccIndexStream.setDrawPrimitive(NVN_DRAW_PRIMITIVE_POINTS);
+}
+
+// NON_MATCHING: the same texture is created and bound; the original keeps an extra GPU memory
+// address temporary alive across the loop and copies it into the address passed to setUpStream_,
+// so its stack frame is one slot larger. Codegen only.
+void Cloud::allocSunOccRenderTexture(sead::Heap* heap) {
+    if (mIsSunOccAllocated)
+        return;
+
+    mIsSunOccAllocated = true;
+    mSunOccTexScale = static_cast<f32>(mSunOccBufSize.ref());
+    const s32 size = static_cast<s32>(mSunOccTexScale);
+    const f32 size_f = static_cast<f32>(size);
+
+    for (s32 i = 0; i < 2; ++i) {
+        Context& context = mContext[i];
+        context.mpTextureData = nullptr;
+
+        context.mRenderBuffer.setVirtualSize(sead::Vector2f(size_f, size_f));
+        context.mRenderBuffer.setPhysicalArea(0.0f, 0.0f, size_f, size_f);
+
+        context.mTextureData.initialize_(TextureType::cTextureType_2D,
+                                         TextureFormat::cTextureFormat_R32_G32_B32_A32_float,
+                                         static_cast<u32>(size), static_cast<u32>(size), 1, 1,
+                                         TextureAttribute(1), MultiSampleType(0), true);
+
+        const TextureDataAccessor* texture =
+            static_cast<const TextureDataAccessor*>(&context.mTextureData);
+        const u32 storage_size = texture->mSurface.mStorageSize;
+        const u32 alignment = texture->mSurface.mAlignment;
+        GPUMemBlock<u8>* mem_block = new (heap, 8) GPUMemBlock<u8>;
+        mem_block->allocBuffer_(storage_size, heap, alignment, MemoryAttribute::Default);
+
+        GPUMemAddrBase addr(*mem_block, 0);
+        context.mMemAddr = addr;
+        context.mTextureData.setImagePtr(addr.getVoidAddr(), 0);
+
+        memset(context.mMemAddr.getAlignmentAddress(), 0, storage_size);
+        context.mMemAddr.flushCPUCache(storage_size);
+
+        context.mTextureSampler.applyTextureData(context.mTextureData);
+        context.mRenderTargetColor.applyTextureData(context.mTextureData);
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+    }
+}
+
+// NON_MATCHING: the same render pass and read-back; the original classifies the pixels with a
+// floating-point compare and a bit test of the raw word and lays the loop state out differently,
+// and the clamp of the average is emitted as a branchless max/min pair. Codegen only.
+//
+// Renders the cloud into the sun occlusion target of the other double-buffered context and reads
+// it back to measure how much of it the sun covers. The measured coverage is stored inverted as
+// the sun occlusion scale.
+void Cloud::drawSunOcc(DrawContext* draw_context, s32 view_index,
+                       const RenderBuffer& render_buffer) const {
+    const s32 prev_index = mSunOccIndex;
+    mSunOccIndex = 1 - prev_index;
+
+    Context& context = mContext[prev_index];
+    context.mRenderBuffer.bind(draw_context);
+
+    sead::Viewport viewport(context.mRenderBuffer);
+    viewport.apply(draw_context, context.mRenderBuffer);
+
+    context.mRenderBuffer.clear(draw_context, 1, sead::Color4f(0.0f, 0.0f, 0.0f, 1.0f), 1.0f, 0);
+    drawCloudImpl(draw_context, view_index, render_buffer, true, 0);
+
+    context.mTextureData.invalidateCPUCache();
+    context.mRenderTargetColor.invalidateGPUCache(draw_context);
+
+    const f32 scale = mIsForceReduceBuffer ? 1.0f : 1.0f / mCloudColorScale.ref();
+
+    TextureDataImageAccessor accessor;
+    accessor.setLinearTexture(&context.mTextureData);
+
+    const s32 size = static_cast<s32>(mSunOccTexScale);
+    const f32 pixel_num = static_cast<f32>(size * size);
+
+    f32 sum = 0.0f;
+    f32 count = 0.0f;
+    if (size >= 1) {
+        for (s32 y = 0; y < size; ++y) {
+            for (s32 x = 0; x < size; ++x) {
+                sead::Vector4u color;
+                accessor.peek(&color, x, y);
+
+                const f32 value = scale * *reinterpret_cast<f32*>(&color.x);
+                if (!(value > 5.0f) && !sead::Mathf::isNan(value)) {
+                    sum += value;
+                    count += 1.0f;
+                }
+            }
+        }
+    }
+
+    if (count == pixel_num) {
+        const f32 average = sead::Mathf::clamp(sum / count, 0.0f, 1.0f);
+        mSunOccScale = 1.0f - average;
+    }
+}
+
+// The shader program of the cloud and the orders the three cloud layers are drawn in for the three
+// draw order parameters. The layer order changes which layer is drawn first.
+static constexpr s32 cCloudProgramIndex = 182;
+static constexpr s32 cLayerDrawOrder[3][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}};
+
+// NON_MATCHING: the same program, blocks, samplers and geometry are bound and drawn; the original
+// schedules the blend target stores, the sampler activations and the address temporaries in a
+// different order and keeps several layer flags in registers across the loop instead of reloading
+// them, so the stack frame and register allocation differ throughout. Codegen only.
+//
+// Draws every enabled layer of the cloud with the shader variation selected by the layer's
+// parameters. sun_occ selects the pass that rasterizes the sun occlusion buffer instead of the
+// cloud, and block_index selects which of the layer's matrix blocks is bound.
+void Cloud::drawCloudImpl(DrawContext* draw_context, s32 view_index,
+                          const RenderBuffer& render_buffer, bool sun_occ, s32 block_index) const {
+    Context& context = getContext_(view_index);
+    if (!mIsEnable.ref() || !context.mIsReady)
+        return;
+
+    // The destination colour factor of the blend: the sun occlusion pass writes the coverage
+    // directly, the cloud pass blends it in.
+    const s32 blend_dst_color = sun_occ ? 2 : 6;
+
+    for (s32 order = 0; order < 3; ++order) {
+        const s32 layer = cLayerDrawOrder[mDrawOrder.ref()][order];
+        const CloudParam& param = mCloudParam[layer];
+        if (!param.mIsEnable.ref())
+            continue;
+
+        const f32 blend_rate = param.mCloudTexBlendRate.ref();
+        const bool blend_enabled =
+            param.mbCloudTexBlend.ref() && blend_rate > 0.0f && blend_rate < 1.0f;
+
+        // One variation bit selects each of the shader features of the layer.
+        s32 variation = 0;
+        if (param.mUseScatter.ref())
+            variation |= 1;
+        if (param.mUseProcedualTexture.ref() || mCloudTextureNum == 0)
+            variation |= 2;
+        if (param.mUseDebugDispSun.ref() || sun_occ)
+            variation |= 4;
+        if (blend_enabled)
+            variation |= 8;
+
+        sead::GraphicsContext graphics_context;
+        GraphicsContextFields& fields =
+            *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
+        fields.mPolygonOffsetFillEnable = 1;
+        fields.mPolygonOffsetFactor = mCloudScrollValue.x;
+        fields.mPolygonOffsetUnits = mCloudScrollValue.y;
+        fields.mPolygonOffsetClamp = 0.0f;
+        fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+        fields.mDepthTestEnable = !mIsDisableDepthTest.ref() && !sun_occ;
+        graphics_context.setDepthWriteEnable(false);
+        graphics_context.setColorMask(graphics_context.getColorMask() | 0xf);
+
+        GraphicsContextFields::BlendTarget& blend_target = fields.mBlendTargets[0];
+        blend_target.sourceColorFactor =
+            static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_ALPHA);
+        blend_target.sourceAlphaFactor = static_cast<sead::Graphics::BlendFactor>(
+            (mIsDrawReduceBuffer.ref() || mIsForceReduceBuffer) ? NVN_BLEND_FUNC_ZERO :
+                                                                  NVN_BLEND_FUNC_SRC_ALPHA);
+        blend_target.destinationColorFactor =
+            static_cast<sead::Graphics::BlendFactor>(blend_dst_color);
+        blend_target.destinationAlphaFactor =
+            static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE_MINUS_SRC_ALPHA);
+
+        graphics_context.apply(draw_context);
+
+        ShaderProgram* program =
+            detail::ShaderHolder::instance()->getShaderProgram(cCloudProgramIndex);
+        program = program->getVariation(variation);
+
+        program->activate(draw_context, true);
+        utl::VertexAttributeHolder::instance()->getCircleAttribute().activate(draw_context);
+
+        UniformBlock& matrix_block = context.mUniformBlock[layer * 8 + block_index];
+        const u64 matrix_addr =
+            nvnBufferGetAddress(matrix_block.getBufferObj()) +
+            matrix_block.mViewStride * matrix_block.mViewIndex * matrix_block.mStride;
+        matrix_block.setUniform(draw_context, reinterpret_cast<u64>(&matrix_addr),
+                                program->getUniformBlockLocation(0), 0, matrix_block.mSize);
+
+        UniformBlock& sun_occ_block = context.mUniformBlock[24 + layer];
+        const u64 sun_occ_addr =
+            nvnBufferGetAddress(sun_occ_block.getBufferObj()) +
+            sun_occ_block.mViewStride * sun_occ_block.mViewIndex * sun_occ_block.mStride;
+        sun_occ_block.setUniform(draw_context, reinterpret_cast<u64>(&sun_occ_addr),
+                                 program->getUniformBlockLocation(1), 0, sun_occ_block.mSize);
+
+        // A blended layer samples two different texture pairs: the base/noise pair and the
+        // blend/noise blend pair.
+        if (param.mbCloudTexBlend.ref() == 0 || blend_rate < 1.0f) {
+            param.mBaseTextureSampler.activate(draw_context, program->getSamplerLocation(0), -1,
+                                               false);
+            param.mNoiseTextureSampler.activate(draw_context, program->getSamplerLocation(1), -1,
+                                                false);
+
+            if (param.mbCloudTexBlend.ref() != 0) {
+                param.mNoiseTextureSamplerBlend.activate(draw_context,
+                                                         program->getSamplerLocation(2), -1, false);
+                param.mSubTextureSampler.activate(draw_context, program->getSamplerLocation(3), -1,
+                                                  false);
+            }
+        } else {
+            param.mNoiseTextureSamplerBlend.activate(draw_context, program->getSamplerLocation(0),
+                                                     -1, false);
+            param.mSubTextureSampler.activate(draw_context, program->getSamplerLocation(1), -1,
+                                              false);
+        }
+
+        if (param.mUseScatter.ref() && mpTextureSampler)
+            mpTextureSampler->activate(draw_context, program->getSamplerLocation(4), -1, false);
+
+        const IndexStream& index_stream = sun_occ ? mSunOccIndexStream : mIndexStream;
+        const VertexAttribute& vertex_attribute =
+            sun_occ ? mSunOccVertexAttribute : mVertexAttribute;
+        vertex_attribute.activate(draw_context);
+
+        if (index_stream.getNumIndices() != 0) {
+            NVNcommandBuffer* command_buffer =
+                draw_context->getCommandBuffer()->ToData()->pNvnCommandBuffer;
+            nvnCommandBufferDrawElements(command_buffer, index_stream.getDrawPrimitive(),
+                                         static_cast<NVNindexType>(index_stream.getFormat()),
+                                         index_stream.getNumIndices(),
+                                         nvnBufferGetAddress(index_stream.getBufferObj()));
+        }
+    }
+}
+
+// NON_MATCHING: the same uniform view advance, sampler wrap/mip updates and shader value
+// accumulation; the original classifies the atoms of the sampler dirty flags with an extra mask
+// of the bit they set, keeps more of the loop state in registers and schedules the double
+// conversions and stores differently. Codegen only.
+void Cloud::calc() {
+    mCalcToggle = 1 - mCalcToggle;
+
+    // The uniform blocks are double buffered: every frame the blocks are pointed at the other
+    // view, whose memory was written by the previous updateViewGPU call.
+    for (s32 ctx = 0; ctx < mContextNum; ++ctx) {
+        Context& context = mpContexts[ctx];
+        for (s32 layer = 0; layer < 3; ++layer) {
+            UniformBlock* blocks = &context.mUniformBlock[layer * 8];
+            for (s32 i = 0; i < 8; ++i) {
+                UniformBlock& block = blocks[i];
+                block.mViewIndex = mCalcToggle;
+                block.mGpuAddr = block.mMemAddr.getAlignmentAddress() +
+                                 block.mViewStride * mCalcToggle * block.mStride;
+            }
+
+            UniformBlock& sun_occ_block = context.mUniformBlock[24 + layer];
+            sun_occ_block.mViewIndex = mCalcToggle;
+            sun_occ_block.mGpuAddr =
+                sun_occ_block.mMemAddr.getAlignmentAddress() +
+                sun_occ_block.mViewStride * mCalcToggle * sun_occ_block.mStride;
+        }
+    }
+
+    // The base textures repeat, the noise textures mirror; the mip filter follows whether a cloud
+    // texture was registered.
+    const u8 mip_filter = mIsCloudTextureValid ? 2 : 1;
+    for (s32 layer = 0; layer < 3; ++layer) {
+        CloudParam& param = mCloudParam[layer];
+
+        param.mBaseTextureSampler.mSamplerObject.mWrapModeS = NVN_WRAP_MODE_REPEAT;
+        param.mBaseTextureSampler.setDirtyFlag(2);
+        param.mBaseTextureSampler.mSamplerObject.mWrapModeT = NVN_WRAP_MODE_REPEAT;
+        param.mBaseTextureSampler.setDirtyFlag(2);
+
+        param.mNoiseTextureSampler.mSamplerObject.mWrapModeS = NVN_WRAP_MODE_MIRRORED_REPEAT;
+        param.mNoiseTextureSampler.setDirtyFlag(2);
+        param.mNoiseTextureSampler.mSamplerObject.mWrapModeT = NVN_WRAP_MODE_MIRRORED_REPEAT;
+        param.mNoiseTextureSampler.setDirtyFlag(2);
+
+        param.mNoiseTextureSamplerBlend.mSamplerObject.mWrapModeS = NVN_WRAP_MODE_REPEAT;
+        param.mNoiseTextureSamplerBlend.setDirtyFlag(2);
+        param.mNoiseTextureSamplerBlend.mSamplerObject.mWrapModeT = NVN_WRAP_MODE_REPEAT;
+        param.mNoiseTextureSamplerBlend.setDirtyFlag(2);
+
+        param.mSubTextureSampler.mSamplerObject.mWrapModeS = NVN_WRAP_MODE_MIRRORED_REPEAT;
+        param.mSubTextureSampler.setDirtyFlag(2);
+        param.mSubTextureSampler.mSamplerObject.mWrapModeT = NVN_WRAP_MODE_MIRRORED_REPEAT;
+        param.mSubTextureSampler.setDirtyFlag(2);
+
+        param.mBaseTextureSampler.mSamplerObject.mMipFilter = mip_filter;
+        param.mBaseTextureSampler.setDirtyFlag(4);
+        param.mNoiseTextureSampler.mSamplerObject.mMipFilter = mip_filter;
+        param.mNoiseTextureSampler.setDirtyFlag(4);
+        param.mNoiseTextureSamplerBlend.mSamplerObject.mMipFilter = mip_filter;
+        param.mNoiseTextureSamplerBlend.setDirtyFlag(4);
+        param.mSubTextureSampler.mSamplerObject.mMipFilter = mip_filter;
+        param.mSubTextureSampler.setDirtyFlag(4);
+    }
+
+    // The cloud draw parameter scrolls with the cloud texture scale, and every layer accumulates
+    // the scrolling noise offsets its shader samples with. The values are reset once they get too
+    // far from the origin so the precision stays usable.
+    mCloudDrawParam += mCloudTexScale;
+
+    for (s32 layer = 0; layer < 3; ++layer) {
+        CloudParam& param = mCloudParam[layer];
+
+        param.mExtraShaderValue[0] += param.mBaseTexScrollSpdX.ref() * mCloudTexScale;
+        param.mExtraShaderValue[1] += param.mBaseTexScrollSpdY.ref() * mCloudTexScale;
+
+        const f32 speed_master = param.mNoiseSpeedMaster.ref();
+        param.mExtraShaderValue[2] +=
+            param.mNoiseSpeed1X.ref() * speed_master * mCloudTexScale * 0.002f;
+        param.mExtraShaderValue[3] +=
+            param.mNoiseSpeed1Y.ref() * speed_master * mCloudTexScale * 0.002f;
+        param.mExtraShaderValue[4] +=
+            param.mNoiseSpeed2X.ref() * speed_master * mCloudTexScale * 0.002f;
+        param.mExtraShaderValue[5] +=
+            param.mNoiseSpeed2Y.ref() * speed_master * mCloudTexScale * 0.002f;
+
+        for (s32 i = 0; i < 6; ++i) {
+            if (param.mExtraShaderValue[i] > 300.0 || param.mExtraShaderValue[i] < -300.0)
+                param.mExtraShaderValue[i] = 0.0;
         }
     }
 }
