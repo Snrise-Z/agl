@@ -14,8 +14,9 @@
 
 namespace agl::fx {
 
-// TODO
-class OfxLensFlare {
+/// The lens flare occluded effect: renders a ring of flare elements around the occlusion volume of
+/// every view. Its own members are not decompiled yet.
+class OfxLensFlare : public OfxBase {
 public:
     // TODO
     class Preset : public OfxBase::PresetBase {
@@ -97,6 +98,27 @@ public:
         agl::utl::Parameter<f32> mScrEdgeFlash;       // 0x388
     };
     KSYS_CHECK_SIZE_NX150(Preset, 0x3a8);
+
+    // NOTE: OfxLensFlare derives from OfxBase, whose sead RTTI base declaration
+    // (SEAD_RTTI_BASE(OfxBase), a sead::RuntimeTypeInfo::Root) is still missing from the game-tree
+    // placeholder of OfxBase, so SEAD_RTTI_OVERRIDE(OfxLensFlare, OfxBase) would resolve its base
+    // type info to env::EnvObj and build the wrong chain; it is declared here once the placeholder
+    // declares SEAD_RTTI_BASE(OfxBase), as its sibling OfxBase::PresetBase already does.
+
+    // TODO: not decompiled yet. The destructor destroys the effect's own members (the two arrays of
+    // heap objects and the four vertex attributes of the flare ring) and, through the OfxBase base,
+    // its element buffer (delete[] at this+0x118, count at 0x110), its OcclusionRenderer and the
+    // EnvObj base; none of these are modelled yet.
+    ~OfxLensFlare() override;
+
+    s32 getTypeID() const override;
+    // The maximum number of flare elements. This is a new virtual declared by OfxLensFlare itself
+    // (the last slot of the original's vtable, which gsys::OfxLensFlareImpl overrides); OfxBase has
+    // no getMaxElementNum. In this tree it lands right after OfxBase::drawDebugOfx only because the
+    // game-tree OfxBase placeholder omits the base's remaining virtuals (getOcclusionRate,
+    // getOfxName, getOfxLabel, initializePreset, the seven pure Impl_ slots, genMessageImpl_ and
+    // listenPropertyEventImpl_). Nothing calls it virtually yet.
+    virtual s32 getMaxElementNum() const;
 
     static const env::TypeInfo* sTypeInfo;
 };
