@@ -85,7 +85,7 @@ void DecalDrawer::preDraw(DrawContext* draw_context, s32 index,
         return;
 
     Context& context = mContexts[index];
-    const s32 mode = mResolutionMode.ref();
+    const cResolutionMode mode = getResolutionMode();
 
     u32 resolution_flags = 0;
     if (mode == cResolutionMode_Full)
@@ -205,8 +205,7 @@ void DecalDrawer::draw(DrawContext* draw_context, s32 index, const RenderTargetD
         context.mSamplers[0].applyTextureData(*texture1);
 
     if (decal != nullptr)
-        decal->draw(draw_context, index, depth, context.mSamplers[0],
-                    static_cast<cResolutionMode>(mResolutionMode.ref()));
+        decal->draw(draw_context, index, depth, context.mSamplers[0], getResolutionMode());
 }
 
 void DecalDrawer::postDraw(DrawContext*, s32) const {}

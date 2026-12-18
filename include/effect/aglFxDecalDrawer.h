@@ -61,6 +61,12 @@ public:
     ~DecalDrawer() override;
 
     void initialize(s32 num, sead::Heap* heap);
+
+    /// The buffer resolution the decals are drawn at.
+    cResolutionMode getResolutionMode() const {
+        return static_cast<cResolutionMode>(mResolutionMode.ref());
+    }
+
     /// Does nothing on this platform; the decal data lives entirely in the GPU buffers.
     void calcGPU(s32 index) const;
     void release(s32 index) const;
