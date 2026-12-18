@@ -246,6 +246,7 @@ add_library(agl OBJECT
   src/effect/aglFxDecalTrailMgr.cpp
   src/effect/aglFxOcclusionRenderer.cpp
   src/effect/aglFxRadialBlur.cpp
+  src/effect/aglFxRadialBlurContext.cpp
   src/effect/aglFxVolumeMask.cpp
   src/eft/aglefStar.cpp
   src/environment/aglEnvObj.cpp

@@ -10,11 +10,17 @@
 #include "KingSystem/Graphics/aglIndexStream.h"
 #include "KingSystem/Graphics/aglTextureSampler.h"
 #include "KingSystem/Graphics/aglVertexAttribute.h"
+#include "KingSystem/Graphics/aglVertexBuffer.h"
 #include "KingSystem/Utils/Types.h"
 #include "common/aglGPUMemAddr.h"
+#include "common/aglGPUMemBlock.h"
 #include "common/aglRenderBuffer.h"
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureData.h"
+
+namespace sead {
+class Heap;
+}
 
 namespace agl {
 class DrawContext;
@@ -25,9 +31,11 @@ namespace agl::fx {
 /// The radial blur post effect.
 class RadialBlur {
 public:
-    /// One vertex of a blur pass.
-    // TODO: the vertex layout has not been decompiled yet.
-    struct Vertex;
+    /// One vertex of a blur pass: its position on the blur disc, which has a radius of 0.5.
+    struct Vertex {
+        /* 0x0 */ sead::Vector2f mPosition;
+    };
+    KSYS_CHECK_SIZE_NX150(Vertex, 0x8);
 
     /// The parameters of one blur.
     struct BlurParameter {
@@ -55,7 +63,7 @@ public:
     struct SharedData {
         /* 0x00 */ sead::Buffer<u32> mVisibility;
         /* 0x10 */ sead::Buffer<BlurParameter> mElements;
-        /* 0x20 */ u32 mFlags;
+        /* 0x20 */ u32 mFlags = 0;
         /* 0x24 */ BlurParameter mInlineElement;
         /* 0x98 */ s32 mUsedNum;
         /* 0xa0 */ utl::DebugTexturePage mDebugTexturePage;
@@ -105,6 +113,8 @@ public:
                                  const ScreenParameter& screen) const;
 
     private:
+        friend class RadialBlur;
+
         /* 0x000 */ sead::Buffer<ScreenParameter> mScreenParams;
         /* 0x010 */ ScreenParameter mCenter;
         /* 0x020 */ sead::Buffer<s32> mIndices;
@@ -122,10 +132,37 @@ public:
     RadialBlur();
     virtual ~RadialBlur();
 
+    /// Allocates the buffers of every view and the blur mesh the blur passes are drawn with.
+    void initialize(int view_num, int element_num, sead::Heap* heap);
+
     void calc();
+    void calcView(int view_index, const sead::Matrix34f& view, const sead::Matrix44f& projection);
+
+    void updateGPU();
+    void updateViewGPU(int view_index);
+
+    void draw(agl::DrawContext* draw_context, int view_index,
+              const agl::RenderBuffer& render_buffer, const agl::TextureData& texture_data) const;
+    void draw2D(agl::DrawContext* draw_context, int view_index,
+                const agl::RenderBuffer& render_buffer, const agl::TextureData& texture_data,
+                const agl::TextureData&) const;
+
+    void allocReduceTexture(agl::DrawContext* draw_context, int view_index,
+                            const agl::TextureData& texture_data) const;
+    void freeReduceTexture(int view_index) const;
 
     /* 0x08 */ SharedData mSharedData;
     /* 0x528 */ sead::Buffer<Context> mContext;
+    /// The mesh the blur passes are drawn with: the vertices and indices of the blur disc and the
+    /// vertex buffer that describes the vertices.
+    /* 0x538 */ GPUMemBlock<Vertex> mVertex;
+    /* 0x570 */ GPUMemBlock<u16> mIndex;
+    /* 0x5a8 */ VertexBuffer mVertexBuffer;
+
+private:
+    void initVertex_(int num_around, int num_ring, sead::Heap* heap);
+    void initIndex_(int num_around, int num_ring, sead::Heap* heap);
 };
+KSYS_CHECK_SIZE_NX150(RadialBlur, 0x6c8);
 
 }  // namespace agl::fx
