@@ -30,6 +30,7 @@ class PrimitiveTexture;
 
 namespace lght {
 class LocalLightMapObj;
+class LocalReflection;
 }  // namespace lght
 
 class TextureDataSerializerTGA;
@@ -57,6 +58,7 @@ class TextureData {
     friend class driver::NVNMgr;
     friend class utl::PrimitiveTexture;
     friend class lght::LocalLightMapObj;
+    friend class lght::LocalReflection;
 
 public:
     /// The GPU objects a BC compression pass draws with. Defined in
