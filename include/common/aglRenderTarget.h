@@ -48,7 +48,7 @@ public:
     /// Copies the given texture data into this render target and marks the texture as changed.
     /// Also updates the array slice and mip level when they differ from the current ones.
     void applyTextureData(const TextureData& texture, u32 mip_level, u32 array_slice) {
-        memcpy(this, &texture, 0x57);
+        memcpy(this, &texture, cTrivialFieldSize);
         driver::NVNtexture_& dst = mTexture;
         dst = texture.mTexture;
         mDebugLabel = texture.mDebugLabel;

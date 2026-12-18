@@ -71,7 +71,7 @@ public:
     TextureData& operator=(const TextureData& other) {
         // Fields up to the NVN texture are trivial; the texture needs its own assignment so its
         // reference count is updated.
-        memcpy(this, &other, 0x57);
+        memcpy(this, &other, cTrivialFieldSize);
         driver::NVNtexture_& texture = mTexture;
         texture = other.mTexture;
         mDebugLabel = other.mDebugLabel;
@@ -159,6 +159,10 @@ public:
                      bool high_quality) const;
 
 protected:
+    /// Byte size of the members that precede the NVN texture, all of which can be copied onto
+    /// another texture description with memcpy.
+    static constexpr size_t cTrivialFieldSize = 0x57;
+
     GPUMemVoidAddr mImageAddr;  // 0x0
     GPUMemVoidAddr mMipAddr;    // 0x18
     detail::Surface mSurface;   // 0x30

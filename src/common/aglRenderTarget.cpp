@@ -72,6 +72,7 @@ void RenderTargetColor::expandAuxBuffer(DrawContext*) const {}
 // The hierarchical Z buffer is used as it is, so there is nothing to expand.
 void RenderTargetDepth::expandHiZBuffer(DrawContext*) const {}
 
+// Every array slice of the hierarchical Z buffer is used as it is, so there is nothing to expand.
 void RenderTargetDepth::expandHiZBufferAllSlice(DrawContext*) const {}
 
 }  // namespace agl
