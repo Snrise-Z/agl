@@ -32,6 +32,7 @@ public:
 
     DrawContext* getDrawContext() const { return mDrawContext; }
     s32 getDisplayIndex() const { return mDisplayIndex; }
+    s32 getRenderStep() const { return mRenderStep; }
 
 private:
     s32 mRenderStep;                   // 0x00
