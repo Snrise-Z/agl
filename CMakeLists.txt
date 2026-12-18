@@ -238,6 +238,7 @@ add_library(agl OBJECT
   src/driver/aglNVNimage.cpp
   src/driver/aglNVNsampler.cpp
   src/driver/aglNVNtexture.cpp
+  src/effect/aglFxCloudParam.cpp
   src/effect/aglFxDecalDrawer.cpp
   src/effect/aglFxDecalTextureDrawer.cpp
   src/effect/aglFxDecalTrailMgr.cpp
