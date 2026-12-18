@@ -6,6 +6,8 @@
 #include <math/seadBoundBox.h>
 #include <math/seadVector.h>
 
+#include "KingSystem/Utils/Types.h"
+
 namespace sead {
 class DisplayBuffer;
 class DrawContext;
@@ -18,7 +20,13 @@ class DrawContext;
 class RenderTargetColor;
 class RenderTargetDepth;
 
+/// Whether a display buffer is copied into with an explicit sRGB texture view, so the render
+/// buffer's linear color values are converted when they are written to the display. The system
+/// task sets this from its configuration.
+extern bool sIsSRGBDisplay;
+
 class RenderBuffer : public sead::FrameBuffer {
+    SEAD_RTTI_OVERRIDE(RenderBuffer, sead::FrameBuffer)
 public:
     RenderBuffer();
     RenderBuffer(const sead::Vector2f& virtual_size, const sead::BoundBox2f& physical_area);
@@ -56,5 +64,7 @@ private:
     RenderTargetColor* mRenderTargetColor[8];
     RenderTargetDepth* mRenderTargetDepth;
 };
+
+KSYS_CHECK_SIZE_NX150(RenderBuffer, 0x68);
 
 }  // namespace agl
