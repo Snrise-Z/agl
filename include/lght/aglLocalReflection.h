@@ -57,7 +57,9 @@ public:
             mDepthBufferMem.invalidate();
         }
 
-        u8 _08 = 0;                           // 0x08
+        /// The allocate type the color buffer is allocated with: the per-context allocator (0) or
+        /// the context-less allocator the history buffer of a view is taken from (1).
+        u8 mAllocateType = 0;                 // 0x08
         TextureData* mColorBuffer = nullptr;  // 0x10
         GPUMemAddrBase mColorBufferMem;       // 0x18
         u8 _30[0x18] = {};                    // 0x30
@@ -201,9 +203,40 @@ public:
     /// Forces the parameters that the parameter archive must not override.
     void postRead_() override;
 
+    /// Draws the screen space reflection of a view: every pass writes into the color buffer
+    /// members of the view's context. \a depth_buffer is the depth buffer of the scene, and
+    /// \a mask_buffer and \a normal_buffer are the buffers the game renders the scene with (null
+    /// while the reflection has to build its own).
+    void draw(DrawContext* draw_context, s32 view_index, const RenderBuffer& render_buffer,
+              const TextureData& depth_buffer, const TextureData* mask_buffer,
+              const TextureData* normal_buffer, bool force_depth_normal);
+
 private:
     /// Creates the texture the reflection rays are jittered with and the GPU memory it lives in.
     void initializeJitteredTextures_(sead::Heap* heap);
+
+    /// Copies the depth buffer of a view into its linear depth buffer.
+    void copyLinearDepthBuffer_(DrawContext* draw_context, s32 view_index,
+                                const TextureData& depth_buffer);
+    /// Builds the normal buffer of a view out of its linear depth buffer.
+    void doDepthToNormalFilter_(DrawContext* draw_context, u32 view_index,
+                                const TextureData& depth_buffer) const;
+    /// Builds the min-max depth chain the ray march of a view marches through.
+    void doDepthMinMaxFilter_(DrawContext* draw_context, u32 view_index,
+                              const TextureData& depth_buffer) const;
+    /// Draws the mask that limits the reflection pass to the pixels that reflect.
+    void doReflectionMask_(DrawContext* draw_context, u32 view_index,
+                           const TextureData& depth_buffer, const TextureData& normal_buffer,
+                           const TextureData* mask_buffer, u32 normal_mode) const;
+    /// Draws the reflection of a view into the color buffer its sampler reads.
+    void doReflection_(DrawContext* draw_context, s32 view_index, const TextureData& pre_color,
+                       const TextureData& depth_buffer, const TextureData& normal_buffer,
+                       u32 normal_mode) const;
+    /// Copies the reflection of a view into the history buffer the temporal filter reads.
+    void copyToHistoryReflectionBuffer_(DrawContext* draw_context, TextureData* history_buffer,
+                                        u32 view_index, const TextureData& reflection);
+    /// Blurs the reflection buffer of a view.
+    void doReflectionBufferBlur_(DrawContext* draw_context, u32 view_index) const;
 
     sead::Buffer<Context> mContexts;       // 0x1d8
     UserParameter mUserParameter;          // 0x1e8

@@ -1,9 +1,15 @@
 #include "lght/aglLocalReflection.h"
 
 #include <new>
+#include <gfx/seadGraphicsContext.h>
+#include <gfx/seadViewport.h>
+#include <math/seadMathCalcCommon.h>
+#include <prim/seadSafeString.h>
 #include <random/seadGlobalRandom.h>
 
+#include "common/aglDrawContext.h"
 #include "common/aglGPUMemBlock.h"
+#include "common/aglGraphicsContextFields.h"
 #include "utility/aglPrimitiveTexture.h"
 #include "utility/aglTextureDataInitializerRAW.h"
 
@@ -290,6 +296,284 @@ void LocalReflection::initializeJitteredTextures_(sead::Heap* heap) {
     mJitterTextureSampler.mSamplerObject.mWrapModeT = 1;
     mJitterTextureSampler.mSamplerObject.mWrapModeR = 1;
     mJitterTextureSampler.setDirtyFlag(2);
+}
+
+// NON_MATCHING: the logic, the order of the calls and their arguments are identical; only the code
+// generation differs. The frame this build allocates is smaller because the six texture names are
+// built in one reused stack slot where the original gives each of them its own, the working values
+// are assigned to different registers (so the original keeps the mask texture in a register and
+// the normal texture on the stack where this build does the opposite) and independent stores and
+// conversions are scheduled in a different order.
+void LocalReflection::draw(DrawContext* draw_context, s32 view_index,
+                           const RenderBuffer& render_buffer, const TextureData& depth_buffer,
+                           const TextureData* mask_buffer, const TextureData* normal_buffer,
+                           bool force_depth_normal) {
+    if (!mUserParameter.mEnable.ref())
+        return;
+
+    // The reflection buffers are rendered at a scale of the areas the view is drawn into.
+    const sead::BoundBox2f& area = render_buffer.getPhysicalArea();
+    const f32 render_scale = mSystemParameter.mReflectionRenderScale.ref();
+    const u32 width = static_cast<u32>((area.getMax().x - area.getMin().x) * render_scale);
+    const u32 height = static_cast<u32>((area.getMax().y - area.getMin().y) * render_scale);
+
+    // The view index selects the context of the view; an out-of-range index falls back to the
+    // context of the first view.
+    Context* context_ptr = &mContexts[0];
+    if (static_cast<u32>(view_index) < static_cast<u32>(mContexts.size()))
+        context_ptr = &mContexts[view_index];
+    Context& context = *context_ptr;
+
+    // The channels the reflection pass writes select the format of the reflection buffer.
+    TextureFormat format;
+    if (mSystemParameter.mEnableReflectionUv.ref())
+        format = TextureFormat::cTextureFormat_R10_G10_B10_A2_uNorm;
+    else if (mSystemParameter.mEnableReflectionWeight.ref())
+        format = mUserParameter.mUseRGBA8ReflectionBuffer.ref() ?
+                     TextureFormat::cTextureFormat_R8_G8_B8_A8_uNorm :
+                     TextureFormat::cTextureFormat_R16_G16_B16_A16_float;
+    else
+        format = TextureFormat::cTextureFormat_R11_G11_B10_float;
+
+    // The reflection target of the view.
+    context.mColorBufferMip3.mAllocateType = 0;
+    context.mColorBufferMip3.mColorBuffer = utl::DynamicTextureAllocator::instance()->alloc(
+        draw_context, sead::SafeString("lr::reflection"), format, width, height,
+        static_cast<u32>(mSystemParameter.mReflectionMipNum.ref()), nullptr,
+        static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+    // The renderer reads the reflection with the mip level the reflection pass generated.
+    context.mSampler4.applyTextureData(*context.mColorBufferMip3.mColorBuffer);
+    const f32 reflection_mip_level = static_cast<f32>(mSystemParameter.mReflectionMipNum.ref());
+    context.mSampler4.mSamplerObject.mLodClampMin = reflection_mip_level;
+    context.mSampler4.mSamplerObject.mLodClampMax = reflection_mip_level;
+    context.mSampler4.mSamplerObject.mLodBias = 0.0f;
+    context.mSampler4.setDirtyFlag(8);
+
+    // Without a pre-color buffer there is nothing to reflect this frame, so the reflection buffer
+    // is only cleared.
+    if (context.mColorBufferMip0.mColorBuffer == nullptr &&
+        context.mpOverrideColorBuffer == nullptr) {
+        // The original sets up the render target of the clear exactly the way it sets up the one
+        // of the history buffer below.
+        context.mRenderTargetColor.applyTextureData(*context.mColorBufferMip3.mColorBuffer);
+        context.mRenderTargetColor.setArraySlice(0);
+        context.mRenderTargetColor.setMipLevel(0);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+
+        const TextureData& target = *context.mColorBufferMip3.mColorBuffer;
+        const u32 target_width = sead::Mathu::max(static_cast<u32>(target.getWidth()), 1u);
+        const u32 target_height =
+            sead::Mathi::max(target.getMinHeight_(), static_cast<s32>(target.getHeight()));
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(static_cast<f32>(target_width), static_cast<f32>(target_height)));
+        context.mRenderBuffer.setPhysicalArea(0.0f, 0.0f, target_width, target_height);
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        viewport.apply(draw_context, context.mRenderBuffer);
+
+        sead::GraphicsContext graphics_context;
+        GraphicsContextFields& fields =
+            *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
+        // The clear only writes the colour channels: the depth, stencil and alpha tests, the
+        // blending and the face culling are turned off.
+        graphics_context.setDepthTestEnable(false);
+        graphics_context.setDepthWriteEnable(false);
+        fields.mAlphaTestEnable = false;
+        fields.mStencilTestEnable = false;
+        graphics_context.setBlendEnable(0, false);
+        fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK);
+        // The alpha channel is only written when the reflection stores its weight in it.
+        graphics_context.setColorMask(
+            (graphics_context.getColorMask() & ~0xFu) |
+            (0x7u | (static_cast<u32>(mSystemParameter.mEnableReflectionWeight.ref()) << 3)));
+        graphics_context.apply(draw_context);
+
+        context.mRenderBuffer.clear(draw_context, 0, sead::FrameBuffer::cColor,
+                                    sead::Color4f(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0);
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+        return;
+    }
+
+    // The temporal filter keeps the reflection of the previous frame in the history buffer of the
+    // view; it is rebuilt when its size no longer matches the reflection.
+    TextureData* history = context.mColorBufferMip8.mColorBuffer;
+    if (mSystemParameter.mEnableTempFilter.ref()) {
+        bool has_history = history != nullptr;
+        if (has_history) {
+            const u32 history_width = sead::Mathu::max(static_cast<u32>(history->getWidth()), 1u);
+            const u32 history_height =
+                sead::Mathi::max(history->getMinHeight_(), static_cast<s32>(history->getHeight()));
+            has_history = history_width == width && history_height == height;
+        }
+
+        if (!has_history) {
+            if (history != nullptr)
+                context.mColorBufferMip8.release();
+
+            context.mColorBufferMip8.mAllocateType = 1;
+            context.mColorBufferMip8.mColorBuffer =
+                utl::DynamicTextureAllocator::instance()->allocWithoutContext(
+                    draw_context, sead::SafeString("lr::history"),
+                    mSystemParameter.mEnableReflectionWeight.ref() ?
+                        TextureFormat::cTextureFormat_R16_G16_B16_A16_float :
+                        TextureFormat::cTextureFormat_R11_G11_B10_float,
+                    width, height, 1, nullptr,
+                    static_cast<utl::DynamicTextureAllocator::AllocateType>(1), true, false);
+
+            context.mRenderTargetColor.applyTextureData(*context.mColorBufferMip8.mColorBuffer);
+            context.mRenderTargetColor.setArraySlice(0);
+            context.mRenderTargetColor.setMipLevel(0);
+            context.mRenderBuffer.setRenderTargetColorNullAll();
+            context.mRenderBuffer.setRenderTargetDepth(nullptr);
+            context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+
+            const TextureData& target = *context.mColorBufferMip8.mColorBuffer;
+            const u32 target_width = sead::Mathu::max(static_cast<u32>(target.getWidth()), 1u);
+            const u32 target_height =
+                sead::Mathi::max(target.getMinHeight_(), static_cast<s32>(target.getHeight()));
+            context.mRenderBuffer.setVirtualSize(
+                sead::Vector2f(static_cast<f32>(target_width), static_cast<f32>(target_height)));
+            context.mRenderBuffer.setPhysicalArea(0.0f, 0.0f, target_width, target_height);
+            context.mRenderBuffer.bind(draw_context);
+
+            sead::Viewport viewport(context.mRenderBuffer);
+            viewport.apply(draw_context, context.mRenderBuffer);
+
+            sead::GraphicsContext graphics_context;
+            GraphicsContextFields& fields =
+                *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
+            graphics_context.setDepthTestEnable(false);
+            graphics_context.setDepthWriteEnable(false);
+            fields.mAlphaTestEnable = false;
+            fields.mStencilTestEnable = false;
+            graphics_context.setBlendEnable(0, false);
+            fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK);
+            graphics_context.setColorMask(graphics_context.getColorMask() | 0xFu);
+            graphics_context.apply(draw_context);
+
+            context.mRenderBuffer.clear(draw_context, 0, sead::FrameBuffer::cColor,
+                                        sead::Color4f(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0);
+            context.mRenderTargetColor.invalidateGPUCache(draw_context);
+        }
+    } else if (history != nullptr) {
+        context.mColorBufferMip8.release();
+    }
+
+    // The cache holds the reflection pass when the game samples it more than once.
+    if (mSystemParameter.mEnableReflectCache.ref()) {
+        context.mColorBufferMip4.mAllocateType = 0;
+        context.mColorBufferMip4.mColorBuffer = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, sead::SafeString("lr::reflect_cache"),
+            TextureFormat::cTextureFormat_R10_G10_B10_A2_uNorm, width, height, 1, nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+    }
+
+    // The temporal filter marches through the linear depth of the view, the reflection pass uses
+    // the depth buffer of the scene directly.
+    const TextureData* depth = &depth_buffer;
+    if (mSystemParameter.mEnableTempFilter.ref()) {
+        copyLinearDepthBuffer_(draw_context, view_index, depth_buffer);
+        depth = context.mColorBufferMip7.mColorBuffer;
+    }
+
+    s32 normal_mode = 0;
+    if (normal_buffer != nullptr) {
+        const s32 mode = mSystemParameter.mNormalTextureMode.ref();
+        normal_mode = mode == 2 ? static_cast<s32>(force_depth_normal) : mode;
+    }
+
+    // Without a normal buffer of the game, or when the linear depth is forced to be the source of
+    // the normals, the reflection builds its own normal buffer out of the linear depth.
+    const TextureData* normal = normal_buffer;
+    bool own_normal_buffer = false;
+    if (normal_buffer == nullptr || mSystemParameter.mForceDepth2Normal.ref()) {
+        const f32 normal_scale = mSystemParameter.mNormalBufferScale.ref() > 0.0f ?
+                                     mSystemParameter.mNormalBufferScale.ref() :
+                                     mSystemParameter.mReflectionRenderScale.ref();
+        const u32 depth_width = sead::Mathu::max(static_cast<u32>(depth->getWidth()), 1u);
+        const u32 normal_width = static_cast<u32>(normal_scale * static_cast<f32>(depth_width));
+        const u32 depth_height =
+            sead::Mathi::max(depth->getMinHeight_(), static_cast<s32>(depth->getHeight()));
+        const u32 normal_height = static_cast<u32>(normal_scale * static_cast<f32>(depth_height));
+
+        context.mColorBufferMip5.mAllocateType = 0;
+        context.mColorBufferMip5.mColorBuffer = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, sead::SafeString("lr::depth2normal_filter"),
+            TextureFormat::cTextureFormat_R10_G10_B10_A2_uNorm, normal_width, normal_height, 1,
+            nullptr, static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+        doDepthToNormalFilter_(draw_context, static_cast<u32>(view_index), *depth);
+
+        normal = context.mColorBufferMip5.mColorBuffer;
+        own_normal_buffer = true;
+        normal_mode = 0;
+    }
+
+    // The min-max chain of the depth buffer the ray march does its hierarchical traversal with.
+    if (mSystemParameter.mEnableDepthMinMax.ref()) {
+        const u32 depth_width = sead::Mathu::max(static_cast<u32>(depth->getWidth()), 1u);
+        const u32 min_max_width = static_cast<u32>(static_cast<f32>(depth_width) * 0.5f);
+        const u32 depth_height =
+            sead::Mathi::max(depth->getMinHeight_(), static_cast<s32>(depth->getHeight()));
+        const u32 min_max_height = static_cast<u32>(static_cast<f32>(depth_height) * 0.5f);
+
+        context.mColorBufferMip6.mAllocateType = 0;
+        context.mColorBufferMip6.mColorBuffer = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, sead::SafeString("lr::depth_min_max"),
+            TextureFormat::cTextureFormat_R16_G16_uNorm, min_max_width, min_max_height,
+            static_cast<u32>(mSystemParameter.mDepthMinMaxMipNum.ref()), nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+        doDepthMinMaxFilter_(draw_context, static_cast<u32>(view_index), *depth);
+    }
+
+    // The mask limits the reflection pass to the pixels that reflect. The allocator fills in the
+    // depth buffer address of the mask pass through the address member of the color buffer mip;
+    // GPUMemAddrBase and GPUMemVoidAddr describe the same address.
+    if (mSystemParameter.mEnableMaskPass.ref()) {
+        context.mColorBufferMip2.mAllocateType = 0;
+        context.mColorBufferMip2.mColorBuffer = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, sead::SafeString("lr::depth_for_mask"),
+            TextureFormat::cTextureFormat_Depth_16, width, height, 1,
+            reinterpret_cast<GPUMemVoidAddr*>(&context.mColorBufferMip2.mDepthBufferMem),
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+        doReflectionMask_(draw_context, static_cast<u32>(view_index), *depth, *normal, mask_buffer,
+                          static_cast<u32>(normal_mode));
+    }
+
+    const TextureData* pre_color = context.mpOverrideColorBuffer;
+    if (pre_color == nullptr)
+        pre_color = context.mColorBufferMip0.mColorBuffer;
+    doReflection_(draw_context, view_index, *pre_color, *depth, *normal,
+                  static_cast<u32>(normal_mode));
+
+    if (mSystemParameter.mEnableTempFilter.ref()) {
+        copyToHistoryReflectionBuffer_(draw_context, context.mColorBufferMip8.mColorBuffer,
+                                       static_cast<u32>(view_index),
+                                       *context.mColorBufferMip3.mColorBuffer);
+    }
+
+    doReflectionBufferBlur_(draw_context, static_cast<u32>(view_index));
+
+    // The buffers of this frame are given back to the allocator; the history buffer is kept.
+    if (mSystemParameter.mEnableReflectCache.ref())
+        context.mColorBufferMip4.release();
+    if (own_normal_buffer)
+        context.mColorBufferMip5.release();
+    if (mSystemParameter.mEnableMaskPass.ref())
+        context.mColorBufferMip2.release();
+    if (mSystemParameter.mEnableTempFilter.ref())
+        context.mColorBufferMip7.release();
+    if (mSystemParameter.mEnableDepthMinMax.ref())
+        context.mColorBufferMip6.release();
+
+    context.mRenderBuffer.setRenderTargetDepth(nullptr);
+    context.mRenderBuffer.setRenderTargetColor(0, nullptr);
 }
 
 }  // namespace agl::lght
