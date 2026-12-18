@@ -32,6 +32,10 @@ namespace fx {
 class DecalAoMgr;
 }  // namespace fx
 
+namespace env {
+class CubeMap;
+}  // namespace env
+
 namespace lght {
 class LocalLightMapObj;
 class LocalReflection;
@@ -65,6 +69,7 @@ class TextureData {
     friend class TextureTileConverter;
     friend class lght::LocalReflection;
     friend class fx::DecalAoMgr;
+    friend class env::CubeMap;
 
 public:
     /// The GPU objects a BC compression pass draws with. Defined in
