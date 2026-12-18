@@ -2,6 +2,7 @@
 
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
+#include <prim/seadDelegate.h>
 #include <prim/seadSafeString.h>
 #include "KingSystem/Graphics/aglDebugTexturePage.h"
 #include "KingSystem/Graphics/aglTextureSampler.h"
@@ -35,6 +36,25 @@ public:
         cMode_Save = 1,  // capture to a file, appending a timestamp to the name
         cMode_TextureTV = 2,
         cMode_TextureDRC = 3,
+    };
+
+    /// State of a capture, reported to the capture callback.
+    enum class State {
+        cState_Begin = 0,
+        cState_End = 1,
+    };
+
+    /// Parameters of the capture that is being written to a file, handed to the capture callback.
+    struct CaptureParam {
+        State mState;                                      // 0x00
+        u32 mFormatIndex;                                  // 0x04
+        sead::SafeStringBase<char> mName;                  // 0x08
+        TextureDataSerializeInfo* mInfo;                   // 0x18
+        f32 mGamma;                                        // 0x20
+        u32 mWidth;                                        // 0x24
+        u32 mHeight;                                       // 0x28
+        agl::TextureDataSerializerTGA::TGAFormat mFormat;  // 0x2c
+        bool mGammaCorrect;                                // 0x30
     };
 
     void initialize(sead::Heap* heap);
@@ -92,7 +112,7 @@ private:
     bool mCaptureToTexture = false;                                  // 0x700
     RenderBuffer* mTvRenderBuffer = nullptr;                         // 0x708
     RenderBuffer* mDrcRenderBuffer = nullptr;                        // 0x710
-    void* mCaptureCallback = nullptr;                                // 0x718
+    sead::IDelegate1<CaptureParam*>* mCaptureCallback = nullptr;     // 0x718
     u8 _720[0x20];                                                   // 0x720
     u8 mCallbackFlags = 2;                                           // 0x740
     u32 mValue744 = 1;                                               // 0x744

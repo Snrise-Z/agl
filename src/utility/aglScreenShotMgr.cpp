@@ -1,12 +1,16 @@
 #include "utility/aglScreenShotMgr.h"
 
 #include <basis/seadNew.h>
+#include <filedevice/nin/seadNinHostIOFileDevice.h>
+#include <filedevice/seadFileDevice.h>
+#include <filedevice/seadFileDeviceMgr.h>
 #include <gfx/seadGraphicsContext.h>
 #include <gfx/seadViewport.h>
 #include <math/seadMathCalcCommon.h>
 #include <time/seadDateTime.h>
 
 #include "common/aglDrawContext.h"
+#include "detail/aglFileIOMgr.h"
 #include "driver/aglGraphicsDriverMgr.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglImageFilter2D.h"
@@ -264,6 +268,77 @@ bool ScreenShotMgr::captureToTexture_(agl::DrawContext* draw_context,
         mDrcTexture = new_texture;
     else
         DynamicTextureAllocator::instance()->free(new_texture);
+
+    return true;
+}
+
+// NON_MATCHING: only code generation differs. The emptiness test (the shared empty string or zero
+// length) computes the same result, but the original folds the shared empty string's pointer to a
+// constant and emits the length call's termination assurance before the pointer comparison; this
+// build loads the pointer at run time and performs the comparison first, which also shifts the
+// failure block and the materialisation of the return value.
+bool ScreenShotMgr::captureToFile_(agl::DrawContext* draw_context, agl::TextureData* texture,
+                                   agl::TextureDataSerializerTGA::TGAFormat format,
+                                   const sead::SafeString& name, sead::Heap* heap) {
+    TextureDataSerializeInfo info;
+
+    const u32 width = sead::Mathu::max(texture->getWidth(), u32(1));
+    const u32 height = sead::Mathi::max(texture->getMinHeight_(), texture->getHeight());
+
+    CaptureParam param;
+    param.mName = name;
+    param.mFormatIndex = mFormatIndex;
+    param.mGamma = mGamma;
+    param.mWidth = width;
+    param.mHeight = height;
+    param.mGammaCorrect = mGammaCorrect;
+    param.mFormat = format;
+    param.mInfo = &info;
+
+    bool serialized;
+    if (mUseDebugHeap)
+        serialized = TextureDataSerializerTGA::serializeWithDebugHeap(draw_context, &info, format,
+                                                                      true, *texture, heap);
+    else
+        serialized = TextureDataSerializerTGA::serialize(draw_context, &info, format, true,
+                                                         *texture, heap, heap);
+    if (!serialized)
+        return false;
+
+    if (mCaptureCallback && (mCallbackFlags & 1)) {
+        param.mState = State::cState_Begin;
+        mCaptureCallback->invoke(&param);
+    }
+
+    if (name.cstr() == sead::SafeStringBase<char>::cEmptyString.getStringTop() ||
+        name.calcLength() == 0) {
+        delete info.mBuffer;
+        return false;
+    }
+
+    sead::FileHandle file;
+    sead::FileDevice* device = detail::FileIOMgr::instance()->mFileDevice->tryOpen(
+        &file, name, sead::FileDevice::cFileOpenFlag_WriteOnly, 0);
+    if (!device) {
+        if (mCaptureToTexture) {
+            sead::FormatFixedSafeString<1024> msg(
+                "Error!!\n%s\nファイルを開けませんでした。\n"
+                "デスクトップへの保存はできませんので、ほかのフォルダを選んでください。",
+                name.cstr());
+        }
+        delete info.mBuffer;
+        return false;
+    }
+
+    u32 written = 0;
+    device->tryWrite(&written, &file, info.mBuffer, info.mSize);
+    device->tryClose(&file);
+    delete info.mBuffer;
+
+    if (mCaptureCallback && (mCallbackFlags & 2)) {
+        param.mState = State::cState_End;
+        mCaptureCallback->invoke(&param);
+    }
 
     return true;
 }

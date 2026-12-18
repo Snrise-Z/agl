@@ -17,13 +17,15 @@ class XmlDocument;
 
 namespace agl::utl {
 class IParameterIO;
-}
+class ScreenShotMgr;
+}  // namespace agl::utl
 
 namespace agl::detail {
 
 class FileIOMgr : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(FileIOMgr)
     friend class agl::utl::IParameterIO;
+    friend class agl::utl::ScreenShotMgr;
 
 public:
     enum Flag {
