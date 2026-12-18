@@ -27,7 +27,13 @@ public:
                                    f32 t);
 
 protected:
-    s32 _8;                                    // 0x08
+    /// Whether the effect is applied to the given view; a view index of -1 asks for all views.
+    bool isViewEnabled(s32 view_index) const {
+        return (view_index == -1 ? mViewMask : (mViewMask & (1 << view_index))) != 0;
+    }
+
+    /// Which views the effect is applied to; -1 means every view.
+    s32 mViewMask;                             // 0x08
     s32 mContextNum;                           // 0x0c
     s32 mNum;                                  // 0x10
     bool mIsSingle;                            // 0x14

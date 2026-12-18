@@ -3,7 +3,7 @@
 namespace agl::utl {
 
 ContextParameterBufferImpl::ContextParameterBufferImpl()
-    : _8(0), mContextNum(0), mNum(0), mIsSingle(true), mMask(0), mContextObjs() {}
+    : mViewMask(0), mContextNum(0), mNum(0), mIsSingle(true), mMask(0), mContextObjs() {}
 
 ContextParameterBufferImpl::~ContextParameterBufferImpl() {
     mContextObjs.freeBuffer();
@@ -22,7 +22,7 @@ void ContextParameterBufferImpl::postCopyParameter(s32, const IParameterObj*, co
 void ContextParameterBufferImpl::initialize(s32 context_num, bool is_single, sead::Heap* heap) {
     mIsSingle = is_single;
     const s32 num = is_single ? 1 : context_num;
-    _8 = -1;
+    mViewMask = -1;
     mContextNum = context_num;
     mNum = num;
     mMask = is_single ? 0 : -1;

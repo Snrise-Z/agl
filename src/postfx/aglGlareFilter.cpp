@@ -3,6 +3,8 @@
 #include "KingSystem/Graphics/aglTextureDataAccessor.h"
 #include "utility/aglParameterObj.h"
 
+static_assert(sizeof(agl::cull::ViewFrustumCulling) == 0x238, "vfc");
+static_assert(sizeof(agl::pfx::GlareFilter::Tex) == 0x518, "tex");
 namespace agl::pfx {
 
 GlareFilterParameter::GlareFilterParameter() {}
@@ -24,6 +26,24 @@ void GlareFilterParameter::initialize(utl::IParameterObj* param_obj, sead::Heap*
     mAnamorphicSpikeIdx.init(6, "anamorphic_spike_idx", "スミアの長さ番号", param_obj);
     mAnamorphicColor.init(sead::Color4f(0.93f, 0.91f, 0.96f, 1.0f), "anamorphic_color", "色",
                           param_obj);
+}
+
+void GlareFilter::calc() {}
+
+void GlareFilter::calcGPU() const {}
+
+// NON_MATCHING: the view mask test is folded into a single bitwise test of the mask and the
+// selected view instead of testing the mask and the view separately, which saves one instruction;
+// the behaviour is the same.
+void GlareFilter::calcView(s32 view_index, const cull::ViewFrustumCulling& frustum) {
+    if (!mEnable.ref())
+        return;
+    if (!isViewEnabled(view_index))
+        return;
+
+    Context& context = mContexts[view_index];
+    static_cast<cull::ViewFrustumCulling&>(context) = frustum;
+    context.mIsDirty = false;
 }
 
 GlareFilter::Context::Context() {}

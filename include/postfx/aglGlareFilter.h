@@ -4,6 +4,7 @@
 #include <container/seadBuffer.h>
 #include <gfx/seadColor.h>
 #include <gfx/seadViewport.h>
+#include <hostio/seadHostIONode.h>
 #include <math/seadVector.h>
 
 #include "KingSystem/Graphics/aglTextureSampler.h"
@@ -15,6 +16,7 @@
 #include "utility/aglContextParameterBuffer.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglParameter.h"
+#include "utility/aglParameterIO.h"
 
 namespace sead {
 class Heap;
@@ -86,12 +88,15 @@ public:
             mAnamorphicTex.tryAllocBuffer(cAnamorphicTexNum, heap);
         }
 
+    public:
+        /// Cleared when the view changes and before the anamorphic textures are built.
+        // NOTE: aligned to 8 bytes so it sits at the end of the frustum, whose three trailing
+        // padding bytes this tree's frustum model lets the derived members reuse.
+        alignas(8) bool mIsDirty;  // 0x238
+
     private:
         /// Number of anamorphic smear textures one context builds.
         static const s32 cAnamorphicTexNum = 10;
-
-        /// Cleared when the view changes and before the anamorphic textures are built.
-        bool mIsDirty;  // 0x238
 
         Tex mTexSeed;                      // 0x240
         Tex mTexGlare;                     // 0x758
@@ -104,9 +109,26 @@ public:
     GlareFilter();
     ~GlareFilter();
 
+    /// Empty in the original; the seeds are calculated while the views are drawn.
+    void calc();
+    /// Keeps the frustum the given view is drawn with; a view index of -1 stands for all views.
+    void calcView(s32 view_index, const cull::ViewFrustumCulling& frustum);
+
+    /// Empty in the original; the frustum data is uploaded per view.
+    void calcGPU() const;
+
     sead::Buffer<Context> mContexts;                         // 0x1a8
     sead::Buffer<GlareFilterParameter*> mContextParameters;  // 0x1b8
     sead::Buffer<GlareFilterParameter> mParameterBuffer;     // 0x1c8
+
+    /// The parameter IO that holds the parameter object of the effect.
+    utl::IParameterIO mParameterIO;  // 0x1d8
+    /// The hostio node of the effect.
+    sead::hostio::Node mNode;  // 0x3a8
+
+    /// Whether the effect is applied at all; the calc and draw paths return early while it is
+    /// clear.
+    utl::Parameter<bool> mEnable;  // 0x3b0
 };
 
 }  // namespace pfx
