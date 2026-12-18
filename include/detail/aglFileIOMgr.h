@@ -1,6 +1,7 @@
 #pragma once
 
 #include <container/seadBuffer.h>
+#include <filedevice/nin/seadNinHostIOFileDevice.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 #include <prim/seadSafeString.h>
@@ -11,8 +12,10 @@ namespace hostio {
 class FileInfo;
 }
 class Heap;
+class FileDevice;
 class NinHostIOFileDevice;
 class XmlDocument;
+class XmlElement;
 }  // namespace sead
 
 namespace agl::utl {
@@ -58,6 +61,7 @@ public:
 
     void initialize(const FileIOMgr::CreateArg& create_arg, sead::Heap* heap);
     void setCheckoutCommandPath(const sead::SafeString& path) { mCheckoutCommandPath = path; }
+    sead::FileDevice* getFileDevice() const { return mFileDevice; }
     bool save(const sead::XmlDocument& document, const FileIOMgr::DialogArg& dialog_arg,
               u32 buffer_size);
     bool showDialog(sead::hostio::FileInfo* file_info, const sead::SafeString& mode,
@@ -90,5 +94,24 @@ private:
 };
 
 static_assert(sizeof(FileIOMgr) == 0x1a0);
+
+/// Normalizes the directory delimiters of \a path and strips redundant components. The result is
+/// written to \a out.
+void NormalizePath(sead::BufferedSafeStringBase<char>* out, const sead::SafeStringBase<char>& path,
+                   char delimiter, bool flag);
+/// Replaces every directory delimiter of \a path with \a delimiter.
+void ReplaceDirectoryDelimiter(sead::BufferedSafeStringBase<char>* path, char delimiter, bool flag);
+
+/// Reads the whole file \a path into a heap-allocated buffer.
+bool LoadFile(void** data, u32* size, sead::Heap* heap, int alignment,
+              const sead::SafeStringBase<char>& path, int flag);
+/// Serializes \a document and writes it to \a path.
+void WriteXML(sead::Heap* heap, const sead::SafeStringBase<char>& path, sead::XmlDocument* document,
+              const void* data, u32 size, u32 alignment, bool flag);
+/// Returns the offset of the binary part inside the ftxb \a data, skipping its XML part.
+u32 CheckXMLBinaryPartOffset(const u8* data, u32 size);
+
+/// Removes \a element and its children from the XML tree and frees it.
+void DeleteXmlNodeRecursive(sead::XmlElement* element);
 
 }  // namespace agl::detail

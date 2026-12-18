@@ -123,6 +123,9 @@ public:
 
     u16 getWidth() const { return mSurface.mWidth; }
     u16 getHeight() const { return mSurface.mHeight; }
+    u8 getMipLevelNum() const { return mSurface.mMipLevelNum; }
+    /// The GPU address of the image, used to read small buffers back to the CPU.
+    GPUMemVoidAddr getImageAddr() const { return mImageAddr; }
     TextureFormat getTextureFormat() const { return static_cast<TextureFormat>(mTextureFormat); }
     void getTextureFormatName() const;
     u32 calcMipByteSize(u32) const;

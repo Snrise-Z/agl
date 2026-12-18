@@ -89,6 +89,8 @@ add_library(agl OBJECT
   include/effect/aglFxRadialBlur.h
   include/effect/aglFxVolumeMask.h
   include/eft/aglefStar.h
+  include/environment/aglCubeMap.h
+  include/environment/aglCubeMapMgr.h
   include/environment/aglEnvObj.h
   include/environment/aglEnvObjBuffer.h
   include/environment/aglEnvObjMgr.h
@@ -258,6 +260,7 @@ add_library(agl OBJECT
   src/effect/aglFxRadialBlurContext.cpp
   src/effect/aglFxVolumeMask.cpp
   src/eft/aglefStar.cpp
+  src/environment/aglCubeMapMgr.cpp
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjBuffer.cpp
   src/environment/aglEnvObjMgr.cpp
