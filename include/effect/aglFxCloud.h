@@ -34,7 +34,7 @@ namespace fx {
 /// Procedural cloud rendering.
 class Cloud : public sead::hostio::Node, public agl::utl::IParameterIO {
 public:
-    /// A single vertex of the cloud dome. The dome is drawn as a triangle strip and only stores
+    /// A single vertex of the cloud dome. The dome is drawn as a triangle list and only stores
     /// positions; the noise and shading are computed in the shader.
     struct Vertex {
         sead::Vector3f mPosition;  // 0x0
@@ -56,17 +56,23 @@ public:
         agl::TextureData mTextureData;              // 0xe38
         agl::RenderBuffer mRenderBuffer;            // 0xf60
         agl::RenderTargetColor mRenderTargetColor;  // 0xfc8
-        void* _1140;                                // 0x1140
-        s32 _1148;                                  // 0x1148
+        sead::Vector3f mPosition;                   // 0x1140
         bool mIsReady;                              // 0x114c
     };
 
     Cloud();
     ~Cloud() override;
 
+    void initialize(s32 contextNum, sead::Heap* heap);
     void freeSunOccRenderTexture() const;
 
 private:
+    void initVertex_(s32 numAround, s32 numHeight, sead::Heap* heap);
+    void initIndex_(s32 numAround, s32 numHeight, sead::Heap* heap);
+    void initVertexSunOcc_(u32 size, sead::Heap* heap);
+    void initIndexSunOcc_(u32 size, sead::Heap* heap);
+    void allocSunOccRenderTexture(sead::Heap* heap);
+
     /// A registered cloud texture: its name and the sampler that was bound to it.
     struct Texture {
         sead::SafeString mName;                // 0x0
