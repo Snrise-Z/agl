@@ -67,6 +67,12 @@ public:
     class CompressToWork;
 
     TextureData();
+    /// Copies the whole texture description. The NVN texture is copied with its own copy
+    /// constructor so its reference count is updated.
+    TextureData(const TextureData& other)
+        : mImageAddr(other.mImageAddr), mMipAddr(other.mMipAddr), mSurface(other.mSurface),
+          mTextureFormat(other.mTextureFormat), mMipLevelNumMax(other.mMipLevelNumMax),
+          mTexture(other.mTexture), mDebugLabel(other.mDebugLabel) {}
     ~TextureData() { mTexture.~NVNtexture_(); }
 
     /// Copies the whole texture description. The assignment operator is not generated implicitly

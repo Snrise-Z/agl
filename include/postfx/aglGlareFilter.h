@@ -3,6 +3,7 @@
 #include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
 #include <gfx/seadColor.h>
+#include <gfx/seadGraphicsContext.h>
 #include <gfx/seadViewport.h>
 #include <hostio/seadHostIONode.h>
 #include <math/seadVector.h>
@@ -13,6 +14,7 @@
 #include "common/aglRenderBuffer.h"
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureData.h"
+#include "detail/aglUniformBlock.h"
 #include "utility/aglContextParameterBuffer.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglParameter.h"
@@ -25,6 +27,7 @@ class Heap;
 namespace agl {
 
 class DrawContext;
+class ShaderProgram;
 
 namespace pfx {
 
@@ -47,6 +50,8 @@ private:
     utl::Parameter<sead::Color4f> mLagColor;         // 0x108
     utl::Parameter<s32> mAnamorphicSpikeIdx;         // 0x130
     utl::Parameter<sead::Color4f> mAnamorphicColor;  // 0x150
+
+    friend class GlareFilter;
 };
 
 static_assert(sizeof(GlareFilterParameter) == 0x178);
@@ -68,12 +73,23 @@ public:
         mutable sead::Viewport mViewport;                       // 0x4d0
         mutable u32 mWidth = 0;                                 // 0x4f8
         mutable u32 mHeight = 0;                                // 0x4fc
-        const char* mName = "";                                 // 0x500
+        mutable const char* mName = "";                         // 0x500
         mutable const TextureData* mPrevTextureData = nullptr;  // 0x508
         mutable bool mIsValid = false;                          // 0x510
         mutable bool mIsDepth = false;                          // 0x511
         mutable bool mIsReduce = false;                         // 0x512
     };
+
+    /// One glare source, i.e. one light that is drawn as a glare pattern into the seed buffer.
+    struct GlareSeed {
+        /// The uniform block of every view the seed is uploaded to.
+        sead::Buffer<UniformBlock> mUniformBlocks;  // 0x00
+        u8 _10[0x20];                               // 0x10
+        /// The pattern the seed is drawn with; 0 is drawn as a quad, 1 as a sphere.
+        s32 mGlareShape;  // 0x30
+        u8 _34[0x1c];     // 0x34
+    };
+    KSYS_CHECK_SIZE_NX150(GlareSeed, 0x50);
 
     /// One view's worth of glare render targets.
     class Context : public cull::ViewFrustumCulling {
@@ -104,6 +120,8 @@ public:
         Tex mTexMerge;                     // 0xc80
         Tex mTexWork;                      // 0x1198
         Tex mTexDepth;                     // 0x16b0
+
+        friend class GlareFilter;
     };
 
     GlareFilter();
@@ -117,6 +135,33 @@ public:
     /// Empty in the original; the frustum data is uploaded per view.
     void calcGPU() const;
 
+    /// Draws the glare of one view into its glare buffers. texture_data is the depth texture of
+    /// the scene the glare is composed against, or nullptr to render against render_buffer's own
+    /// depth target.
+    void drawToGlareBuffer(DrawContext* draw_context, s32 view_index,
+                           const RenderBuffer& render_buffer, const sead::Viewport& viewport,
+                           const TextureData* texture_data) const;
+
+    /// Releases the glare buffer of the given view.
+    void releaseGlareBuffer(s32 view_index) const;
+
+private:
+    /// Blurs src into dst with the blur shader variation the given quality, the two boolean
+    /// switches and the tint select. offset_scale is a shader parameter and a quality of -1
+    /// selects the highest one.
+    void drawBlur_(DrawContext* draw_context, const Tex& dst, const Tex& src, f32 offset_scale,
+                   s32 quality, bool a, const sead::Color4f& color, bool b) const;
+    /// Draws src into the depth target of dst with the depth pass shader.
+    void drawDepth_(DrawContext* draw_context, const Tex& dst, const Tex& src) const;
+    /// Clears tex to the given colour.
+    void drawClear_(DrawContext* draw_context, const Tex& tex, const sead::Color4f& color) const;
+    /// Draws the seeds of one view into the seed buffer tex.
+    void drawSeed_(DrawContext* draw_context, s32 view_index, const Tex& tex) const;
+    /// Draws the anamorphic smear of one view into the glare buffer of its context.
+    void drawAnamorphic_(DrawContext* draw_context, s32 view_index, const Context& context,
+                         const sead::Color4f& color, bool) const;
+
+public:
     sead::Buffer<Context> mContexts;                         // 0x1a8
     sead::Buffer<GlareFilterParameter*> mContextParameters;  // 0x1b8
     sead::Buffer<GlareFilterParameter> mParameterBuffer;     // 0x1c8
@@ -129,7 +174,29 @@ public:
     /// Whether the effect is applied at all; the calc and draw paths return early while it is
     /// clear.
     utl::Parameter<bool> mEnable;  // 0x3b0
+
+    u8 _3d0[0x18];  // 0x3d0
+
+    /// The glare sources; gsys fills the first mGlareNum entries.
+    sead::Buffer<GlareSeed> mSeeds;  // 0x3e8
+    /// The number of glare sources in mSeeds that are drawn.
+    s32 mGlareNum;  // 0x3f8
+
+    // NOTE: sead::GraphicsContext is 0x78 bytes in this tree while the original's is 0x74, so the
+    // second and third contexts sit four and eight bytes further along than in the original
+    // binary. The offsets below are the ones this tree compiles to; the original binary's offset
+    // follows in parentheses.
+
+    /// The graphics state the depth pass is drawn with.
+    sead::GraphicsContext mDepthGraphicsContext;  // 0x3fc
+    /// The graphics state the clears and the lag blur are drawn with.
+    sead::GraphicsContext mClearGraphicsContext;  // 0x474 (original: 0x470)
+    /// The graphics state the accumulation blur is drawn with.
+    sead::GraphicsContext mBlurGraphicsContext;  // 0x4ec (original: 0x4e4)
 };
+
+static_assert(offsetof(GlareFilter, mSeeds) == 0x3e8);
+static_assert(offsetof(GlareFilter, mDepthGraphicsContext) == 0x3fc);
 
 }  // namespace pfx
 }  // namespace agl

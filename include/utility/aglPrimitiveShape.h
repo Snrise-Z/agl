@@ -66,6 +66,11 @@ public:
         return mCircleIdxStream[static_cast<s32>(quality)][static_cast<s32>(draw_type)];
     }
 
+    /// The index stream that draws the sphere primitive at the given level of detail.
+    const IndexStream& getSphereIdxStream(Quality quality, DrawType draw_type) const {
+        return mSphereIdxStream[static_cast<s32>(quality)][static_cast<s32>(draw_type)];
+    }
+
 private:
     void setUpStreamQuad_(sead::Heap* heap);
     void setUpStreamQuadTriangle_(sead::Heap* heap);

@@ -91,6 +91,11 @@ public:
     /// Returns whether the target has a hierarchical Z buffer.
     bool hasHiZBuffer() const { return mHiZAddr.isValid(); }
 
+    /// The array slice the texture view of the render target points at.
+    u32 getArraySlice() const { return mArraySlice; }
+    /// The mip level the texture view of the render target points at.
+    u32 getMipLevel() const { return mMipLevel; }
+
     /// Selects the array slice the texture view of the render target points at.
     void setArraySlice(u32 array_slice) {
         if (mArraySlice != array_slice) {
