@@ -11,6 +11,10 @@ namespace sead {
 class Heap;
 }
 
+namespace agl::env {
+class EnvObjMgr;
+}
+
 namespace agl::utl {
 
 class INamedObj;
@@ -28,6 +32,7 @@ public:
 
     private:
         friend class INamedObjMgr;
+        friend class agl::env::EnvObjMgr;
 
         INamedObjMgr* mpMgr = nullptr;        // 0x08
         s32 mIndex;                           // 0x10
@@ -58,7 +63,7 @@ public:
     virtual const sead::SafeString& getSaveFilePath() const;
     virtual void listenPropertyEventFromGroup(GroupEventType event_type, Group* group);
 
-private:
+protected:
     // Bit 0: the group and index lists must be constructed by updateList().
     static constexpr u16 cFlagNeedsUpdate = 1;
 

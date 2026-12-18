@@ -260,6 +260,7 @@ add_library(agl OBJECT
   src/eft/aglefStar.cpp
   src/environment/aglEnvObj.cpp
   src/environment/aglEnvObjBuffer.cpp
+  src/environment/aglEnvObjMgr.cpp
   src/environment/aglEnvObjSetMgr.cpp
   src/fctr/aglFrameRateControlBuffer.cpp
   src/fctr/aglGPUStressChecker.cpp

@@ -52,7 +52,7 @@ public:
         return mObjects.getBufferPtr()[range.begin + index];
     }
 
-private:
+protected:
     // The range of objects of one type inside mObjects, built by allocBuffer.
     struct TypeRange {
         u16 begin;  // 0x00
