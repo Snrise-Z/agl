@@ -48,6 +48,12 @@ public:
     bool isValid() const { return mMemoryPool != nullptr; }
     GPUMemBlockBase* getMemoryBlock() const { return mMemoryBlock; }
 
+    bool operator==(const GPUMemAddrBase& other) const {
+        return mMemoryPool == other.mMemoryPool && mAlignmentAddr == other.mAlignmentAddr &&
+               mMemoryBlock == other.mMemoryBlock;
+    }
+    bool operator!=(const GPUMemAddrBase& other) const { return !operator==(other); }
+
     GPUMemVoidAddr getVoidAddr() const {
         return {mMemoryPool, static_cast<u32>(mAlignmentAddr), reinterpret_cast<u64>(mMemoryBlock)};
     }

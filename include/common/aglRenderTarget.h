@@ -80,6 +80,17 @@ public:
         mTextureView = target.mTextureView;
     }
 
+    /// Replaces the hierarchical Z buffer of the target and marks it as changed.
+    void setHiZBuffer(const GPUMemAddrBase& hi_z_addr) {
+        if (mHiZAddr != hi_z_addr) {
+            mHiZAddr = hi_z_addr;
+            mFlags.fetchOr(cFlagHiZBuffer);
+        }
+    }
+
+    /// Returns whether the target has a hierarchical Z buffer.
+    bool hasHiZBuffer() const { return mHiZAddr.isValid(); }
+
     /// Selects the array slice the texture view of the render target points at.
     void setArraySlice(u32 array_slice) {
         if (mArraySlice != array_slice) {
