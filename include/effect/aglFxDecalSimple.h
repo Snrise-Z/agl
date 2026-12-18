@@ -3,6 +3,7 @@
 #include <basis/seadTypes.h>
 #include <gfx/seadColor.h>
 #include <hostio/seadHostIONode.h>
+#include <math/seadMatrix.h>
 #include <math/seadVector.h>
 
 #include "KingSystem/Graphics/aglDebugTexturePage.h"
@@ -16,6 +17,10 @@
 #include "effect/aglFxDecalBase.h"
 #include "utility/aglParameterIO.h"
 
+namespace sead {
+class Heap;
+}
+
 namespace agl::fx {
 
 /// Simple planar decals projected onto geometry.
@@ -28,6 +33,19 @@ public:
     DecalSimple();
     ~DecalSimple() override;
 
+    void initialize(s32 primNumMax, bool isAo, sead::Heap* heap);
+    void clearAllPrim();
+    void calc();
+    void addPrim(const sead::Vector3f& pos, const sead::Vector3f& angle, const sead::Vector3f& size,
+                 sead::Color4f color, s32 texture_index, f32 alpha, bool isAo);
+    void calcGPU(s32 index, const sead::Matrix34f& mtx34, const sead::Matrix44f& mtx44, f32 a,
+                 f32 b, f32 c, f32 d) const;
+    void draw(DrawContext* draw_context, s32 index, const RenderTargetDepth& depth,
+              const TextureSampler& sampler, DecalDrawer::cResolutionMode mode) const override;
+
+    /// The sampler the decal reads its texture from.
+    agl::TextureSampler& getTextureSampler() { return mTextureSampler; }
+
 protected:
     // The layout is taken from the constructor and the destructor of the class; only the members
     // in the gaps left below (_438 and _d70) are still unknown.
@@ -35,7 +53,14 @@ protected:
     /* 0x1e8 */ agl::UniformBlock* mUniformBlocks;
     /* 0x1f0 */ u32 mFlags;
     /* 0x1f8 */ agl::utl::DebugTexturePage mDebugTexturePage;
-    /* 0x438 */ u8 _438[0x468 - 0x438];
+    /* 0x438 */ u8 _438[0x460 - 0x438];
+
+public:
+    /// Whether the decal texture has a single (red) channel.
+    /* 0x460 */ s32 mIsR8Format;
+
+protected:
+    /* 0x464 */ u8 _464[0x468 - 0x464];
     /* 0x468 */ agl::GPUMemBlock<PrimMat> mPrimMemBlocks[2];
     /* 0x4d8 */ agl::VertexBuffer mPrimVertexBuffers[2];
     /* 0x718 */ agl::VertexAttribute mPrimVertexAttributes[2];

@@ -28,6 +28,10 @@ namespace utl {
 class PrimitiveTexture;
 }  // namespace utl
 
+namespace fx {
+class DecalAoMgr;
+}  // namespace fx
+
 namespace lght {
 class LocalLightMapObj;
 class LocalReflection;
@@ -60,6 +64,7 @@ class TextureData {
     friend class lght::LocalLightMapObj;
     friend class TextureTileConverter;
     friend class lght::LocalReflection;
+    friend class fx::DecalAoMgr;
 
 public:
     /// The GPU objects a BC compression pass draws with. Defined in
