@@ -76,11 +76,35 @@ private:
     static void setupIdxStreamCircle_(IndexStream* stream, GPUMemAddr<T> addr, u32 sliceNum,
                                       DrawType drawType, Quality quality);
 
+    static u32 calcIdxArrayNumSphere_(u32 sliceNum, u32 stackNum, DrawType drawType,
+                                      Quality quality);
+    static void setupVtxBufferSphere(VertexBuffer* buffer, GPUMemAddr<Vertex> addr, u32 sliceNum,
+                                     u32 stackNum);
+    template <typename T>
+    static void setupIdxStreamSphere_(IndexStream* stream, GPUMemAddr<T> addr, u32 sliceNum,
+                                      u32 stackNum, DrawType drawType, Quality quality);
+
+    static u32 calcIdxArrayNumHemisphere_(u32 sliceNum, u32 stackNum, DrawType drawType,
+                                          Quality quality);
+    static void setupVtxBufferHemisphere(VertexBuffer* buffer, GPUMemAddr<Vertex> addr,
+                                         u32 sliceNum, u32 stackNum);
+    template <typename T>
+    static void setupIdxStreamHemisphere_(IndexStream* stream, GPUMemAddr<T> addr, u32 sliceNum,
+                                          u32 stackNum, DrawType drawType, Quality quality);
+
+    static void setupVtxBufferCylinder(VertexBuffer* buffer, GPUMemAddr<Vertex> addr, u32 sliceNum,
+                                       u32 stackNum);
+    template <typename T>
+    static void setupIdxStreamCylinder_(IndexStream* stream, GPUMemAddr<T> addr, u32 sliceNum,
+                                        u32 stackNum, DrawType drawType, Quality quality);
+
     // Each primitive owns the GPU memory block the vertices are generated in, the vertex buffer
     // that describes them and, for every way the primitive can be drawn, an index GPU memory
-    // block together with the index stream that draws it. The variants are ordered by quality
-    // level first and draw type second; the primitives that are not tessellated (quad, quad
-    // triangle, cube and pyramid) have no quality level and are only generated solid or wired.
+    // block together with the index stream that draws it. The circle, sphere and hemisphere store
+    // one variant per quality level and draw type, indexed [quality][drawType], while the other
+    // tessellated primitives only generate the solid and the wired variant, indexed
+    // [drawType][quality]. The primitives that are not tessellated (quad, quad triangle, cube and
+    // pyramid) have no quality level and are only generated solid or wired.
 
     GPUMemBlock<Vertex> mQuadVtxMemBlock;  // 0x28
     GPUMemBlock<u16> mQuadIdxMemBlock[2];  // 0x60
@@ -118,24 +142,24 @@ private:
     IndexStream mHemisphereIdxStream[3][3];         // 0x1af8
 
     GPUMemBlock<Vertex> mCylinderVtxMemBlock;     // 0x1e58
-    GPUMemBlock<u16> mCylinderIdxMemBlock[3][2];  // 0x1e90
+    GPUMemBlock<u16> mCylinderIdxMemBlock[2][3];  // 0x1e90
     VertexBuffer mCylinderVtxBuffer;              // 0x1fe0
-    IndexStream mCylinderIdxStream[3][2];         // 0x2100
+    IndexStream mCylinderIdxStream[2][3];         // 0x2100
 
     GPUMemBlock<Vertex> mCapsuleVtxMemBlock;     // 0x2340
-    GPUMemBlock<u16> mCapsuleIdxMemBlock[3][2];  // 0x2378
+    GPUMemBlock<u16> mCapsuleIdxMemBlock[2][3];  // 0x2378
     VertexBuffer mCapsuleVtxBuffer;              // 0x24c8
-    IndexStream mCapsuleIdxStream[3][2];         // 0x25e8
+    IndexStream mCapsuleIdxStream[2][3];         // 0x25e8
 
     GPUMemBlock<Vertex> mConeVtxMemBlock;     // 0x2828
-    GPUMemBlock<u16> mConeIdxMemBlock[3][2];  // 0x2860
+    GPUMemBlock<u16> mConeIdxMemBlock[2][3];  // 0x2860
     VertexBuffer mConeVtxBuffer;              // 0x29b0
-    IndexStream mConeIdxStream[3][2];         // 0x2ad0
+    IndexStream mConeIdxStream[2][3];         // 0x2ad0
 
     GPUMemBlock<Vertex> mTorusVtxMemBlock;     // 0x2d10
-    GPUMemBlock<u16> mTorusIdxMemBlock[3][2];  // 0x2d48
+    GPUMemBlock<u16> mTorusIdxMemBlock[2][3];  // 0x2d48
     VertexBuffer mTorusVtxBuffer;              // 0x2e98
-    IndexStream mTorusIdxStream[3][2];         // 0x2fb8
+    IndexStream mTorusIdxStream[2][3];         // 0x2fb8
 };
 static_assert(sizeof(PrimitiveShape) == 0x31f8);
 

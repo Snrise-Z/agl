@@ -277,4 +277,135 @@ void PrimitiveShape::setUpStreamCircle_(u32 sliceNum, sead::Heap* heap) {
     }
 }
 
+// The sphere is made of stackNum rings of sliceNum vertices plus the two pole vertices that the
+// vertex buffer keeps in front of them.
+// NON_MATCHING: identical logic; the compiler gives every temporary GPU memory address object its
+// own stack slot instead of reusing one slot for all three variants, and it keeps the address of
+// the memory block and of the index stream of a variant in a pointer that it advances with the
+// quality loop instead of deriving it from the loop index, so the frame is larger and the values
+// live across the calls are allocated differently.
+void PrimitiveShape::setUpStreamSphere_(u32 sliceNum, u32 stackNum, sead::Heap* heap) {
+    mSphereVtxMemBlock.allocBuffer_(sizeof(Vertex) * (sliceNum * stackNum + 2), heap, 8,
+                                    MemoryAttribute::Default);
+    GPUMemAddr<Vertex> vtxAddr(mSphereVtxMemBlock, 0);
+    setupVtxBufferSphere(&mSphereVtxBuffer, vtxAddr, sliceNum, stackNum);
+
+    for (u32 quality = 0; quality < 3; quality++) {
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = calcIdxArrayNumSphere_(sliceNum, stackNum, DrawType::Solid, q);
+        mSphereIdxMemBlock[quality][0].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                    MemoryAttribute::Default);
+        GPUMemAddr<u16> solidAddr(mSphereIdxMemBlock[quality][0], 0);
+        setupIdxStreamSphere_(&mSphereIdxStream[quality][0], solidAddr, sliceNum, stackNum,
+                              DrawType::Solid, q);
+
+        idxNum = calcIdxArrayNumSphere_(sliceNum, stackNum, DrawType::Wired, q);
+        mSphereIdxMemBlock[quality][1].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                    MemoryAttribute::Default);
+        GPUMemAddr<u16> wiredAddr(mSphereIdxMemBlock[quality][1], 0);
+        setupIdxStreamSphere_(&mSphereIdxStream[quality][1], wiredAddr, sliceNum, stackNum,
+                              DrawType::Wired, q);
+
+        idxNum = calcIdxArrayNumSphere_(sliceNum, stackNum, DrawType::Points, q);
+        mSphereIdxMemBlock[quality][2].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                    MemoryAttribute::Default);
+        GPUMemAddr<u16> pointsAddr(mSphereIdxMemBlock[quality][2], 0);
+        setupIdxStreamSphere_(&mSphereIdxStream[quality][2], pointsAddr, sliceNum, stackNum,
+                              DrawType::Points, q);
+    }
+}
+
+// The hemisphere is the upper half of a sphere: (stackNum / 2 + 1) rings of sliceNum vertices and
+// the single pole vertex the vertex buffer keeps in front of them.
+// NON_MATCHING: identical logic; the compiler gives every temporary GPU memory address object its
+// own stack slot instead of reusing one slot for all three variants, and it keeps the address of
+// the memory block and of the index stream of a variant in a pointer that it advances with the
+// quality loop instead of deriving it from the loop index, so the frame is larger and the values
+// live across the calls are allocated differently.
+void PrimitiveShape::setUpStreamHemisphere_(u32 sliceNum, u32 stackNum, sead::Heap* heap) {
+    mHemisphereVtxMemBlock.allocBuffer_(sizeof(Vertex) * (sliceNum * ((stackNum >> 1) + 1) + 1),
+                                        heap, 8, MemoryAttribute::Default);
+    GPUMemAddr<Vertex> vtxAddr(mHemisphereVtxMemBlock, 0);
+    setupVtxBufferHemisphere(&mHemisphereVtxBuffer, vtxAddr, sliceNum, stackNum);
+
+    for (u32 quality = 0; quality < 3; quality++) {
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = calcIdxArrayNumHemisphere_(sliceNum, stackNum, DrawType::Solid, q);
+        mHemisphereIdxMemBlock[quality][0].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                        MemoryAttribute::Default);
+        GPUMemAddr<u16> solidAddr(mHemisphereIdxMemBlock[quality][0], 0);
+        setupIdxStreamHemisphere_(&mHemisphereIdxStream[quality][0], solidAddr, sliceNum, stackNum,
+                                  DrawType::Solid, q);
+
+        idxNum = calcIdxArrayNumHemisphere_(sliceNum, stackNum, DrawType::Wired, q);
+        mHemisphereIdxMemBlock[quality][1].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                        MemoryAttribute::Default);
+        GPUMemAddr<u16> wiredAddr(mHemisphereIdxMemBlock[quality][1], 0);
+        setupIdxStreamHemisphere_(&mHemisphereIdxStream[quality][1], wiredAddr, sliceNum, stackNum,
+                                  DrawType::Wired, q);
+
+        idxNum = calcIdxArrayNumHemisphere_(sliceNum, stackNum, DrawType::Points, q);
+        mHemisphereIdxMemBlock[quality][2].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                        MemoryAttribute::Default);
+        GPUMemAddr<u16> pointsAddr(mHemisphereIdxMemBlock[quality][2], 0);
+        setupIdxStreamHemisphere_(&mHemisphereIdxStream[quality][2], pointsAddr, sliceNum, stackNum,
+                                  DrawType::Points, q);
+    }
+}
+
+// The cylinder is made of a bottom cap, the side and a top cap. Both caps fan around a centre
+// vertex and therefore draw three indices per slice, the side draws two triangles, i.e. six
+// indices, per slice. The wired stream draws the lines between the rings of the side and the ring
+// lines of the caps.
+// NON_MATCHING: identical logic; the compiler fully unrolls the loop over the quality levels of
+// the wired variants, which the original keeps as a loop whose step is derived from the loop
+// index, so the index counting loops of those variants run with a known step and are unrolled as
+// well. The temporary GPU memory address objects also end up in different stack slots.
+void PrimitiveShape::setUpStreamCylinder_(u32 sliceNum, u32 stackNum, sead::Heap* heap) {
+    mCylinderVtxMemBlock.allocBuffer_(sizeof(Vertex) * (sliceNum * (stackNum + 3) + 2), heap, 8,
+                                      MemoryAttribute::Default);
+    GPUMemAddr<Vertex> vtxAddr(mCylinderVtxMemBlock, 0);
+    setupVtxBufferCylinder(&mCylinderVtxBuffer, vtxAddr, sliceNum, stackNum);
+
+    for (u32 quality = 0; quality < 3; quality++) {
+        const u32 step = 1 << quality;
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = 0;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 3;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 6;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 3;
+
+        mCylinderIdxMemBlock[0][quality].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                      MemoryAttribute::Default);
+        GPUMemAddr<u16> solidAddr(mCylinderIdxMemBlock[0][quality], 0);
+        setupIdxStreamCylinder_(&mCylinderIdxStream[0][quality], solidAddr, sliceNum, stackNum,
+                                DrawType::Solid, q);
+    }
+
+    for (u32 quality = 0; quality < 3; quality++) {
+        const u32 step = 1 << quality;
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = 0;
+        for (u32 stack = 1; stack <= stackNum + 1; stack += step) {
+            for (u32 slice = 0; slice < sliceNum; slice += step)
+                idxNum += 2;
+        }
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 6;
+
+        mCylinderIdxMemBlock[1][quality].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                      MemoryAttribute::Default);
+        GPUMemAddr<u16> wiredAddr(mCylinderIdxMemBlock[1][quality], 0);
+        setupIdxStreamCylinder_(&mCylinderIdxStream[1][quality], wiredAddr, sliceNum, stackNum,
+                                DrawType::Wired, q);
+    }
+}
+
 }  // namespace agl::utl
