@@ -107,8 +107,11 @@ private:
     agl::TextureSampler mSubTextureSampler;         // 0x13f0
     agl::TextureSampler mSubTextureSamplerBlend;    // 0x1560
 
-    u8 _16d0[0x8];       // 0x16d0
-    void* mPointers[6];  // 0x16d8 (cleared by Cloud)
+    f32 mSyncedSunPosX;  // 0x16d0, written by Cloud::setSunDir()
+    f32 mSyncedSunPosY;  // 0x16d4
+
+    /// Six extra values the cloud shader receives as floats. Only reset to zero by the game.
+    f64 mExtraShaderValue[6];  // 0x16d8
 };
 
 KSYS_CHECK_SIZE_NX150(CloudParam, 0x1708);

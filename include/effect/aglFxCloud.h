@@ -8,6 +8,7 @@
 #include <prim/seadSafeString.h>
 #include "KingSystem/Graphics/aglDebugTexturePage.h"
 #include "KingSystem/Graphics/aglIndexStream.h"
+#include "KingSystem/Graphics/aglTextureSampler.h"
 #include "KingSystem/Graphics/aglUniformBlock.h"
 #include "KingSystem/Graphics/aglVertexAttribute.h"
 #include "KingSystem/Graphics/aglVertexBuffer.h"
@@ -65,6 +66,9 @@ public:
 
     void initialize(s32 contextNum, sead::Heap* heap);
     void freeSunOccRenderTexture() const;
+    void updateViewGPU(s32 view_index, const sead::Matrix34f& view_mtx,
+                       const sead::Matrix44f& proj_mtx, f32 near, f32 far, bool flag,
+                       s32 block_index);
 
 private:
     void initVertex_(s32 numAround, s32 numHeight, sead::Heap* heap);
@@ -73,11 +77,57 @@ private:
     void initIndexSunOcc_(u32 size, sead::Heap* heap);
     void allocSunOccRenderTexture(sead::Heap* heap);
 
+    /// The context of the given view, or the first context when the view does not have one.
+    Context& getContext_(s32 view_index) const {
+        Context* context = &mpContexts[view_index];
+        if (static_cast<u32>(view_index) >= static_cast<u32>(mContextNum))
+            context = mpContexts;
+        return *context;
+    }
+
+    /// Writes a scalar element of a cloud parameter uniform block.
+    static void setParam_(UniformBlock& block, s32 elem_index, f32 value) {
+        block.setData_(block.mGpuAddr, elem_index, &value, 0, 1);
+    }
+
+    static void setParam_(UniformBlock& block, s32 elem_index, s32 value) {
+        block.setData_(block.mGpuAddr, elem_index, &value, 0, 1);
+    }
+
+    /// Writes a vector element of a cloud parameter uniform block.
+    template <typename T>
+    static void setParam_(UniformBlock& block, s32 elem_index, const T& value) {
+        block.setData_(block.mGpuAddr, elem_index, &value, 0, 1);
+    }
+
+    /// Flushes the CPU cache of the view of a uniform block that was just written.
+    static void flushUniformBlock_(const UniformBlock& block) {
+        GPUMemAddrBase addr(block.mMemAddr, block.mViewStride * block.mViewIndex * block.mStride);
+        addr.flushCPUCache(block.mSize);
+    }
+
     /// A registered cloud texture: its name and the sampler that was bound to it.
     struct Texture {
         sead::SafeString mName;                // 0x0
         const agl::TextureSampler* mpSampler;  // 0x10
     };
+
+    /// The cloud texture registered at the given slot; a slot at the end of the registered
+    /// textures wraps around to the first one.
+    const Texture& getCloudTexture_(s32 index) const {
+        u32 tex_index = 0;
+        if (static_cast<u32>(index) < static_cast<u32>(mCloudTextureNum - 1))
+            tex_index = static_cast<u32>(index);
+        return mCloudTexture[tex_index];
+    }
+
+    /// Copies the texture of the registered cloud texture into texture_data and binds it to the
+    /// sampler.
+    void bindCloudTexture_(s32 tex_no, TextureData& texture_data, TextureSampler& sampler) const {
+        const TextureSampler* registered = getCloudTexture_(tex_no).mpSampler;
+        texture_data = registered->getTextureData();
+        sampler.applyTextureData(registered->getTextureData());
+    }
 
     agl::utl::DebugTexturePage mDebugTexturePage;  // 0x1d8
     agl::utl::ParameterObj mParameterObj;          // 0x418
@@ -129,9 +179,11 @@ private:
     bool mIsSunOccEnable = false;             // 0x7734
     bool mIsSubTexEnable = false;             // 0x7735
     void* mpSubTex = nullptr;                 // 0x7738
-    sead::Vector2f mCloudScrollSpeed;         // 0x7740
-    sead::Vector2f mCloudScrollValue = {};    // 0x7748
-    s32 mNoiseTime = 0;                       // 0x7750
+    /// Factor applied to the sky scale of a cloud layer: the first value defines how far the dome
+    /// reaches for the far clip test, the second one scales the dome itself.
+    sead::Vector2f mSkyScaleFactor;         // 0x7740
+    sead::Vector2f mCloudScrollValue = {};  // 0x7748
+    s32 mNoiseTime = 0;                     // 0x7750
 };
 
 KSYS_CHECK_SIZE_NX150(Cloud, 0x7758);

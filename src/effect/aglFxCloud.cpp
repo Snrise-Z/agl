@@ -26,13 +26,13 @@ Cloud::Cloud()
     addObj(&mCloudParam[2].mParameterObj, "CloudParam2");
 
     mReduceBufferScale = sead::Vector2f(0.5f, 0.5f);
-    mCloudScrollSpeed.set(1.0f, 1.0f);
+    mSkyScaleFactor.set(1.0f, 1.0f);
     mCloudDrawParam = 0;
     mIsCloudTextureValid = false;
 
     for (s32 i = 0; i < 3; ++i)
         for (s32 j = 0; j < 6; ++j)
-            mCloudParam[i].mPointers[j] = nullptr;
+            mCloudParam[i].mExtraShaderValue[j] = 0.0;
 
     mCloudTextureNum = 0;
     mSunOccTexScale = mSunOccBufSize.ref();
@@ -340,6 +340,170 @@ void Cloud::initVertexSunOcc_(u32 size, sead::Heap* heap) {
     mSunOccVertexAttribute.create(1, heap);
     mSunOccVertexAttribute.setVertexStream(0, &mSunOccVertexBuffer, 0);
     mSunOccVertexAttribute.setUp();
+}
+
+// NON_MATCHING: the same uniforms, values and order; the original assembles the dome matrix of
+// each layer as the product of a translation and a scale matrix, and the compiler schedules the
+// matrix products and the parameter copies differently throughout and lays the transient values
+// out in a different stack frame. Codegen only.
+//
+// Uploads the per-view cloud uniforms. Every cloud layer owns two uniform blocks in the context of
+// the view: one with the matrices the dome is drawn with, and one with the shading parameters of
+// the layer. `block_index` selects which of the eight matrix blocks of a layer is written and
+// `flag` selects whether the cloud colour of the layer is scaled.
+void Cloud::updateViewGPU(s32 view_index, const sead::Matrix34f& view_mtx,
+                          const sead::Matrix44f& proj_mtx, f32 near, f32 far, bool flag,
+                          s32 block_index) {
+    Context& context = getContext_(view_index);
+    if (!context.mIsReady)
+        return;
+
+    const f32 depth_range = far - near;
+
+    for (s32 i = 0; i < 3; ++i) {
+        CloudParam& param = mCloudParam[i];
+
+        sead::Matrix44f proj = proj_mtx;
+
+        const f32 sky_scale = param.mSkyScale.ref();
+        const f32 sky_distance = sky_scale * mSkyScaleFactor.x;
+        if (mIsDisableFarClip.ref() && far < sky_distance) {
+            // Push the far plane to infinity so the dome is never clipped away.
+            proj.m[2][2] = -(sky_distance + near) / (sky_distance - near);
+            proj.m[2][3] = -2.0f * sky_distance * near / (sky_distance - near);
+        }
+
+        // The dome is centred on the view position; its radius follows the sky scale and its
+        // height the sky height of the layer.
+        const f32 dome_radius = sky_scale * mSkyScaleFactor.y;
+        const f32 dome_height = param.mSkyHeight.ref() * mSkyScaleFactor.y;
+
+        const sead::Vector3f& pos = context.mPosition;
+        const sead::Matrix44f dome(dome_radius, 0.0f, 0.0f, pos.x, 0.0f, dome_height, 0.0f, pos.y,
+                                   0.0f, 0.0f, dome_radius, pos.z, 0.0f, 0.0f, 0.0f, 1.0f);
+
+        const sead::Matrix44f view(view_mtx);
+
+        sead::Matrix44f proj_view;
+        proj_view.setMul(proj, view);
+
+        sead::Matrix44f mvp;
+        mvp.setMul(proj_view, dome);
+
+        sead::Matrix44f model_view;
+        model_view.setMul(view, dome);
+
+        UniformBlock& matrix_block = context.mUniformBlock[i * 8 + block_index];
+        matrix_block.setData_(matrix_block.mGpuAddr, 0, &mvp, 0, 4);
+        matrix_block.setData_(matrix_block.mGpuAddr, 1, &model_view, 0, 4);
+        matrix_block.setData_(matrix_block.mGpuAddr, 2, &proj, 0, 4);
+        setParam_(matrix_block, 3, mNoiseTime);
+        flushUniformBlock_(matrix_block);
+
+        UniformBlock& param_block = context.mUniformBlock[24 + i];
+
+        // The alpha multiplier is stretched so that the cloud never becomes fully opaque.
+        const f32 alpha_threshold = param.mAlphaThreshold.ref();
+        f32 alpha_mul = param.mAlphaMul.ref();
+        if (alpha_threshold != 1.0f)
+            alpha_mul *= 1.0f / (1.0f - alpha_threshold);
+
+        setParam_(param_block, 0x00, mCloudDrawParam);
+        setParam_(param_block, 0x01, param.mDistotion.ref());
+        setParam_(param_block, 0x02, param.mDensity.ref());
+        setParam_(param_block, 0x03, static_cast<f32>(param.mExtraShaderValue[2]));
+        setParam_(param_block, 0x04, static_cast<f32>(param.mExtraShaderValue[3]));
+        setParam_(param_block, 0x05, static_cast<f32>(param.mExtraShaderValue[4]));
+        setParam_(param_block, 0x06, static_cast<f32>(param.mExtraShaderValue[5]));
+        setParam_(param_block, 0x07, param.mNoiseScale1.ref());
+        setParam_(param_block, 0x08, param.mNoiseScale2.ref());
+        setParam_(param_block, 0x09, param.mNoiseDensity1.ref());
+        setParam_(param_block, 0x0a, param.mNoiseDensity2.ref());
+        setParam_(param_block, 0x0b, param.mEmbossWidth.ref());
+        setParam_(param_block, 0x0c, param.mEmbossDensity.ref());
+        setParam_(param_block, 0x0d, param.mHilightPower.ref());
+        setParam_(param_block, 0x0e, param.mShadowPower.ref());
+        setParam_(param_block, 0x0f, param.mHighlightRange.ref());
+        setParam_(param_block, 0x10, param.mHighlightAmbient.ref());
+        setParam_(param_block, 0x11, alpha_mul);
+        setParam_(param_block, 0x12, alpha_threshold);
+        setParam_(param_block, 0x13, param.mBacklightPower.ref());
+        setParam_(param_block, 0x14, param.mBacklightRange.ref());
+        setParam_(param_block, 0x15, param.mBacklightParam0.ref());
+        setParam_(param_block, 0x16, param.mBacklightParam1.ref());
+        setParam_(param_block, 0x17, param.mBaseTexScale.ref());
+        setParam_(param_block, 0x18, static_cast<f32>(param.mExtraShaderValue[0]));
+        setParam_(param_block, 0x19, static_cast<f32>(param.mExtraShaderValue[1]));
+        if (mIsSyncSunPosition.ref()) {
+            setParam_(param_block, 0x1a, param.mSyncedSunPosX);
+            setParam_(param_block, 0x1b, param.mSyncedSunPosY);
+        } else {
+            setParam_(param_block, 0x1a, param.mSunPosX.ref());
+            setParam_(param_block, 0x1b, param.mSunPosY.ref());
+        }
+        setParam_(param_block, 0x1c, param.mFarUVPow.ref());
+        setParam_(param_block, 0x1d, param.mFarUVMul.ref());
+        setParam_(param_block, 0x1e, param.mFarDensityChgStart.ref());
+        setParam_(param_block, 0x1f, param.mFarDensityChgEnd.ref());
+        setParam_(param_block, 0x20, param.mFarDensityChgPower.ref());
+        setParam_(param_block, 0x21, param.mFarAlphaChgStart.ref());
+        setParam_(param_block, 0x22, param.mFarAlphaChgEnd.ref());
+        setParam_(param_block, 0x23, param.mFarAlphaChgPower.ref());
+        setParam_(param_block, 0x24, param.mPosDensityChgX.ref());
+        setParam_(param_block, 0x25, param.mPosDensityChgY.ref());
+        setParam_(param_block, 0x26, param.mPosDensityChgRange.ref());
+        setParam_(param_block, 0x27, param.mPosDensityChgPower.ref());
+        setParam_(param_block, 0x28, param.mCloudTexBlendRate.ref());
+        setParam_(param_block, 0x29, flag ? mCloudColorScale.ref() : 1.0f);
+        setParam_(param_block, 0x2a, 1.0f / mCloudColorScale.ref());
+        setParam_(param_block, 0x2b, param.mScatterHeight.ref());
+        setParam_(param_block, 0x2c, 1.0f - param.mScatterAmb.ref());
+        setParam_(param_block, 0x2d, param.mSunOccChkSize.ref());
+        setParam_(param_block, 0x2e, param.mFarDistotionChgStart.ref());
+        setParam_(param_block, 0x2f, param.mFarDistotionChgEnd.ref());
+        setParam_(param_block, 0x30, param.mFarDistotionChgPower.ref());
+        setParam_(param_block, 0x3d, param.mDarkSideNoiseParam.ref());
+        setParam_(param_block, 0x3e, param.mLightSideNoiseParam.ref());
+        setParam_(param_block, 0x3f, param.mDebugParam0.ref());
+        setParam_(param_block, 0x40, param.mDebugParam1.ref());
+        setParam_(param_block, 0x41, param.mDebugParam2.ref());
+        setParam_(param_block, 0x42, param.mDebugParam3.ref());
+        setParam_(param_block, 0x31, param.mBaseColor.ref() * param.mBaseColorIntensity.ref());
+        setParam_(param_block, 0x32,
+                  param.mHilightColor.ref() * param.mHilightColorIntensity.ref());
+        setParam_(param_block, 0x33, param.mShadowColor.ref() * param.mShadowColorIntensity.ref());
+        setParam_(param_block, 0x34, param.mBacklightColor.ref());
+        param_block.setData_(param_block.mGpuAddr, 0x35, &dome, 0, 4);
+        setParam_(param_block, 0x36, mFogColor.ref());
+
+        // The ranges the shader linearises the depth and blends the fog with.
+        const f32 fog_near = mFogNear.ref();
+        const f32 fog_range = mFogFar.ref() - fog_near;
+        const sead::Vector4f depth_param(1.0f / fog_range, fog_near * (1.0f / fog_range),
+                                         fog_near / depth_range, depth_range / fog_range);
+        setParam_(param_block, 0x37, depth_param);
+
+        const sead::Vector4f sky_attenuation(0.0f, mAttenuationForSky.ref(), 0.0f, 0.0f);
+        setParam_(param_block, 0x38, sky_attenuation);
+
+        setParam_(param_block, 0x39, mViewMatrix.m[0]);
+        setParam_(param_block, 0x3a, mViewMatrix.m[1]);
+        setParam_(param_block, 0x3b, mViewMatrix.m[2]);
+        setParam_(param_block, 0x3c, mViewMatrix.m[3]);
+
+        flushUniformBlock_(param_block);
+
+        if (mCloudTextureNum != 0) {
+            bindCloudTexture_(param.mBaseTextureNo.ref(), param.mBaseTextureData,
+                              param.mBaseTextureSampler);
+            bindCloudTexture_(param.mNoiseTextureNo.ref(), param.mBaseTextureDataBlend,
+                              param.mNoiseTextureSampler);
+            bindCloudTexture_(param.mBaseTextureNo_Blend.ref(), param.mNoiseTextureData,
+                              param.mNoiseTextureSamplerBlend);
+            bindCloudTexture_(param.mNoiseTextureNo_Blend.ref(), param.mNoiseTextureDataBlend,
+                              param.mSubTextureSampler);
+        }
+    }
 }
 
 }  // namespace agl::fx
