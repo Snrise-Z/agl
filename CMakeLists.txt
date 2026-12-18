@@ -309,6 +309,7 @@ add_library(agl OBJECT
   src/postfx/aglDepthOfField.cpp
   src/postfx/aglFilterAA.cpp
   src/sdw/aglShadowFrustum.cpp
+  src/sdw/aglShadowMask.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglContextParameterBufferImpl.cpp
   src/utility/aglDebugPrimitiveMgr.cpp

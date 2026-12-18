@@ -50,6 +50,15 @@ public:
 
     void initialize(sead::Heap* heap);
 
+    /// The vertex buffer of the quad primitive, the rectangle covering the unit quad.
+    const VertexBuffer& getQuadVtxBuffer() const { return mQuadVtxBuffer; }
+
+    /// The vertex buffer of the sphere primitive.
+    const VertexBuffer& getSphereVtxBuffer() const { return mSphereVtxBuffer; }
+
+    /// The vertex buffer of the cylinder primitive.
+    const VertexBuffer& getCylinderVtxBuffer() const { return mCylinderVtxBuffer; }
+
     /// The index stream that draws the quad primitive, the rectangle covering the unit quad.
     const IndexStream& getQuadIdxStream(DrawType draw_type) const {
         return mQuadIdxStream[static_cast<s32>(draw_type)];
