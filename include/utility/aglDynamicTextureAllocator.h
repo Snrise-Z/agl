@@ -50,6 +50,11 @@ public:
                        TextureFormat format, u32 width, u32 height, u32 depth,
                        GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
                        bool arg2);
+    /// Allocates a 2D array texture of the given array size.
+    TextureData* allocArray(DrawContext* draw_context, const sead::SafeString& name,
+                            TextureFormat format, u32 width, u32 height, u32 array_size, u32 depth,
+                            GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
+                            bool arg2);
     TextureData* allocWithoutContext(DrawContext* draw_context, const sead::SafeString& name,
                                      TextureFormat format, u32 width, u32 height, u32 depth,
                                      GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,

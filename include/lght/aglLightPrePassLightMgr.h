@@ -94,6 +94,8 @@ public:
                                           s32 index) {}
 
 private:
+    friend class LightPrePass;
+
     Light* getLight(u32 index) {
         return index < static_cast<u32>(mLights.size()) ? &mLights[index] : mLights.getBufferPtr();
     }
@@ -510,5 +512,36 @@ void LightPrePassLightMgr<Light, Context, CallbackArg>::listenPropertyEvent(
         ++light;
     }
 }
+
+/// The manager that stores the point lights of a light pre-pass. Its light type specific stages
+/// are declared by the code that implements them.
+class LightPrePass::PointLightMgr
+    : public LightPrePassLightMgr<LightPrePass::PointLight, LightPrePass::Context,
+                                  LightPrePass::CallbackArg> {
+    using Base = LightPrePassLightMgr<LightPrePass::PointLight, LightPrePass::Context,
+                                      LightPrePass::CallbackArg>;
+
+    SEAD_RTTI_OVERRIDE(PointLightMgr, Base)
+};
+
+/// The manager that stores the spot lights of a light pre-pass.
+class LightPrePass::SpotLightMgr
+    : public LightPrePassLightMgr<LightPrePass::SpotLight, LightPrePass::Context,
+                                  LightPrePass::CallbackArg> {
+    using Base = LightPrePassLightMgr<LightPrePass::SpotLight, LightPrePass::Context,
+                                      LightPrePass::CallbackArg>;
+
+    SEAD_RTTI_OVERRIDE(SpotLightMgr, Base)
+};
+
+/// The manager that stores the projected lights of a light pre-pass.
+class LightPrePass::ProjLightMgr
+    : public LightPrePassLightMgr<LightPrePass::ProjLight, LightPrePass::Context,
+                                  LightPrePass::CallbackArg> {
+    using Base = LightPrePassLightMgr<LightPrePass::ProjLight, LightPrePass::Context,
+                                      LightPrePass::CallbackArg>;
+
+    SEAD_RTTI_OVERRIDE(ProjLightMgr, Base)
+};
 
 }  // namespace agl::lght
