@@ -78,4 +78,6 @@ CloudParam::CloudParam()
       mUseScatter(false, "mUseScatter", "有効", &mParameterObj),
       mUseDebugDispSun(false, "mUseDebugDispSun", "有効", &mParameterObj) {}
 
+CloudParam::~CloudParam() {}
+
 }  // namespace agl::fx
