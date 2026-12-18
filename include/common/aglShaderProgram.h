@@ -144,6 +144,14 @@ public:
         return &mVariationBuffer->mVariationBuffer.mVariations[index - 1];
     }
 
+    /// Returns the program of the variation whose macros with the given names have the given
+    /// values. The macros that are not named keep the value this program has for them.
+    ShaderProgram* getVariation(s32 num_names, const char* const* names,
+                                const char* const* values) {
+        return getVariation(mVariationBuffer->mVariationBuffer.searchShaderProgramIndex(
+            num_names, names, values, mVariationIndex));
+    }
+
 private:
     friend class ShaderProgramArchive;
     friend class ShaderProgramEdit;

@@ -4,6 +4,8 @@
 #include <container/seadBuffer.h>
 #include <gfx/seadGraphicsContext.h>
 #include <hostio/seadHostIONode.h>
+#include <math/seadMatrix.h>
+#include <math/seadVector.h>
 
 #include "KingSystem/Graphics/aglDebugTexturePage.h"
 #include "KingSystem/Graphics/aglTextureSampler.h"
@@ -25,38 +27,91 @@ class Heap;
 namespace agl {
 
 class DrawContext;
+class ShaderProgram;
 
 namespace pfx {
 
 /// Anti-aliasing post effect.
 class FilterAA : public utl::IParameterIO, public sead::hostio::Node {
 public:
+    /// The arguments initialize() takes.
+    struct InitializeArg {
+        /// The number of contexts to create and of debug textures to set up.
+        s32 mContextNum;  // 0x00
+        /// The byte size of every history buffer. The history buffers are left unallocated while
+        /// this is zero.
+        u32 mHistoryBufferSize;  // 0x04
+        /// The number of history buffers every context allocates.
+        s32 mHistoryBufferNum;  // 0x08
+        /// Whether the SMAA area and search resource textures are allocated.
+        bool mAllocSMAAResourceTextures;  // 0x0c
+    };
+    KSYS_CHECK_SIZE_NX150(InitializeArg, 0x10);
+
     class Context {
     public:
+        /// One history buffer of a context: the texture the previous frame was drawn into, the
+        /// memory it is backed by and whether it has been prepared for the current frame.
+        struct History {
+            TextureSampler mTextureSampler;  // 0x000
+            TextureData mTextureData;        // 0x170
+            GPUMemBlock<u8> mMemBlock;       // 0x298
+            bool mIsValid;                   // 0x2d0
+            u8 _2d1[7];                      // 0x2d1
+        };
+        KSYS_CHECK_SIZE_NX150(History, 0x2d8);
+
         Context();
         ~Context();
 
+        /// Returns the history buffer at the given index. An index past the last buffer falls back
+        /// to the first one, like sead::Buffer does.
+        History& getHistory_(s32 index) {
+            return mHistory[static_cast<u32>(index) < 2 ? index : 0];
+        }
+        const History& getHistory_(s32 index) const {
+            return mHistory[static_cast<u32>(index) < 2 ? index : 0];
+        }
+
     private:
-        void* _0;                                // 0x000
-        RenderBuffer mRenderBuffer;              // 0x008
-        RenderTargetColor mRenderTargetColor;    // 0x070
-        RenderTargetDepth mRenderTargetDepth;    // 0x1e8
-        TextureSampler mTextureSampler0;         // 0x360
-        TextureSampler mTextureSampler1;         // 0x4d0
-        TextureSampler mTextureSampler2;         // 0x640
-        TextureData mTextureData0;               // 0x7b0
-        GPUMemBlock<u8> mXXXMemBlock0;           // 0x8d8
-        u8 _910[0x8];                            // 0x910
-        TextureSampler mTextureSampler3;         // 0x918
-        TextureData mTextureData1;               // 0xa88
-        GPUMemBlock<u8> mXXXMemBlock1;           // 0xbb0
-        u8 _be8[0xf8];                           // 0xbe8
+        /// Whether the anti-aliasing is applied to this context at all.
+        alignas(8) bool mIsEnable;             // 0x000
+        RenderBuffer mRenderBuffer;            // 0x008
+        RenderTargetColor mRenderTargetColor;  // 0x070
+        RenderTargetDepth mRenderTargetDepth;  // 0x1e8
+        TextureSampler mTextureSampler0;       // 0x360
+        TextureSampler mTextureSampler1;       // 0x4d0
+        History mHistory[2];                   // 0x640
+        /// The number of history buffers that are used.
+        s32 mHistoryNum;  // 0xbf0
+        /// The history buffer the next frame is written into.
+        s32 mHistoryIndex;  // 0xbf4
+        u8 _bf8[0x8];       // 0xbf8
+        /// The projection and view matrices the reprojection of the previous frame transforms with.
+        sead::Matrix44f mProjectionMatrix;       // 0xc00
+        sead::Matrix34f mViewMatrix;             // 0xc40
+        sead::Matrix44f mPrevProjectionMatrix;   // 0xc70
+        sead::Matrix34f mPrevViewMatrix;         // 0xcb0
         sead::GraphicsContext mGraphicsContext;  // 0xce0
-        u8 _d58[0x10];                           // 0xd58
-        TextureData mTextureData2;               // 0xd68
-        GPUMemBlock<u8> mXXXMemBlock2;           // 0xe90
+
+        // NOTE: sead::GraphicsContext is 0x78 bytes in this tree while the original's is 0x74, so
+        // the three members below sit four bytes further along than in the original binary. The
+        // offsets in the comments are the original ones; the members from mDummyTextureData on
+        // keep their original offsets.
+
+        /// Bit 0 selects the scale the SMAA colour edge pass offsets its subsamples with.
+        u32 mFlags;  // 0xd54
+        /// Cleared while the context is set up; no pass of the effect reads it.
+        bool mIsReserved0;  // 0xd58
+        /// Cleared while the context is set up; no pass of the effect reads it.
+        sead::Vector2f mReserved1;  // 0xd5c
+        /// The 1x1 dummy image the SMAA compute passes bind to the image slot they leave unused.
+        TextureData mDummyTextureData;           // 0xd68
+        GPUMemBlock<u8> mDummyTextureMemBlock;   // 0xe90
         UniformBlock mUniformBlock;              // 0xec8
         ShaderStorageBlock mShaderStorageBlock;  // 0xf40
+
+        friend class FilterAA;
     };
 
     KSYS_CHECK_SIZE_NX150(Context, 0xfc0);
@@ -64,10 +119,41 @@ public:
     FilterAA();
     ~FilterAA();
 
+    void initialize(const InitializeArg& arg, sead::Heap* heap);
+
 private:
-    /// The shader programs the filter passes are drawn with and the filter data of the passes that
-    /// are not decompiled yet.
-    u8 _1d8[0x6f0 - 0x1d8];  // 0x1d8
+    // The shader programs of the passes, indexed by the values of the variation macros of their
+    // program. The macro every dimension of a table is indexed by is given in front of it.
+
+    /// The "fxaa_luma" program, by FETCH_TYPE 0 or 5.
+    ShaderProgram* mFxaaLumaPrograms[2];  // 0x1d8
+    /// The "fxaa" program, by FXAA_TYPE, ENABLE_ALPHA_OUT and FETCH_TYPE.
+    ShaderProgram* mFxaaPrograms[2][2][7];  // 0x1e8
+    /// The "fxaa_reprojection" program, by FXAA_TYPE, USE_NORMALIZED_LINEAR_DEPTH,
+    /// ENABLE_ALPHA_OUT and FETCH_TYPE.
+    ShaderProgram* mFxaaReprojectionPrograms[2][2][2][7];  // 0x2c8
+    /// The "fxaa_debug" program, by FXAA_TYPE, FETCH_TYPE and DEBUG_NO 1 to 3.
+    ShaderProgram* mFxaaDebugPrograms[2][7][3];  // 0x488
+    /// The "smaa_line_detection" program, by IS_EDGE_DETECTION_DISCARDABLE and
+    /// IS_EDGE_DETECTION_OUTPUT_DEPTH.
+    ShaderProgram* mSmaaLineDetectionPrograms[2][2];  // 0x5d8
+    /// The "smaa_weight_calculation" program, by IS_WEIGHT_CALCULATION_TINY_AREA and
+    /// WEIGHT_CALCULATION_QUALITY.
+    ShaderProgram* mSmaaWeightCalculationPrograms[2][4];  // 0x5f8
+    /// The "smaa_compose" program.
+    ShaderProgram* mSmaaComposeProgram;  // 0x638
+    /// The "smaa_resolve" program, by IS_REPROJECTION.
+    ShaderProgram* mSmaaResolvePrograms[2];  // 0x640
+    /// The "smaac_line_detection" program, by IS_ENCODE_POS_STORAGE.
+    ShaderProgram* mSmaaCLineDetectionPrograms[2];  // 0x650
+    /// The "smaac_weight_calculation" program, by IS_WEIGHT_CALCULATION_TINY_AREA,
+    /// WEIGHT_CALCULATION_QUALITY and IS_ENCODE_POS_STORAGE.
+    ShaderProgram* mSmaaCWeightCalculationPrograms[2][4][2];  // 0x660
+    /// The "smaac_utility" program, by STEP 2 or 4.
+    ShaderProgram* mSmaaCUtilityPrograms[2];  // 0x6e0
+
+    /// Allocates the SMAA area and search resource textures and sets up their samplers.
+    void allocSMAAResourceTextures(sead::Heap* heap);
 
 public:
     utl::ParameterObj mParameter;                    // 0x6f0
