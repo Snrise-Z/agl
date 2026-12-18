@@ -108,6 +108,19 @@ private:
     static void setupIdxStreamCylinder_(IndexStream* stream, GPUMemAddr<T> addr, u32 sliceNum,
                                         u32 stackNum, DrawType drawType, Quality quality);
 
+    static void setupVtxBufferCapsule(VertexBuffer* buffer, GPUMemAddr<Vertex> addr, u32 sliceNum,
+                                      u32 stackNum, u32 capStackNum);
+    template <typename T>
+    static void setupIdxStreamCapsule_(IndexStream* stream, GPUMemAddr<T> addr, u32 sliceNum,
+                                       u32 stackNum, u32 capStackNum, DrawType drawType,
+                                       Quality quality);
+
+    static void setupVtxBufferCone(VertexBuffer* buffer, GPUMemAddr<Vertex> addr, u32 sliceNum,
+                                   u32 stackNum);
+    template <typename T>
+    static void setupIdxStreamCone_(IndexStream* stream, GPUMemAddr<T> addr, u32 sliceNum,
+                                    u32 stackNum, DrawType drawType, Quality quality);
+
     // Each primitive owns the GPU memory block the vertices are generated in, the vertex buffer
     // that describes them and, for every way the primitive can be drawn, an index GPU memory
     // block together with the index stream that draws it. The circle, sphere and hemisphere store

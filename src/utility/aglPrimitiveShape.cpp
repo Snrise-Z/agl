@@ -408,4 +408,134 @@ void PrimitiveShape::setUpStreamCylinder_(u32 sliceNum, u32 stackNum, sead::Heap
     }
 }
 
+// The capsule is made of a cylinder of stackNum stacks closed by two hemispherical caps of
+// capStackNum stacks each. The caps fan around the two pole vertices the vertex buffer keeps in
+// front of the rings, so their innermost ring draws one triangle per slice, the remaining cap
+// rings, like the cylinder side, draw two triangles, i.e. six indices, per slice.
+// NON_MATCHING: identical logic; the compiler schedules the counting loops, the GPU memory
+// allocations and the index stream setup in a different order and allocates registers and stack
+// slots differently.
+void PrimitiveShape::setUpStreamCapsule_(u32 sliceNum, u32 stackNum, u32 capStackNum,
+                                         sead::Heap* heap) {
+    mCapsuleVtxMemBlock.allocBuffer_(sizeof(Vertex) *
+                                         ((stackNum + capStackNum * 2 - 1) * sliceNum + 2),
+                                     heap, 8, MemoryAttribute::Default);
+    GPUMemAddr<Vertex> vtxAddr(mCapsuleVtxMemBlock, 0);
+    setupVtxBufferCapsule(&mCapsuleVtxBuffer, vtxAddr, sliceNum, stackNum, capStackNum);
+
+    auto setUpSolid = [&](u32 quality) __attribute__((always_inline)) {
+        const u32 step = 1 << quality;
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = 0;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 3;
+        for (u32 cap = step; cap < capStackNum; cap += step)
+            for (u32 slice = 0; slice < sliceNum; slice += step)
+                idxNum += 6;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            for (u32 stack = 0; stack <= stackNum; stack += step)
+                idxNum += 6;
+        for (u32 cap = step; cap < capStackNum - step; cap += step)
+            for (u32 slice = 0; slice < sliceNum; slice += step)
+                idxNum += 6;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 3;
+
+        mCapsuleIdxMemBlock[0][quality].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                     MemoryAttribute::Default);
+        GPUMemAddr<u16> solidAddr(mCapsuleIdxMemBlock[0][quality], 0);
+        setupIdxStreamCapsule_(&mCapsuleIdxStream[0][quality], solidAddr, sliceNum, stackNum,
+                               capStackNum, DrawType::Solid, q);
+    };
+
+    auto setUpWired = [&](u32 quality) __attribute__((always_inline)) {
+        const u32 step = 1 << quality;
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = 0;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 2;
+        for (u32 cap = step; cap < capStackNum; cap += step)
+            for (u32 slice = 0; slice < sliceNum; slice += step)
+                idxNum += 4;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            for (u32 stack = 0; stack <= stackNum; stack += step)
+                idxNum += 4;
+        for (u32 cap = step; cap < capStackNum; cap += step)
+            for (u32 slice = 0; slice < sliceNum; slice += step)
+                idxNum += 4;
+
+        mCapsuleIdxMemBlock[1][quality].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                     MemoryAttribute::Default);
+        GPUMemAddr<u16> wiredAddr(mCapsuleIdxMemBlock[1][quality], 0);
+        setupIdxStreamCapsule_(&mCapsuleIdxStream[1][quality], wiredAddr, sliceNum, stackNum,
+                               capStackNum, DrawType::Wired, q);
+    };
+
+    // A capsule without slices has no indices, but it still owns one (empty) index buffer and
+    // stream per quality level; the original sets that case up separately.
+    if (sliceNum == 0) {
+        for (u32 quality = 0; quality < 3; quality++)
+            setUpSolid(quality);
+        for (u32 quality = 0; quality < 3; quality++)
+            setUpWired(quality);
+    } else {
+        for (u32 quality = 0; quality < 3; quality++)
+            setUpSolid(quality);
+        for (u32 quality = 0; quality < 3; quality++)
+            setUpWired(quality);
+    }
+}
+
+// The cone is made of stackNum rings closed by a fan around the single apex vertex the vertex
+// buffer keeps in front of them. The base disc and the apex fan draw one triangle per slice, the
+// side, like the cylinder, draws two triangles, i.e. six indices, per slice.
+// NON_MATCHING: identical logic; the index counting loops and the calls of a quality level are
+// scheduled in a different order and a few registers and stack slots are allocated differently.
+void PrimitiveShape::setUpStreamCone_(u32 sliceNum, u32 stackNum, sead::Heap* heap) {
+    mConeVtxMemBlock.allocBuffer_(sizeof(Vertex) * ((stackNum + 2) * sliceNum + 1), heap, 8,
+                                  MemoryAttribute::Default);
+    GPUMemAddr<Vertex> vtxAddr(mConeVtxMemBlock, 0);
+    setupVtxBufferCone(&mConeVtxBuffer, vtxAddr, sliceNum, stackNum);
+
+    for (u32 quality = 0; quality < 3; quality++) {
+        const u32 step = 1 << quality;
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = 0;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 3;
+        for (u32 stack = 1; stack < stackNum; stack += step)
+            for (u32 slice = 0; slice < sliceNum; slice += step)
+                idxNum += 6;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 3;
+
+        mConeIdxMemBlock[0][quality].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                  MemoryAttribute::Default);
+        GPUMemAddr<u16> solidAddr(mConeIdxMemBlock[0][quality], 0);
+        setupIdxStreamCone_(&mConeIdxStream[0][quality], solidAddr, sliceNum, stackNum,
+                            DrawType::Solid, q);
+    }
+
+    for (u32 quality = 0; quality < 3; quality++) {
+        const u32 step = 1 << quality;
+        const Quality q = static_cast<Quality>(quality);
+
+        u32 idxNum = 0;
+        for (u32 stack = 1; stack <= stackNum; stack += step)
+            for (u32 slice = 0; slice < sliceNum; slice += step)
+                idxNum += 2;
+        for (u32 slice = 0; slice < sliceNum; slice += step)
+            idxNum += 4;
+
+        mConeIdxMemBlock[1][quality].allocBuffer_(sizeof(u16) * idxNum, heap, 4,
+                                                  MemoryAttribute::Default);
+        GPUMemAddr<u16> wiredAddr(mConeIdxMemBlock[1][quality], 0);
+        setupIdxStreamCone_(&mConeIdxStream[1][quality], wiredAddr, sliceNum, stackNum,
+                            DrawType::Wired, q);
+    }
+}
+
 }  // namespace agl::utl
