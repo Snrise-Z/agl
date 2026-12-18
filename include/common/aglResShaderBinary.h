@@ -26,6 +26,9 @@ public:
 
     void modifyBinaryEndian();
     void setUp();
+    /// Resolves the relative offsets stored in the binary against base, or against the start of the
+    /// binary itself when base is null.
+    void resolvePtr(const void* base);
 };
 
 using ResShaderBinaryArray = ResArray<ResShaderBinary>;

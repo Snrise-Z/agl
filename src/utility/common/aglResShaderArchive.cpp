@@ -1,10 +1,12 @@
 #include "common/aglResShaderArchive.h"
+#include <nvn/nvn_FuncPtrInline.h>
 #include <prim/seadEndian.h>
 #include "common/aglResBinaryShaderArchive.h"
 #include "common/aglResShaderBinary.h"
 #include "common/aglResShaderSymbol.h"
 #include "common/aglResShaderVariation.h"
 #include "common/aglShader.h"
+#include "common/aglShaderBinaryData.h"
 
 #ifdef cafe
 #include <cafe/gx2.h>
@@ -371,6 +373,57 @@ bool ResBinaryShaderArchive::setUp(bool le_resolve_pointers) {
     }
 
     return true;
+}
+
+void ResBinaryShaderArchive::cleanUp() {
+    nvnBufferFinalize(&ptr()->mBuffer);
+    nvnMemoryPoolFinalize(&ptr()->mMemoryPool);
+}
+
+// The offsets stored in the archive are relative to the argument, or to the start of the binary
+// when no base is given.
+static const char* resolveNamePtr(const void* base, const char* name) {
+    return reinterpret_cast<const char*>(reinterpret_cast<const u8*>(base) +
+                                         static_cast<s32>(reinterpret_cast<intptr_t>(name)));
+}
+
+// Resolves the name of every element of an array of symbols and returns the array itself.
+template <typename T>
+static T* resolvePtrArray(const void* base, u8* binary_base, s32 num, T* array) {
+    if (!array)
+        return nullptr;
+
+    const void* const base_ptr = base == nullptr ? binary_base : base;
+    T* const resolved =
+        reinterpret_cast<T*>(binary_base + static_cast<s32>(reinterpret_cast<intptr_t>(array)));
+    for (s32 i = 0; i < num; i++)
+        resolved[i].mName = resolveNamePtr(base_ptr, resolved[i].mName);
+    return resolved;
+}
+
+// NON_MATCHING: the loop that resolves the symbol names builds its induction address from the
+// relative offset of the array instead of the resolved pointer, which only reorders and
+// reassociates the additions of the loop setup; the resolved pointers are identical.
+void ResShaderBinary::resolvePtr(const void* base) {
+    DataType* const data = ptr();
+    ShaderBinaryData* const binary = reinterpret_cast<ShaderBinaryData*>(data + 1);
+    u8* const binary_base = reinterpret_cast<u8*>(data + 1);
+
+    binary->mControl = binary_base + static_cast<s32>(reinterpret_cast<intptr_t>(binary->mControl));
+
+    binary->mUniformBlocks = resolvePtrArray(
+        base, binary_base, static_cast<s32>(binary->mNumUniformBlocks), binary->mUniformBlocks);
+    binary->mShaderStorageBlocks =
+        resolvePtrArray(base, binary_base, static_cast<s32>(binary->mNumShaderStorageBlocks),
+                        binary->mShaderStorageBlocks);
+    binary->mAttributes = resolvePtrArray(
+        base, binary_base, static_cast<s32>(binary->mNumAttributes), binary->mAttributes);
+    binary->mUniforms = resolvePtrArray(base, binary_base, static_cast<s32>(binary->mNumUniforms),
+                                        binary->mUniforms);
+    binary->mSamplers = resolvePtrArray(base, binary_base, static_cast<s32>(binary->mNumSamplers),
+                                        binary->mSamplers);
+    binary->mImages =
+        resolvePtrArray(base, binary_base, static_cast<s32>(binary->mNumImages), binary->mImages);
 }
 
 const char* ResShaderArchiveData::getExtension() {

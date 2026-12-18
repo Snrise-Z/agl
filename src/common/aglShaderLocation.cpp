@@ -86,6 +86,36 @@ void ShaderStorageBlockLocation::search(const ShaderProgram& program) {
     }
 }
 
+static s32 findSamplerLocation(const SamplerLocation& loc, const ShaderProgram& program,
+                               ShaderType type) {
+    if (!program.hasStage(type))
+        return -1;
+
+    const void* data = program.getShader(type).getShaderBinary();
+    if (!data)
+        return -1;
+
+    const ShaderBinaryData* shaderBinary = reinterpret_cast<const ShaderBinaryData*>(data);
+    const char* name = loc.getName().cstr();
+
+    for (u32 i = 0; i < shaderBinary->mNumSamplers; i++) {
+        if (strcmp(shaderBinary->mSamplers[i].mName, name) == 0) {
+            if (&shaderBinary->mSamplers[i])
+                return shaderBinary->mSamplers[i].mLocation;
+            break;
+        }
+    }
+
+    return -1;
+}
+
+void SamplerLocation::search(const ShaderProgram& program) {
+    for (s32 i = 0; i < cShaderType_Num; ++i) {
+        ShaderType type = static_cast<ShaderType>(i);
+        setLocation(type, findSamplerLocation(*this, program, type));
+    }
+}
+
 static s32 findAttributeLocation(const AttributeLocation& loc, const ShaderProgram& program,
                                  ShaderType type) {
     if (!program.hasStage(type))

@@ -38,6 +38,8 @@ class TextureDataInitializerRAW;
 class DrawContext;
 class RenderTargetColor;
 class RenderTargetDepth;
+template <typename Derived>
+class RenderTarget;
 
 class TextureData {
     friend class g3d::TextureDataInitializerG3D;
@@ -48,6 +50,8 @@ class TextureData {
     friend class detail::PrivateResource;
     friend class RenderTargetColor;
     friend class RenderTargetDepth;
+    template <typename Derived>
+    friend class RenderTarget;
     friend class TextureImage;
     friend class TextureSampler;
     friend class driver::NVNMgr;
