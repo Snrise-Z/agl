@@ -43,6 +43,15 @@ public:
     s32 searchType(s32 type) const;
     void sort(s32 type);
 
+    /// Returns the object with the given index among the objects of the given type, or nullptr
+    /// when the type has fewer objects.
+    EnvObj* getObject(s32 type, s32 index) const {
+        const TypeRange& range = mTypeRanges[type];
+        if (index >= range.count)
+            return nullptr;
+        return mObjects.getBufferPtr()[range.begin + index];
+    }
+
 private:
     // The range of objects of one type inside mObjects, built by allocBuffer.
     struct TypeRange {

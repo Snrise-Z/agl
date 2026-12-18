@@ -10,6 +10,31 @@
 
 namespace agl::fx {
 
+OccludedEffectMgr::CreateArg::~CreateArg() {}
+
+s32 OccludedEffectMgr::CreateArg::searchPresetTypeIndex(const OfxBase::PresetBase* preset,
+                                                        int preset_type_index) const {
+    preset_type_index = static_cast<u32>(preset_type_index) < 0x80 ? preset_type_index : 0;
+
+    const s32 num = mPresetNum[preset_type_index];
+    if (num < 1)
+        return -1;
+
+    for (s32 i = 0; i < num; ++i) {
+        // Both cast helpers look the preset up themselves, so it is fetched twice.
+        if (!sead::IsDerivedFrom<OfxBase::PresetBase>(
+                mpPresetBuffer->getObject(mPresetType[preset_type_index], i)))
+            continue;
+
+        const OfxBase::PresetBase* other = sead::DynamicCast<OfxBase::PresetBase>(
+            mpPresetBuffer->getObject(mPresetType[preset_type_index], i));
+        if (other->getEnvObjName() == preset->getEnvObjName())
+            return i;
+    }
+
+    return -1;
+}
+
 bool OccludedEffectMgr::Resource::setupWithBinary(void* binary, const sead::SafeString& name) {
     if (mBinary != nullptr) {
         nn::g3d::ResFile* res_file = nn::g3d::ResFile::ResCast(mBinary);

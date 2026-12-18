@@ -6,6 +6,8 @@
 
 namespace agl::env {
 
+EnvObjSetMgr::InitArg::InitArg() {}
+
 EnvObjSetMgr::EnvObjSetMgr() : agl::utl::IParameterIO("aglenvset", 2) {
     detail::RootNode::setNodeMeta(this, "Icon=FOLDER_ORENGE");
 }

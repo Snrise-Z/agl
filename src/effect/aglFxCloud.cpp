@@ -16,6 +16,13 @@
 
 namespace agl::fx {
 
+Cloud::Context::Context() {}
+
+// NON_MATCHING: the compiler keeps the address of one uniform block in a callee-saved register
+// instead of recomputing it for its destructor call; the same members are destroyed in the same
+// order.
+Cloud::Context::~Context() {}
+
 // NON_MATCHING: the compiler orders the independent stores that initialize the tail fields and the
 // fog colour differently; the constructed members and their values are identical.
 Cloud::Cloud()
