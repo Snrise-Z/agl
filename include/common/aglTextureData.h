@@ -58,6 +58,7 @@ class TextureData {
     friend class driver::NVNMgr;
     friend class utl::PrimitiveTexture;
     friend class lght::LocalLightMapObj;
+    friend class TextureTileConverter;
     friend class lght::LocalReflection;
 
 public:
