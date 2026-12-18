@@ -50,6 +50,12 @@ public:
 
     void initialize(sead::Heap* heap);
 
+    /// The index stream that draws the quad triangle primitive, the two triangles covering the
+    /// unit quad.
+    const IndexStream& getQuadTriangleIdxStream(DrawType draw_type) const {
+        return mQuadTriangleIdxStream[static_cast<s32>(draw_type)];
+    }
+
 private:
     void setUpStreamQuad_(sead::Heap* heap);
     void setUpStreamQuadTriangle_(sead::Heap* heap);

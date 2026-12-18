@@ -125,6 +125,18 @@ public:
 
     UniformLocation* getUniform(s32 index) { return &mUniformLocations[index]; }
 
+    /// The location a uniform block of the program is bound to.
+    const UniformBlockLocation& getUniformBlockLocation(s32 index) const {
+        return mUniformBlockLocations[index];
+    }
+    /// The location a sampler of the program reads its texture from.
+    const SamplerLocation& getSamplerLocation(s32 index) const { return mSamplerLocations[index]; }
+    /// The macros that select the variation of the program. The variation index is the sum of the
+    /// value index chosen for every macro multiplied by the macro's mVariationNum stride.
+    const sead::Buffer<VariationBuffer::Macro>& getVariationMacros() const {
+        return mVariationBuffer->mVariationBuffer.mMacros;
+    }
+
     /// Returns the program of a variation; variation 0 is the base program itself.
     ShaderProgram* getVariation(s32 index) {
         if (index <= 0)

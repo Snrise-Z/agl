@@ -1,6 +1,8 @@
 #pragma once
 
 #include <heap/seadDisposer.h>
+#include "KingSystem/Graphics/aglVertexAttribute.h"
+#include "KingSystem/Utils/Types.h"
 
 namespace sead {
 class Heap;
@@ -8,7 +10,10 @@ class Heap;
 
 namespace agl::utl {
 
-// TODO: this class has not been decompiled yet.
+/// The vertex attributes the primitives of PrimitiveShape are drawn with. initialize creates the
+/// attribute of every primitive vertex buffer.
+// TODO: only the attribute of the quad triangle primitive is named; the attributes of the other
+// primitives are not decompiled yet.
 class VertexAttributeHolder {
     SEAD_SINGLETON_DISPOSER(VertexAttributeHolder)
 
@@ -18,8 +23,14 @@ public:
 
     void initialize(sead::Heap* heap);
 
+    /// The attribute of the quad triangle primitive, the two triangles covering the unit quad.
+    const VertexAttribute& getQuadTriangleAttribute() const { return mQuadTriangleAttribute; }
+
 private:
-    u8 _28[0x16a8 - 0x28];  // 0x28, data members not decompiled yet
+    u8 _28[0xf28 - 0x28];                    // 0x28, the attributes of the other primitives
+    VertexAttribute mQuadTriangleAttribute;  // 0xf28
+    u8 _1108[0x16a8 - 0x1108];               // 0x1108, the attributes of the other primitives
 };
+KSYS_CHECK_SIZE_NX150(VertexAttributeHolder, 0x16a8);
 
 }  // namespace agl::utl

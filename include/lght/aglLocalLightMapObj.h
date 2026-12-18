@@ -105,13 +105,15 @@ private:
     f32 mSHInfoValue = 0.0f;                                               // 0x0d0
     sead::Color4f mSHColor = sead::Color4f::cWhite;                        // 0x0d4
     SH mSH;                                                                // 0x0e4
-    sead::Buffer<RenderBufferSet> mRenderBuffer;                           // 0x150
-    TextureSampler mTextureSampler;                                        // 0x160
-    TextureData mTextureData;                                              // 0x2d0
-    GPUMemAddrBase mLightMapMemAddr;                                       // 0x3f8
-    GPUMemAddrBase mSHMemAddr;                                             // 0x410
-    UniformBlock mBlock0;                                                  // 0x428
-    UniformBlock mBlock1;                                                  // 0x4a0
+    // draw is const but binds the render buffer of the set and retargets its render targets to the
+    // mip level that is rendered.
+    mutable sead::Buffer<RenderBufferSet> mRenderBuffer;  // 0x150
+    TextureSampler mTextureSampler;                       // 0x160
+    TextureData mTextureData;                             // 0x2d0
+    GPUMemAddrBase mLightMapMemAddr;                      // 0x3f8
+    GPUMemAddrBase mSHMemAddr;                            // 0x410
+    UniformBlock mBlock0;                                 // 0x428
+    UniformBlock mBlock1;                                 // 0x4a0
 };
 KSYS_CHECK_SIZE_NX150(LocalLightMapObj, 0x518);
 
