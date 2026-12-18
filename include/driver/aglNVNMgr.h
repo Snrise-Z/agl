@@ -26,6 +26,8 @@ namespace agl::driver {
 class NVNtexture_;
 
 class NVNMgr : public GraphicsDriverMgr {
+    friend class agl::DrawContext;
+
 public:
     // GPU cache invalidated by nvnCommandBufferBarrier.
     enum Barrier {
@@ -111,8 +113,8 @@ private:
                          const char* name);
     void debugCallback_(const sead::GraphicsNvn::NvnDebugCallbackParam& param);
 
-    u64 _48;       // 0x48
-    u32 mVersion;  // 0x50
+    NVNcommandBuffer* mDefaultNVNCommandBuffer;  // 0x48
+    u32 mVersion;                                // 0x50
 public:
     sead::CriticalSection mCriticalSection;  // 0x58
 private:

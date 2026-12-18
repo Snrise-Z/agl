@@ -196,6 +196,7 @@ add_library(agl OBJECT
   include/utility/aglTrimming.h
   include/utility/aglVertexAttributeHolder.h
   src/common/aglDisplayList.cpp
+  src/common/aglDrawContext.cpp
   src/common/aglEndian.cpp
   src/common/aglGPUCache.cpp
   src/common/aglGPUMemAddr.cpp

@@ -15,6 +15,8 @@ class DrawContext;
 class ExecuteDisplayList;
 
 class DisplayList {
+    friend class DrawContext;
+
 public:
     DisplayList();
     virtual ~DisplayList();
