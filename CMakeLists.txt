@@ -183,6 +183,7 @@ add_library(agl OBJECT
   include/utility/aglParameterList.h
   include/utility/aglParameterObj.h
   include/utility/aglParameterStringMgr.h
+  include/utility/aglPickBuffer.h
   include/utility/aglPrimitiveShape.h
   include/utility/aglPrimitiveTexture.h
   include/utility/aglPrimitiveVertex.h
@@ -316,6 +317,7 @@ add_library(agl OBJECT
   src/utility/aglParameterList.cpp
   src/utility/aglParameterObj.cpp
   src/utility/aglParameterStringMgr.cpp
+  src/utility/aglPickBuffer.cpp
   src/utility/aglPrimitiveShape.cpp
   src/utility/aglPrimitiveTexture.cpp
   src/utility/aglPrimitiveVertex.cpp
