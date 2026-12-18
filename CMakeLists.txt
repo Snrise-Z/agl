@@ -135,6 +135,7 @@ add_library(agl OBJECT
   include/perf/aglGPUTimeStamp.h
   include/perf/aglGPUTimeStampArray.h
   include/pfx/aglpfxColorCorrection.h
+  include/pfx/aglpfxHDRCompose.h
   include/pfx/aglpfxSky.h
   include/postfx/aglAutoExposure.h
   include/postfx/aglAutoExposureVtx.h
@@ -286,6 +287,7 @@ add_library(agl OBJECT
   src/perf/aglGPUTimeStamp.cpp
   src/perf/aglGPUTimeStampArray.cpp
   src/pfx/aglpfxColorCorrection.cpp
+  src/pfx/aglpfxHDRCompose.cpp
   src/pfx/aglpfxSky.cpp
   src/postfx/aglAutoExposure.cpp
   src/postfx/aglAutoExposureVtxStream.cpp
