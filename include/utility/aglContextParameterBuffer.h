@@ -34,7 +34,10 @@ ContextParameterBuffer<T, P>::~ContextParameterBuffer() {
 
 // NON_MATCHING: every effect allocates the same buffers and initializes the same contexts; the
 // bloom instantiation differs only in register allocation, instruction scheduling and the width of
-// the stores chosen for the context state, which are identical operations with different codegen.
+// the stores chosen for the context state, and the depth of field instantiation only in the layout
+// of the loop that fills mContextParameters (the parameter object it inherits is copied into a
+// register before the loop instead of in the branch that selects it). Both compute and store the
+// same values.
 template <typename T, typename P>
 void ContextParameterBuffer<T, P>::initializeContextParameterBuffer(s32 context_num, bool is_single,
                                                                     sead::Heap* heap) {

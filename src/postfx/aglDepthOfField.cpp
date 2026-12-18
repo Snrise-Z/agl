@@ -32,7 +32,7 @@ void DepthOfField::TempVignetting::postRead_() {
         depth_of_field->mContextParameters[0]->mVignettingShape1.mRange = mRange.ref();
     }
 
-    depth_of_field->mParameter.assignShaderProgram_();
+    depth_of_field->assignShaderProgram_();
 }
 
 void DepthOfFieldParameter::VignettingShapeParam::initialize(const sead::SafeString& name,
@@ -48,3 +48,7 @@ void DepthOfFieldParameter::VignettingShapeParam::initialize(const sead::SafeStr
 }
 
 }  // namespace agl::pfx
+
+// Emits the shared parameter buffer code of the depth of field effect in this translation unit.
+template class agl::utl::ContextParameterBuffer<agl::pfx::DepthOfField,
+                                                agl::pfx::DepthOfFieldParameter>;

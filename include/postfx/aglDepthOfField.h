@@ -11,9 +11,12 @@
 #include "KingSystem/Graphics/aglVertexBuffer.h"
 #include "KingSystem/Utils/Types.h"
 #include "common/aglGPUMemBlock.h"
+#include "common/aglRenderBuffer.h"
+#include "common/aglRenderTarget.h"
+#include "common/aglTextureData.h"
 #include "environment/aglEnvObj.h"
 #include "postfx/aglDepthOfFieldParameter.h"
-#include "utility/aglContextParameterBufferImpl.h"
+#include "utility/aglContextParameterBuffer.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterIO.h"
 #include "utility/aglParameterObj.h"
@@ -25,9 +28,58 @@ class Heap;
 namespace agl::pfx {
 
 /// The depth of field post effect.
-class DepthOfField : public utl::ContextParameterBufferImpl {
+class DepthOfField : public utl::ContextParameterBuffer<DepthOfField, DepthOfFieldParameter> {
 public:
-    class Context;
+    /// One view's worth of depth of field textures and render targets.
+    class Context {
+    public:
+        /// Sets the sampler state the passes read the context's textures with: linear filtering,
+        /// picking the mip level of the mipmap textures nearest. Inlined into the shared context
+        /// buffer setup because it is called once per context there.
+        KSYS_ALWAYS_INLINE void initialize(sead::Heap*) {
+            mTextureSampler0.mSamplerObject.mMagFilter = 1;
+            mTextureSampler0.mSamplerObject.mMinFilter = 1;
+            mTextureSampler0.mSamplerObject.mMipFilter = 0;
+            mTextureSampler0.setDirtyFlag(4);
+
+            mTextureSampler1.mSamplerObject.mMagFilter = 1;
+            mTextureSampler1.mSamplerObject.mMinFilter = 1;
+            mTextureSampler1.mSamplerObject.mMipFilter = 0;
+            mTextureSampler1.setDirtyFlag(4);
+
+            mBlurMipMapSampler.mSamplerObject.mMagFilter = 1;
+            mBlurMipMapSampler.mSamplerObject.mMinFilter = 1;
+            mBlurMipMapSampler.mSamplerObject.mMipFilter = 1;
+            mBlurMipMapSampler.setDirtyFlag(4);
+
+            mDepthMipMapSampler.mSamplerObject.mMagFilter = 1;
+            mDepthMipMapSampler.mSamplerObject.mMinFilter = 1;
+            mDepthMipMapSampler.mSamplerObject.mMipFilter = 1;
+            mDepthMipMapSampler.setDirtyFlag(4);
+
+            mTextureSampler2.mSamplerObject.mMagFilter = 1;
+            mTextureSampler2.mSamplerObject.mMinFilter = 1;
+            mTextureSampler2.mSamplerObject.mMipFilter = 1;
+            mTextureSampler2.setDirtyFlag(4);
+
+            mBlurMipMapTextureData = nullptr;
+            mDepthMipMapTextureData = nullptr;
+        }
+
+        TextureSampler mTextureSampler0;       // 0x000
+        TextureSampler mTextureSampler1;       // 0x170
+        RenderBuffer mRenderBuffer;            // 0x2e0
+        RenderTargetColor mRenderTargetColor;  // 0x348
+        /// The blur mipmap texture allocBuffer stores in the context; the draw frees it.
+        const TextureData* mBlurMipMapTextureData;  // 0x4c0
+        TextureSampler mBlurMipMapSampler;          // 0x4c8
+        /// The depth mipmap texture allocBuffer stores in the context; the draw frees it.
+        const TextureData* mDepthMipMapTextureData;  // 0x638
+        TextureSampler mDepthMipMapSampler;          // 0x640
+        TextureSampler mTextureSampler2;             // 0x7b0
+    };
+
+    KSYS_CHECK_SIZE_NX150(Context, 0x920);
 
     /// One vertex of a full-screen depth-of-field pass.
     // TODO: the vertex layout has not been decompiled yet.
@@ -57,7 +109,6 @@ public:
     void initialize(s32 index, sead::Heap* heap);
     void postRead_();
 
-    DepthOfFieldParameter mParameter;                         // 0x30
     sead::Buffer<Context> mContexts;                          // 0x5b8
     sead::Buffer<DepthOfFieldParameter*> mContextParameters;  // 0x5c8
     sead::Buffer<DepthOfFieldParameter> mParameterBuffer;     // 0x5d8
