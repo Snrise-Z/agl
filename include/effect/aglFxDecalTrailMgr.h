@@ -6,10 +6,10 @@
 #include <math/seadMatrix.h>
 #include <math/seadVector.h>
 
-#include "KingSystem/Graphics/aglFxDecalDrawer.h"
 #include "KingSystem/Utils/Types.h"
 #include "common/aglRenderTarget.h"
 #include "detail/aglUniformBlock.h"
+#include "effect/aglFxDecalDrawer.h"
 #include "effect/aglFxDecalTrail.h"
 #include "utility/aglParameterIO.h"
 

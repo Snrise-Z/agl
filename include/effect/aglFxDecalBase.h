@@ -2,7 +2,7 @@
 
 #include <basis/seadTypes.h>
 
-#include "KingSystem/Graphics/aglFxDecalDrawer.h"
+#include "effect/aglFxDecalDrawer.h"
 
 namespace agl {
 

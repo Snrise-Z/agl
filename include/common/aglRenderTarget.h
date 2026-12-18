@@ -66,6 +66,20 @@ public:
         applyTextureData(texture, mMipLevel, mArraySlice);
     }
 
+    /// Replaces the whole render target state with the state of another target and leaves every
+    /// register pending, so the texture view is rebuilt before the target is used again.
+    void applyRenderTarget(const RenderTarget& target) {
+        TextureData::operator=(target);
+        mFlags.exchange(~static_cast<u32>(cFlagLock));
+        mArraySlice = target.mArraySlice;
+        mMipLevel = target.mMipLevel;
+        mFlags2 = target.mFlags2;
+        mZCullStorageSize = target.mZCullStorageSize;
+        mZCullSaveRestoreAlignment = target.mZCullSaveRestoreAlignment;
+        mHiZAddr = target.mHiZAddr;
+        mTextureView = target.mTextureView;
+    }
+
     /// Selects the array slice the texture view of the render target points at.
     void setArraySlice(u32 array_slice) {
         if (mArraySlice != array_slice) {
