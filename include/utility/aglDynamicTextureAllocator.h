@@ -55,6 +55,11 @@ public:
                             TextureFormat format, u32 width, u32 height, u32 array_size, u32 depth,
                             GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
                             bool arg2);
+    /// Allocates a cube map array holding a single cube map of the given face size.
+    TextureData* allocCube(DrawContext* draw_context, const sead::SafeString& name,
+                           TextureFormat format, u32 size, u32 mip_level_num,
+                           GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
+                           bool arg2);
     TextureData* allocWithoutContext(DrawContext* draw_context, const sead::SafeString& name,
                                      TextureFormat format, u32 width, u32 height, u32 depth,
                                      GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,

@@ -11,6 +11,7 @@
 #include "common/aglGraphicsContextFields.h"
 #include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
+#include "utility/aglImageFilter2D.h"
 
 namespace agl::env {
 
@@ -383,6 +384,283 @@ void CubeMap::end(DrawContext* draw_context) {
 
     mDepthAddr.invalidate();
     mFlags.reset(cFlagBegan | cFlagPreDrew | cFlagPrepared | cFlagRenderColor);
+}
+
+void CubeMap::renderToMipMapUnit(DrawContext* draw_context, const TextureSampler& src_sampler,
+                                 const TextureSampler& temp_sampler, u32 src_cube_map_index,
+                                 u32 src_mip_level, u32 dst_cube_map_index, u32 dst_mip_level,
+                                 f32 blur_amount) {
+    // Blur every face of the source cube map into the temporary cube map, one direction at a time.
+    for (u32 face = 0; face < 6; ++face) {
+        GPUMemVoidAddr addr;
+        addr.mMemoryPool = nullptr;
+        addr.mAlignmentAddr = 0;
+        addr.mAddress = 0;
+        bindRenderBuffer(draw_context, &temp_sampler.getTextureData(), 0, face, nullptr, addr,
+                         false);
+        if (face == 0) {
+            sead::Viewport viewport(mRenderBuffer);
+            viewport.apply(draw_context, mRenderBuffer);
+        }
+        utl::ImageFilter2D::drawCubemapGaussian(
+            draw_context, src_sampler, src_cube_map_index, src_mip_level, face,
+            utl::ImageFilter2D::BlurType::cBlurType_Y, blur_amount);
+    }
+
+    mRenderTargetColor.invalidateGPUCache(draw_context);
+
+    // Combine the temporary cube map into the destination cube map and mip level.
+    for (u32 face = 0; face < 6; ++face) {
+        GPUMemVoidAddr addr;
+        addr.mMemoryPool = nullptr;
+        addr.mAlignmentAddr = 0;
+        addr.mAddress = 0;
+        bindRenderBuffer(draw_context, &mTextureData, dst_mip_level, dst_cube_map_index * 6 + face,
+                         nullptr, addr, false);
+        if (face == 0) {
+            sead::Viewport viewport(mRenderBuffer);
+            viewport.apply(draw_context, mRenderBuffer);
+        }
+        utl::ImageFilter2D::drawCubemapGaussian(draw_context, temp_sampler, 0, face,
+                                                utl::ImageFilter2D::BlurType::cBlurType_XY,
+                                                blur_amount);
+    }
+
+    mRenderTargetColor.invalidateGPUCache(draw_context);
+}
+
+void CubeMap::renderToMipMapImpl(DrawContext* draw_context, const TextureSampler& sampler,
+                                 u32 src_cube_map_index, u32 src_mip_level, u32 dst_cube_map_index,
+                                 u32 dst_mip_level, f32 blur_amount, u32 blur_iteration_num) {
+    TextureSampler temp_sampler;
+
+    // The temporary cube map is only blurred, so it is sampled with a linear filter and without mip
+    // map filtering.
+    temp_sampler.setCubeMapMode(sampler.isCubeMapMode());
+    temp_sampler.setDirtyFlag(0x40);
+    temp_sampler.mSamplerObject.mMagFilter = 1;
+    temp_sampler.mSamplerObject.mMinFilter = 1;
+    temp_sampler.mSamplerObject.mMipFilter = 0;
+    temp_sampler.setDirtyFlag(4);
+
+    const u32 size = sead::Mathi::max(sampler.getTextureData().mSurface.mWidth >> src_mip_level, 1);
+    TextureData* texture = utl::DynamicTextureAllocator::instance()->allocCube(
+        draw_context, "cubemap_gaussian", static_cast<TextureFormat>(mTextureData.mTextureFormat),
+        size, 1, nullptr, utl::DynamicTextureAllocator::AllocateType(0), true, false);
+    temp_sampler.applyTextureData(*texture);
+
+    renderToMipMapUnit(draw_context, sampler, temp_sampler, src_cube_map_index, src_mip_level,
+                       dst_cube_map_index, dst_mip_level, blur_amount);
+    utl::DynamicTextureAllocator::instance()->free(texture);
+
+    // Each further iteration blurs the destination level through the temporary cube map again.
+    if (blur_iteration_num >= 2) {
+        const u32 dst_size =
+            sead::Mathi::max(mTextureSampler.getTextureData().mSurface.mWidth >> dst_mip_level, 1);
+        texture = utl::DynamicTextureAllocator::instance()->allocCube(
+            draw_context, "cubemap_gaussian",
+            static_cast<TextureFormat>(mTextureData.mTextureFormat), dst_size, 1, nullptr,
+            utl::DynamicTextureAllocator::AllocateType(0), true, false);
+        temp_sampler.applyTextureData(*texture);
+
+        for (u32 i = 1; i < blur_iteration_num; ++i) {
+            renderToMipMapUnit(draw_context, mTextureSampler, temp_sampler, dst_cube_map_index,
+                               dst_mip_level, dst_cube_map_index, dst_mip_level, blur_amount);
+        }
+
+        utl::DynamicTextureAllocator::instance()->free(texture);
+    }
+}
+
+void CubeMap::renderToMipMap(DrawContext* draw_context, const TextureSampler& sampler,
+                             u32 src_mip_level, u32 dst_mip_level, u32 blur_iteration_num,
+                             f32 blur_amount) {
+    renderToMipMap(draw_context, sampler, 0, src_mip_level, 0, dst_mip_level, blur_iteration_num,
+                   blur_amount);
+}
+
+// NON_MATCHING: the same instructions are emitted, but the saved sampler state is loaded and
+// spilled in a different order and the blur amount selected from the iteration count is evaluated
+// just before the call instead of before the graphics context is applied; the logic is identical.
+void CubeMap::renderToMipMap(DrawContext* draw_context, const TextureSampler& sampler,
+                             u32 src_cube_map_index, u32 src_mip_level, u32 dst_cube_map_index,
+                             u32 dst_mip_level, u32 blur_iteration_num, f32 blur_amount) {
+    // The filter renders without depth testing, blending or culling.
+    const f32 prev_lod_clamp_min = mTextureSampler.mSamplerObject.mLodClampMin;
+    const u8 mip_level_num = mTextureData.mSurface.mMipLevelNum;
+    const f32 prev_lod_clamp_max = mTextureSampler.mSamplerObject.mLodClampMax;
+    const f32 prev_lod_bias = mTextureSampler.mSamplerObject.mLodBias;
+    const u8 prev_min_filter = mTextureSampler.mSamplerObject.mMinFilter;
+    const u8 prev_mag_filter = mTextureSampler.mSamplerObject.mMagFilter;
+    const u8 prev_mip_filter = mTextureSampler.mSamplerObject.mMipFilter;
+
+    const f32 blur = blur_iteration_num == 0 ? 0.0f : blur_amount;
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    GraphicsContextFields& fields = *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
+    fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+    graphics_context.apply(draw_context);
+
+    // The filter samples the cube map with trilinear filtering and without a LOD bias. The three
+    // LOD settings are flagged on the sampler one at a time.
+    mTextureSampler.mSamplerObject.mLodClampMin = 0.0f;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodClampMax = static_cast<f32>(mip_level_num);
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodBias = 0.0f;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mMagFilter = 1;
+    mTextureSampler.mSamplerObject.mMinFilter = 1;
+    mTextureSampler.mSamplerObject.mMipFilter = 2;
+    mTextureSampler.setDirtyFlag(4);
+
+    renderToMipMapImpl(draw_context, sampler, src_cube_map_index, src_mip_level, dst_cube_map_index,
+                       dst_mip_level, blur, blur_iteration_num == 0 ? 1 : blur_iteration_num);
+
+    mTextureSampler.mSamplerObject.mLodClampMin = prev_lod_clamp_min;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodClampMax = prev_lod_clamp_max;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodBias = prev_lod_bias;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mMagFilter = prev_mag_filter;
+    mTextureSampler.mSamplerObject.mMinFilter = prev_min_filter;
+    mTextureSampler.mSamplerObject.mMipFilter = prev_mip_filter;
+    mTextureSampler.setDirtyFlag(4);
+}
+
+// NON_MATCHING: the same instructions are emitted, but the saved sampler state is loaded in a
+// different order, the last generated level is computed later, and the loop's exit test is a
+// less-than comparison instead of an inequality test; the logic is identical.
+void CubeMap::generateMipMapArray(DrawContext* draw_context, u32 cube_map_index, u32 mip_level,
+                                  u32 mip_level_num, u32 blur_iteration_num, f32 blur_amount,
+                                  bool cube_map_mode) {
+    const u8 mip_level_count = mTextureData.mSurface.mMipLevelNum;
+    if (mip_level_count <= mip_level)
+        return;
+
+    const f32 prev_lod_clamp_min = mTextureSampler.mSamplerObject.mLodClampMin;
+    const f32 prev_lod_clamp_max = mTextureSampler.mSamplerObject.mLodClampMax;
+    const f32 prev_lod_bias = mTextureSampler.mSamplerObject.mLodBias;
+    const u8 prev_min_filter = mTextureSampler.mSamplerObject.mMinFilter;
+    const u8 prev_mag_filter = mTextureSampler.mSamplerObject.mMagFilter;
+    const u8 prev_mip_filter = mTextureSampler.mSamplerObject.mMipFilter;
+    const bool prev_cube_map_mode = mTextureSampler.isCubeMapMode();
+    const u32 end_mip_level = sead::Mathu::min(mip_level_count, mip_level_num);
+
+    mTextureSampler.mSamplerObject.mLodClampMin = 0.0f;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodClampMax = static_cast<f32>(mip_level_count);
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodBias = 0.0f;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mMagFilter = 1;
+    mTextureSampler.mSamplerObject.mMinFilter = 1;
+    mTextureSampler.mSamplerObject.mMipFilter = 1;
+    mTextureSampler.setDirtyFlag(4);
+
+    mTextureSampler.setCubeMapMode(cube_map_mode);
+    mTextureSampler.setDirtyFlag(0x40);
+    const f32 blur = blur_iteration_num == 0 ? 0.0f : blur_amount;
+    const u32 iterations = blur_iteration_num == 0 ? 1 : blur_iteration_num;
+
+    // The mip levels are generated without depth testing, blending or culling.
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    GraphicsContextFields& fields = *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
+    fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+    graphics_context.apply(draw_context);
+
+    for (u32 level = mip_level; level < end_mip_level; ++level) {
+        renderToMipMapImpl(draw_context, mTextureSampler, cube_map_index, level - 1, cube_map_index,
+                           level, blur, iterations);
+    }
+
+    mTextureSampler.mSamplerObject.mLodClampMin = prev_lod_clamp_min;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodClampMax = prev_lod_clamp_max;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodBias = prev_lod_bias;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mMagFilter = prev_mag_filter;
+    mTextureSampler.mSamplerObject.mMinFilter = prev_min_filter;
+    mTextureSampler.mSamplerObject.mMipFilter = prev_mip_filter;
+    mTextureSampler.setDirtyFlag(4);
+    mTextureSampler.setCubeMapMode(prev_cube_map_mode);
+    mTextureSampler.setDirtyFlag(0x40);
+}
+
+void CubeMap::renderIrradiance(DrawContext* draw_context, u32 cube_map_index, u32 src_mip_level,
+                               u32 dst_mip_level) {
+    const u32 size = sead::Mathi::max(mTextureData.mSurface.mWidth >> src_mip_level, 1);
+
+    // The irradiance filter walks the source face in steps of one texel of the quarter turn each
+    // face covers.
+    const f32 step = sead::Mathf::deg2rad(90.0f / static_cast<f32>(size));
+    const sead::Vector3f irradiance_param(sead::Mathf::deg2rad(90.0f), step, step);
+
+    const f32 prev_lod_clamp_min = mTextureSampler.mSamplerObject.mLodClampMin;
+    const f32 prev_lod_clamp_max = mTextureSampler.mSamplerObject.mLodClampMax;
+    const f32 prev_lod_bias = mTextureSampler.mSamplerObject.mLodBias;
+    const u8 prev_min_filter = mTextureSampler.mSamplerObject.mMinFilter;
+    const u8 prev_mag_filter = mTextureSampler.mSamplerObject.mMagFilter;
+    const u8 prev_mip_filter = mTextureSampler.mSamplerObject.mMipFilter;
+    const u8 mip_level_num = mTextureData.mSurface.mMipLevelNum;
+
+    mTextureSampler.mSamplerObject.mLodClampMin = 0.0f;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodClampMax = static_cast<f32>(mip_level_num);
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodBias = 0.0f;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mMagFilter = 1;
+    mTextureSampler.mSamplerObject.mMinFilter = 1;
+    mTextureSampler.mSamplerObject.mMipFilter = 2;
+    mTextureSampler.setDirtyFlag(4);
+
+    // Directions outside the source face read the border, which is transparent black.
+    mTextureSampler.mSamplerObject.mWrapModeS = NVN_WRAP_MODE_CLAMP_TO_BORDER;
+    mTextureSampler.mSamplerObject.mWrapModeT = NVN_WRAP_MODE_CLAMP_TO_BORDER;
+    mTextureSampler.mSamplerObject.mWrapModeR = NVN_WRAP_MODE_CLAMP_TO_BORDER;
+    mTextureSampler.setDirtyFlag(2);
+
+    for (u32 face = 0; face < 6; ++face) {
+        GPUMemVoidAddr addr;
+        addr.mMemoryPool = nullptr;
+        addr.mAlignmentAddr = 0;
+        addr.mAddress = 0;
+        bindRenderBuffer(draw_context, &mTextureData, dst_mip_level, cube_map_index * 6 + face,
+                         nullptr, addr, false);
+
+        sead::Viewport viewport(mRenderBuffer);
+        viewport.apply(draw_context, mRenderBuffer);
+
+        if (mFlags.isOn(cFlagCubeMapArray)) {
+            utl::ImageFilter2D::drawCubemapIrradiance(draw_context, mTextureSampler, src_mip_level,
+                                                      cube_map_index, face, irradiance_param);
+        } else {
+            utl::ImageFilter2D::drawCubemapIrradiance(draw_context, mTextureSampler, src_mip_level,
+                                                      face, irradiance_param);
+        }
+    }
+
+    mTextureSampler.mSamplerObject.mLodClampMin = prev_lod_clamp_min;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodClampMax = prev_lod_clamp_max;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mLodBias = prev_lod_bias;
+    mTextureSampler.setDirtyFlag(8);
+    mTextureSampler.mSamplerObject.mMagFilter = prev_mag_filter;
+    mTextureSampler.mSamplerObject.mMinFilter = prev_min_filter;
+    mTextureSampler.mSamplerObject.mMipFilter = prev_mip_filter;
+    mTextureSampler.setDirtyFlag(4);
+
+    mRenderTargetColor.invalidateGPUCache(draw_context);
 }
 
 }  // namespace agl::env
