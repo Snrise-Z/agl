@@ -81,6 +81,13 @@ enum class TextureFormat {
     cTextureFormat_Num,
 };
 
+// Selects how a texture is sampled when it is filtered. The values match the NVN filter
+// encoding: nearest-neighbour point sampling or linear interpolation.
+enum class TextureFilterType {
+    cTextureFilterType_Nearest = 0,
+    cTextureFilterType_Linear = 1,
+};
+
 enum class TextureAttribute {};
 
 enum class MultiSampleType {};
