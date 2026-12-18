@@ -6,13 +6,13 @@
 #include <math/seadVector.h>
 #include <prim/seadPtrUtil.h>
 #include "KingSystem/Graphics/aglFxOccludedEffectMgr.h"
-#include "KingSystem/Graphics/aglFxOcclusionRenderer.h"
 #include "KingSystem/Graphics/aglOcclusionQuery.h"
 #include "KingSystem/Graphics/gfxLocationalLightMgr.h"
 #include "KingSystem/Graphics/gfxNoiseGauge.h"
 #include "detail/aglGPUMemBlockMgr.h"
 #include "detail/aglMemoryPoolHeap.h"
 #include "effect/aglFxDecalSimple.h"
+#include "effect/aglFxOcclusionRenderer.h"
 #include "effect/aglFxRadialBlur.h"
 #include "postfx/aglAutoExposureVtx.h"
 #include "postfx/aglDepthOfField.h"
