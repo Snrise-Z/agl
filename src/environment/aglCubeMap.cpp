@@ -8,7 +8,6 @@
 
 #include "common/aglDrawContext.h"
 #include "common/aglGPUMemBlock.h"
-#include "common/aglGraphicsContextFields.h"
 #include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglImageFilter2D.h"
@@ -317,8 +316,6 @@ void CubeMap::postDraw(DrawContext* draw_context, bool flip) {
         mRenderTargetColor.invalidateGPUCache(draw_context);
 
         sead::GraphicsContext graphics_context;
-        GraphicsContextFields& fields =
-            *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
         TextureSampler texture_sampler;
         texture_sampler.applyTextureData(mColorTextureData);
 
@@ -327,7 +324,7 @@ void CubeMap::postDraw(DrawContext* draw_context, bool flip) {
 
         graphics_context.setDepthTestEnable(false);
         graphics_context.setDepthWriteEnable(false);
-        fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+        graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
         graphics_context.setBlendEnable(0, false);
         graphics_context.apply(draw_context);
 
@@ -500,8 +497,7 @@ void CubeMap::renderToMipMap(DrawContext* draw_context, const TextureSampler& sa
     graphics_context.setDepthTestEnable(false);
     graphics_context.setDepthWriteEnable(false);
     graphics_context.setBlendEnable(0, false);
-    GraphicsContextFields& fields = *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
-    fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
     graphics_context.apply(draw_context);
 
     // The filter samples the cube map with trilinear filtering and without a LOD bias. The three
@@ -572,8 +568,7 @@ void CubeMap::generateMipMapArray(DrawContext* draw_context, u32 cube_map_index,
     graphics_context.setDepthTestEnable(false);
     graphics_context.setDepthWriteEnable(false);
     graphics_context.setBlendEnable(0, false);
-    GraphicsContextFields& fields = *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
-    fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
     graphics_context.apply(draw_context);
 
     for (u32 level = mip_level; level < end_mip_level; ++level) {

@@ -10,7 +10,6 @@
 
 #include "KingSystem/Graphics/aglIndexStream.h"
 #include "common/aglDrawContext.h"
-#include "common/aglGraphicsContextFields.h"
 #include "common/aglRenderTarget.h"
 #include "common/aglShaderProgram.h"
 #include "detail/aglShaderHolder.h"
@@ -57,14 +56,12 @@ void setUpBlendGraphicsContext(sead::GraphicsContext& context, u8 src_color, u8 
     context.setDepthWriteEnable(false);
     context.setBlendEnable(0, true);
 
-    GraphicsContextFields::BlendTarget& target =
-        reinterpret_cast<GraphicsContextFields*>(&context)->mBlendTargets[0];
-    target.sourceColorFactor = static_cast<sead::Graphics::BlendFactor>(src_color);
-    target.sourceAlphaFactor = static_cast<sead::Graphics::BlendFactor>(src_alpha);
-    target.destinationColorFactor = static_cast<sead::Graphics::BlendFactor>(dst_color);
-    target.destinationAlphaFactor = static_cast<sead::Graphics::BlendFactor>(dst_alpha);
-    target.colorEquation = static_cast<sead::Graphics::BlendEquation>(color_equation);
-    target.alphaEquation = static_cast<sead::Graphics::BlendEquation>(alpha_equation);
+    context.setBlendFactorSeparate(0, static_cast<sead::Graphics::BlendFactor>(src_color),
+                                   static_cast<sead::Graphics::BlendFactor>(dst_color),
+                                   static_cast<sead::Graphics::BlendFactor>(src_alpha),
+                                   static_cast<sead::Graphics::BlendFactor>(dst_alpha));
+    context.setBlendEquationSeparate(0, static_cast<sead::Graphics::BlendEquation>(color_equation),
+                                     static_cast<sead::Graphics::BlendEquation>(alpha_equation));
 }
 
 }  // namespace

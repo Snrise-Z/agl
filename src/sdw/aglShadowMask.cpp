@@ -7,7 +7,6 @@
 
 #include "common/aglDrawContext.h"
 #include "common/aglGPUMemAddr.h"
-#include "common/aglGraphicsContextFields.h"
 #include "common/aglShaderProgram.h"
 #include "detail/aglShaderHolder.h"
 #include "utility/aglDynamicTextureAllocator.h"
@@ -378,17 +377,10 @@ void ShadowMask::drawFullScrQuad(DrawContext* draw_context, const Context& conte
     graphics_context.setDepthTestEnable(false);
     graphics_context.setDepthWriteEnable(false);
     graphics_context.setBlendEnable(0, true);
-    GraphicsContextFields* fields = reinterpret_cast<GraphicsContextFields*>(&graphics_context);
-    GraphicsContextFields::BlendTarget& blend_target = fields->mBlendTargets[0];
-    blend_target.sourceColorFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_DST_COLOR);
-    blend_target.sourceAlphaFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_DST_COLOR);
-    blend_target.destinationColorFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ZERO);
-    blend_target.destinationAlphaFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ZERO);
-    fields->mColorMask = (fields->mColorMask & ~0xF) | 0x7;
+    graphics_context.setBlendFactor(
+        0, static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_DST_COLOR),
+        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ZERO));
+    graphics_context.setColorMask((graphics_context.getColorMask() & ~0xF) | 0x7);
     graphics_context.apply(draw_context);
 
     program = program->getVariation(0);
@@ -469,21 +461,14 @@ void ShadowMask::draw(DrawContext* draw_context, s32 context_index,
 
     sead::GraphicsContext graphics_context;
     graphics_context.setDepthTestEnable(!(mCalcFlags & 2));
-    GraphicsContextFields* fields = reinterpret_cast<GraphicsContextFields*>(&graphics_context);
-    fields->mDepthFunc = static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_GREATER);
+    graphics_context.setDepthFunc(static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_GREATER));
     graphics_context.setBlendEnable(0, true);
-    GraphicsContextFields::BlendTarget& blend_target = fields->mBlendTargets[0];
-    blend_target.sourceColorFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_COLOR);
-    blend_target.sourceAlphaFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_COLOR);
-    blend_target.destinationColorFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE);
-    blend_target.destinationAlphaFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE);
-    fields->mColorMask = (fields->mColorMask & ~0xF) | 0x7;
+    graphics_context.setBlendFactor(
+        0, static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_COLOR),
+        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE));
+    graphics_context.setColorMask((graphics_context.getColorMask() & ~0xF) | 0x7);
     graphics_context.setDepthWriteEnable(false);
-    fields->mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_FRONT);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_FRONT));
     graphics_context.apply(draw_context);
 
     const utl::PrimitiveShape* shape = utl::PrimitiveShape::instance();

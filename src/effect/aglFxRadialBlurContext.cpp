@@ -9,7 +9,6 @@
 #include "common/aglDrawContext.h"
 #include "common/aglShaderProgram.h"
 #include "detail/aglShaderHolder.h"
-#include "gsys/gsysGraphicsContextFields.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglImageFilter2D.h"
 #include "utility/aglPrimitiveShape.h"
@@ -399,16 +398,11 @@ void RadialBlur::Context::draw(DrawContext* draw_context, int view_index,
         {
             sead::GraphicsContext graphics_context;
             graphics_context.setBlendEnable(0, blur.mIsUseColor);
-            gsys::GraphicsContextFields::BlendTarget& target =
-                reinterpret_cast<gsys::GraphicsContextFields*>(&graphics_context)->mBlendTargets[0];
-            target.sourceColorFactor = static_cast<sead::Graphics::BlendFactor>(blur.mDivideNum);
-            target.sourceAlphaFactor = static_cast<sead::Graphics::BlendFactor>(blur.mDivideNum);
-            target.destinationColorFactor =
-                static_cast<sead::Graphics::BlendFactor>(blur.mSampleNum);
-            target.destinationAlphaFactor =
-                static_cast<sead::Graphics::BlendFactor>(blur.mSampleNum);
-            target.colorEquation = static_cast<sead::Graphics::BlendEquation>(blur.mMode);
-            target.alphaEquation = static_cast<sead::Graphics::BlendEquation>(blur.mMode);
+            graphics_context.setBlendFactor(
+                0, static_cast<sead::Graphics::BlendFactor>(blur.mDivideNum),
+                static_cast<sead::Graphics::BlendFactor>(blur.mSampleNum));
+            graphics_context.setBlendEquation(
+                0, static_cast<sead::Graphics::BlendEquation>(blur.mMode));
             graphics_context.setDepthTestEnable(blur.mIsEnable);
             graphics_context.setDepthWriteEnable(false);
             graphics_context.apply(draw_context);
@@ -447,14 +441,11 @@ void RadialBlur::Context::draw2D(DrawContext* draw_context, int view_index,
     {
         sead::GraphicsContext graphics_context;
         graphics_context.setBlendEnable(0, blur.mIsUseColor);
-        gsys::GraphicsContextFields::BlendTarget& target =
-            reinterpret_cast<gsys::GraphicsContextFields*>(&graphics_context)->mBlendTargets[0];
-        target.sourceColorFactor = static_cast<sead::Graphics::BlendFactor>(blur.mDivideNum);
-        target.sourceAlphaFactor = static_cast<sead::Graphics::BlendFactor>(blur.mDivideNum);
-        target.destinationColorFactor = static_cast<sead::Graphics::BlendFactor>(blur.mSampleNum);
-        target.destinationAlphaFactor = static_cast<sead::Graphics::BlendFactor>(blur.mSampleNum);
-        target.colorEquation = static_cast<sead::Graphics::BlendEquation>(blur.mMode);
-        target.alphaEquation = static_cast<sead::Graphics::BlendEquation>(blur.mMode);
+        graphics_context.setBlendFactor(0,
+                                        static_cast<sead::Graphics::BlendFactor>(blur.mDivideNum),
+                                        static_cast<sead::Graphics::BlendFactor>(blur.mSampleNum));
+        graphics_context.setBlendEquation(0,
+                                          static_cast<sead::Graphics::BlendEquation>(blur.mMode));
         graphics_context.setDepthTestEnable(blur.mIsEnable);
         graphics_context.setDepthWriteEnable(false);
         graphics_context.apply(draw_context);

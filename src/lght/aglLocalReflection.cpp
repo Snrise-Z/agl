@@ -9,7 +9,6 @@
 
 #include "common/aglDrawContext.h"
 #include "common/aglGPUMemBlock.h"
-#include "common/aglGraphicsContextFields.h"
 #include "utility/aglPrimitiveTexture.h"
 #include "utility/aglTextureDataInitializerRAW.h"
 
@@ -376,16 +375,14 @@ void LocalReflection::draw(DrawContext* draw_context, s32 view_index,
         viewport.apply(draw_context, context.mRenderBuffer);
 
         sead::GraphicsContext graphics_context;
-        GraphicsContextFields& fields =
-            *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
         // The clear only writes the colour channels: the depth, stencil and alpha tests, the
         // blending and the face culling are turned off.
         graphics_context.setDepthTestEnable(false);
         graphics_context.setDepthWriteEnable(false);
-        fields.mAlphaTestEnable = false;
-        fields.mStencilTestEnable = false;
+        graphics_context.setAlphaTestEnable(false);
+        graphics_context.setStencilTestEnable(false);
         graphics_context.setBlendEnable(0, false);
-        fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK);
+        graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK));
         // The alpha channel is only written when the reflection stores its weight in it.
         graphics_context.setColorMask(
             (graphics_context.getColorMask() & ~0xFu) |
@@ -444,14 +441,13 @@ void LocalReflection::draw(DrawContext* draw_context, s32 view_index,
             viewport.apply(draw_context, context.mRenderBuffer);
 
             sead::GraphicsContext graphics_context;
-            GraphicsContextFields& fields =
-                *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
             graphics_context.setDepthTestEnable(false);
             graphics_context.setDepthWriteEnable(false);
-            fields.mAlphaTestEnable = false;
-            fields.mStencilTestEnable = false;
+            graphics_context.setAlphaTestEnable(false);
+            graphics_context.setStencilTestEnable(false);
             graphics_context.setBlendEnable(0, false);
-            fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK);
+            graphics_context.setCullingMode(
+                static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK));
             graphics_context.setColorMask(graphics_context.getColorMask() | 0xFu);
             graphics_context.apply(draw_context);
 

@@ -5,7 +5,6 @@
 
 #include "KingSystem/Graphics/aglTextureDataAccessor.h"
 #include "common/aglGPUMemAddr.h"
-#include "common/aglGraphicsContextFields.h"
 #include "common/aglShaderProgram.h"
 #include "common/aglTextureEnum.h"
 #include "detail/aglShaderHolder.h"
@@ -45,15 +44,15 @@ void FilterAA::initialize(const InitializeArg& arg, sead::Heap* heap) {
         mContexts[i].mPrevProjectionMatrix = sead::Matrix44f::ident;
         mContexts[i].mPrevViewMatrix = sead::Matrix34f::ident;
 
-        GraphicsContextFields& graphics_context =
-            *reinterpret_cast<GraphicsContextFields*>(&mContexts[i].mGraphicsContext);
-        graphics_context.mAlphaTestEnable = false;
-        graphics_context.mDepthFunc = static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_ALWAYS);
+        mContexts[i].mGraphicsContext.setAlphaTestEnable(false);
+        mContexts[i].mGraphicsContext.setDepthFunc(
+            static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_ALWAYS));
         mContexts[i].mGraphicsContext.setBlendEnableMask(0);
         mContexts[i].mGraphicsContext.setDepthTestEnable(false);
         mContexts[i].mGraphicsContext.setDepthWriteEnable(false);
         mContexts[i].mGraphicsContext.setColorMask(0xf);
-        graphics_context.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+        mContexts[i].mGraphicsContext.setCullingMode(
+            static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
 
         mContexts[i].mFlags = 0;
         mContexts[i].mIsReserved0 = false;

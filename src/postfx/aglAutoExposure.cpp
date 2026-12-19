@@ -8,7 +8,6 @@
 
 #include "KingSystem/Graphics/aglTextureDataAccessor.h"
 #include "common/aglDrawContext.h"
-#include "common/aglGraphicsContextFields.h"
 #include "common/aglShaderProgram.h"
 #include "common/aglUniformLocation.h"
 #include "detail/aglRootNode.h"
@@ -259,22 +258,14 @@ void AutoExposure::drawHistogram(DrawContext* draw_context, s32 view_index,
                                       sead::Color4f(0.0f, 0.0f, 0.0f, 1.0f), 1.0f, 0);
 
     sead::GraphicsContext graphics_context;
-    GraphicsContextFields& fields = *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
     graphics_context.setDepthTestEnable(false);
     graphics_context.setDepthWriteEnable(false);
     graphics_context.setBlendEnable(0, true);
-    fields.mBlendTargets[0].sourceColorFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_ALPHA);
-    fields.mBlendTargets[0].sourceAlphaFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_ALPHA);
-    fields.mBlendTargets[0].destinationColorFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE);
-    fields.mBlendTargets[0].destinationAlphaFactor =
-        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE);
-    fields.mBlendTargets[0].colorEquation =
-        static_cast<sead::Graphics::BlendEquation>(NVN_BLEND_EQUATION_ADD);
-    fields.mBlendTargets[0].alphaEquation =
-        static_cast<sead::Graphics::BlendEquation>(NVN_BLEND_EQUATION_ADD);
+    graphics_context.setBlendFactor(
+        0, static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_ALPHA),
+        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE));
+    graphics_context.setBlendEquation(
+        0, static_cast<sead::Graphics::BlendEquation>(NVN_BLEND_EQUATION_ADD));
     graphics_context.apply(draw_context);
 
     ShaderProgram* program = detail::ShaderHolder::instance()

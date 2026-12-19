@@ -8,7 +8,6 @@
 #include <gfx/seadGraphicsContext.h>
 #include "KingSystem/Graphics/aglTextureDataAccessor.h"
 #include "common/aglDrawContext.h"
-#include "common/aglGraphicsContextFields.h"
 #include "common/aglShaderProgram.h"
 #include "common/aglTextureDataImageAccessor.h"
 #include "detail/aglShaderHolder.h"
@@ -712,27 +711,20 @@ void Cloud::drawCloudImpl(DrawContext* draw_context, s32 view_index,
             variation |= 8;
 
         sead::GraphicsContext graphics_context;
-        GraphicsContextFields& fields =
-            *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
-        fields.mPolygonOffsetFillEnable = 1;
-        fields.mPolygonOffsetFactor = mCloudScrollValue.x;
-        fields.mPolygonOffsetUnits = mCloudScrollValue.y;
-        fields.mPolygonOffsetClamp = 0.0f;
-        fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
-        fields.mDepthTestEnable = !mIsDisableDepthTest.ref() && !sun_occ;
+        graphics_context.setPolygonOffsetEnable(true);
+        graphics_context.setPolygonOffset(mCloudScrollValue.x, mCloudScrollValue.y, 0.0f);
+        graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
+        graphics_context.setDepthTestEnable(!mIsDisableDepthTest.ref() && !sun_occ);
         graphics_context.setDepthWriteEnable(false);
         graphics_context.setColorMask(graphics_context.getColorMask() | 0xf);
 
-        GraphicsContextFields::BlendTarget& blend_target = fields.mBlendTargets[0];
-        blend_target.sourceColorFactor =
-            static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_ALPHA);
-        blend_target.sourceAlphaFactor = static_cast<sead::Graphics::BlendFactor>(
-            (mIsDrawReduceBuffer.ref() || mIsForceReduceBuffer) ? NVN_BLEND_FUNC_ZERO :
-                                                                  NVN_BLEND_FUNC_SRC_ALPHA);
-        blend_target.destinationColorFactor =
-            static_cast<sead::Graphics::BlendFactor>(blend_dst_color);
-        blend_target.destinationAlphaFactor =
-            static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE_MINUS_SRC_ALPHA);
+        graphics_context.setBlendFactorSeparate(
+            0, static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_ALPHA),
+            static_cast<sead::Graphics::BlendFactor>(blend_dst_color),
+            static_cast<sead::Graphics::BlendFactor>(
+                (mIsDrawReduceBuffer.ref() || mIsForceReduceBuffer) ? NVN_BLEND_FUNC_ZERO :
+                                                                      NVN_BLEND_FUNC_SRC_ALPHA),
+            static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE_MINUS_SRC_ALPHA));
 
         graphics_context.apply(draw_context);
 

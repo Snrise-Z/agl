@@ -15,7 +15,6 @@
 #include <stream/seadRamStream.h>
 
 #include "common/aglDrawContext.h"
-#include "common/aglGraphicsContextFields.h"
 #include "common/aglRenderBuffer.h"
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureData.h"
@@ -180,8 +179,6 @@ void CubeMapMgr::Unit::outputFile(agl::DrawContext* /*draw_context*/,
     agl::RenderTargetColor render_target;
 
     sead::GraphicsContext graphics_context;
-    GraphicsContextFields& graphics_context_fields =
-        *reinterpret_cast<GraphicsContextFields*>(&graphics_context);
 
     draw_context.setCommandBufferTemporary();
     driver::GraphicsDriverMgr::instance()->waitDrawDone(&draw_context);
@@ -190,7 +187,7 @@ void CubeMapMgr::Unit::outputFile(agl::DrawContext* /*draw_context*/,
     graphics_context.setDepthTestEnable(false);
     graphics_context.setDepthWriteEnable(false);
     graphics_context.setBlendEnable(0, false);
-    graphics_context_fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
 
     RenderBuffer& render_buffer = cube_map->mRenderBuffer;
     const u32 mip_level_num = sampler.getTextureData().getMipLevelNum();

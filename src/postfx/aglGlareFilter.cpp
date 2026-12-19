@@ -6,7 +6,6 @@
 #include "KingSystem/Graphics/aglIndexStream.h"
 #include "KingSystem/Graphics/aglTextureDataAccessor.h"
 #include "common/aglDrawContext.h"
-#include "common/aglGraphicsContextFields.h"
 #include "common/aglShaderProgram.h"
 #include "detail/aglShaderHolder.h"
 #include "utility/aglDevTools.h"
@@ -470,14 +469,9 @@ void GlareFilter::drawSeed_(DrawContext* draw_context, s32 view_index, const Tex
     graphics_context.setDepthTestEnable(true);
     graphics_context.setDepthWriteEnable(false);
     graphics_context.setBlendEnable(0, true);
-    GraphicsContextFields::BlendTarget& target =
-        reinterpret_cast<GraphicsContextFields*>(&graphics_context)->mBlendTargets[0];
-    target.sourceColorFactor = static_cast<sead::Graphics::BlendFactor>(2);
-    target.sourceAlphaFactor = static_cast<sead::Graphics::BlendFactor>(2);
-    target.destinationColorFactor = static_cast<sead::Graphics::BlendFactor>(2);
-    target.destinationAlphaFactor = static_cast<sead::Graphics::BlendFactor>(2);
-    target.colorEquation = static_cast<sead::Graphics::BlendEquation>(1);
-    target.alphaEquation = static_cast<sead::Graphics::BlendEquation>(1);
+    graphics_context.setBlendFactor(0, static_cast<sead::Graphics::BlendFactor>(2),
+                                    static_cast<sead::Graphics::BlendFactor>(2));
+    graphics_context.setBlendEquation(0, static_cast<sead::Graphics::BlendEquation>(1));
     graphics_context.apply(draw_context);
 
     // The seeds that are drawn as a quad use the quad shader variation and the quad attribute.

@@ -10,7 +10,6 @@ add_library(agl OBJECT
   include/common/aglGPUCommon.hpp
   include/common/aglGPUMemAddr.h
   include/common/aglGPUMemBlock.h
-  include/common/aglGraphicsContextFields.h
   include/common/aglImageLocation.h
   include/common/aglInitArg.h
   include/common/aglInitialize.h

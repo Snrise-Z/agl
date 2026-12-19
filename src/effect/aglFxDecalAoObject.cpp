@@ -5,7 +5,6 @@
 #include <math/seadMatrix.h>
 
 #include "common/aglDrawContext.h"
-#include "common/aglGraphicsContextFields.h"
 
 namespace agl::fx {
 
@@ -30,10 +29,8 @@ inline void applyDebugDrawContext(agl::DrawContext* draw_context, DepthTest dept
     context.setBlendEnable(0, true);
     if (enable_color_mask)
         context.setColorMask(context.getColorMask() | 0xf);
-    if (cull_front) {
-        GraphicsContextFields& fields = *reinterpret_cast<GraphicsContextFields*>(&context);
-        fields.mCullingMode = static_cast<sead::Graphics::CullingMode>(NVN_FACE_FRONT);
-    }
+    if (cull_front)
+        context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_FRONT));
     context.apply(draw_context);
 }
 
