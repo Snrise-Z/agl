@@ -117,6 +117,8 @@ public:
 
     /// The flags that select which of the passes draw() runs.
     enum Flag : u32 {
+        /// Draw the histogram debug vertex (spiral of points) pass.
+        cFlagHistogramDebugVertex = 1 << 1,
         /// Draw the simple exposure pass instead of the histogram passes.
         cFlagSimple = 1 << 2,
         /// The histogram buffers were bound and cleared this frame.

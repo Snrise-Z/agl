@@ -419,4 +419,92 @@ void AutoExposure::drawDebug(DrawContext* draw_context, s32 view_index,
     drawHistogramDebug(draw_context, view_index);
 }
 
+// NON_MATCHING: identical logic and call sequence; the compiler assigns the context and sampler
+// pointers to different registers and schedules the second validate_() call before the ping-pong
+// index is read.
+void AutoExposure::drawHistogramDebugVertex(DrawContext* draw_context, s32 view_index,
+                                            const RenderBuffer& render_buffer,
+                                            const TextureData* texture_data) const {
+    if (!mIsEnable.ref())
+        return;
+    if ((mFlags & cFlagHistogramDebugVertex) == 0)
+        return;
+
+    Context& context = getContext_(view_index);
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.apply(draw_context);
+
+    ShaderProgram* program = detail::ShaderHolder::instance()
+                                 ->getShaderProgram(cAutoExposureProgramIndex)
+                                 ->getVariation(4);
+    program->activate(draw_context, true);
+    setCommonShaderParam(draw_context, program);
+
+    context.mTextureSampler0.applyTextureData(
+        texture_data != nullptr ? *texture_data : *render_buffer.getRenderTargetColor(0));
+
+    program->validate_();
+    context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    program->validate_();
+    context.mResultBuffers[context.mReadIndex].mTextureSampler.activate(
+        draw_context, program->getSamplerLocation(1), -1, false);
+
+    driver::GraphicsDriverMgr::instance()->setPointSize(draw_context, 2.0f);
+
+    mVtxStream.mVertexAttribute.activate(draw_context);
+    drawIndexStream(draw_context, mVtxStream.mIndexStream);
+
+    ResultBuffer& result_buffer = context.mResultBuffers[2];
+    result_buffer.mRenderTargetColor.invalidateGPUCache(draw_context);
+    result_buffer.mTextureSampler.applyTextureData(result_buffer.mTextureData);
+}
+
+// NON_MATCHING: identical logic and call sequence; the compiler interleaves the context selection
+// with the shader-holder singleton lookup, assigns the temporaries to different registers and
+// schedules the second validate_() call before the ping-pong index is read.
+void AutoExposure::drawHistogramDebug(DrawContext* draw_context, s32 view_index) const {
+    if (!mIsEnable.ref())
+        return;
+    if (!mDebugTexturePage.isAllocated())
+        return;
+
+    Context& context = getContext_(view_index);
+
+    ShaderProgram* program = detail::ShaderHolder::instance()
+                                 ->getShaderProgram(cAutoExposureProgramIndex)
+                                 ->getVariation(3);
+
+    ResultBuffer& result_buffer = context.mResultBuffers[3];
+    result_buffer.Bind(draw_context);
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.apply(draw_context);
+
+    program->activate(draw_context, true);
+    setCommonShaderParam(draw_context, program);
+
+    context.mTextureSampler0.applyTextureData(context.mResultBuffers[2].mTextureData);
+
+    program->validate_();
+    context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    program->validate_();
+    context.mResultBuffers[context.mWriteIndex].mTextureSampler.activate(
+        draw_context, program->getSamplerLocation(1), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, getQuadTriangleIndexStream());
+
+    result_buffer.mRenderTargetColor.invalidateGPUCache(draw_context);
+    result_buffer.mTextureSampler.applyTextureData(result_buffer.mTextureData);
+}
+
 }  // namespace agl::pfx
