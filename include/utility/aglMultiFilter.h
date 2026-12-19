@@ -4,7 +4,6 @@
 #include <hostio/seadHostIONode.h>
 #include "KingSystem/Utils/Types.h"
 #include "common/aglTextureEnum.h"
-#include "utility/aglDynamicTextureCache.h"
 #include "utility/aglMultiFilterDrawContext.h"
 #include "utility/aglMultiFilterResultInfo.h"
 #include "utility/aglMultiFilterUnit.h"
@@ -59,7 +58,6 @@ public:
     ParameterList mFilterParamLists[cFilterTypeNum];                       // 0x298
     MultiFilterUnit* mFilterUnits[cFilterTypeNum][cFilterUnitNumPerType];  // 0x490
     mutable MultiFilterDrawContext mDrawContext;                           // 0x570
-    mutable DynamicTextureCache mTextureCache;                             // 0x8e0
     mutable MultiFilterResultInfo mResultInfo;                             // 0x910
 
 private:

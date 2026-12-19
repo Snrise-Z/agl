@@ -77,7 +77,7 @@ void MultiFilter::initialize(sead::Heap* heap, sead::Heap*) {
         }
     }
 
-    mTextureCache.initialize(0x80, heap);
+    mDrawContext.mTextureCache.initialize(0x80, heap);
     addObj(&mParamObj, "mf_root_param");
 }
 
@@ -88,10 +88,10 @@ void MultiFilter::setUseTextureAlpha(bool use_texture_alpha) {
 
 void MultiFilter::freeResultTexture() const {
     if (mDrawContext.mResultTexture != nullptr) {
-        mTextureCache.free(mDrawContext.mResultTexture);
+        mDrawContext.mTextureCache.free(mDrawContext.mResultTexture);
         mDrawContext.mResultTexture = nullptr;
     }
-    mTextureCache.end();
+    mDrawContext.mTextureCache.end();
 }
 
 // NON_MATCHING: instruction scheduling and register allocation only; the same result info is
@@ -135,7 +135,7 @@ void MultiFilter::draw(agl::DrawContext* draw_context, const agl::TextureData& t
         !mResultSampler.mEnable.ref())
         return;
 
-    if (!mTextureCache.begin())
+    if (!mDrawContext.mTextureCache.begin())
         return;
 
     sead::GraphicsContext graphics_context;

@@ -1,12 +1,18 @@
 #include "utility/aglMultiFilterUnit.h"
 
 #include <basis/seadNew.h>
+#include <gfx/seadViewport.h>
 #include <hostio/seadHostIOEventListener.h>
+#include <math/seadBoundBox.h>
+#include <mc/seadCoreInfo.h>
+#include "common/aglDrawContext.h"
 #include "utility/aglBlurFilter.h"
 #include "utility/aglChangeFormat.h"
 #include "utility/aglColorCorrectionFilter.h"
 #include "utility/aglColorDrift.h"
+#include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglExpandFilter.h"
+#include "utility/aglImageFilter2D.h"
 #include "utility/aglMultiFilter.h"
 #include "utility/aglMultiFilterDrawContext.h"
 #include "utility/aglMultiFilterResultInfo.h"
@@ -172,5 +178,77 @@ Trimming::Trimming(int index)
     : MultiFilterUnit(FilterType::cFilterType_Trimming, index),
       mTrimCenter(sead::Vector2f::zero, "trim_center", "中心位置", &mParamObj),
       mTrimScale(sead::Vector2f(0.5f, 0.5f), "trim_scale", "スケール", &mParamObj) {}
+
+Trimming::~Trimming() {}
+
+void Trimming::doResetParameters_() {
+    mTrimCenter = sead::Vector2f::zero;
+    mTrimScale = sead::Vector2f(0.5f, 0.5f);
+}
+
+// NON_MATCHING: instruction scheduling, register allocation and stack frame layout only; the same
+// source texture is selected, the same scaled output size is clamped and the same dynamic texture,
+// render target, render buffer and sampler are set up before the texcoord draw. The overflow flag
+// is read with a narrower load because only its low bit is tested.
+void Trimming::doDraw_(agl::DrawContext* draw_context, MultiFilterDrawContext* context) const {
+    agl::TextureData* prev_texture = context->mResultTexture;
+    agl::TextureData* src_texture = prev_texture != nullptr ? prev_texture : context->mSrcTexture;
+
+    const u32 src_width = sead::Mathu::max(static_cast<u32>(src_texture->getWidth()), 1u);
+    const u32 src_height = sead::Mathi::max(src_texture->getMinHeight_(), src_texture->getHeight());
+    const s32 width =
+        sead::Mathi::max(1, static_cast<s32>(mTrimScale.ref().x * static_cast<f32>(src_width)));
+    const s32 height =
+        sead::Mathi::max(1, static_cast<s32>(mTrimScale.ref().y * static_cast<f32>(src_height)));
+
+    agl::TextureData* texture = context->mTextureCache.alloc(
+        draw_context, "MultiFilterTrimming", context->mFormat, static_cast<u32>(width),
+        static_cast<u32>(height), 1, nullptr, DynamicTextureCache::AllocateType(), true);
+    context->mResultTexture = texture;
+
+    context->mRenderTargetColor.applyTextureData(*texture);
+
+    const sead::Vector2f size(static_cast<f32>(width), static_cast<f32>(height));
+    context->mRenderBuffer.setVirtualSize(size);
+    context->mRenderBuffer.setPhysicalArea(sead::BoundBox2f(sead::Vector2f::zero, size));
+    context->mSampler.applyTextureData(*src_texture);
+
+    const s32 core_id = sead::CoreInfo::getCurrentCoreId();
+    if (!DynamicTextureAllocator::instance()->getContext(core_id).isOverflowed()) {
+        context->mRenderBuffer.bind(draw_context);
+        sead::Viewport viewport(context->mRenderBuffer);
+        viewport.apply(draw_context, context->mRenderBuffer);
+
+        ImageFilter2D::drawTextureTexCoord(
+            draw_context, context->mSampler, viewport, sead::Vector2f::ones, 0.0f,
+            sead::Vector2f(-mTrimCenter.ref().x, -mTrimCenter.ref().y), sead::Vector2f::ones,
+            sead::Vector2f::zero);
+
+        context->mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
+
+    if (prev_texture != nullptr)
+        context->mTextureCache.free(prev_texture);
+
+    if (context->mCompSelChanged) {
+        context->mSampler.setCompSel(TextureCompSel::cTextureCompSel_R,
+                                     TextureCompSel::cTextureCompSel_G,
+                                     TextureCompSel::cTextureCompSel_B, context->mAlphaCompSel);
+        context->mCompSelChanged = false;
+    }
+}
+
+// NON_MATCHING: register allocation only; the same scaled and clamped result size is written.
+void Trimming::doCalcResultInfo_(MultiFilterResultInfo* result_info) const {
+    result_info->mWidth =
+        sead::Mathi::max(1, static_cast<s32>(mTrimScale.ref().x * result_info->mWidth));
+    result_info->mHeight =
+        sead::Mathi::max(1, static_cast<s32>(mTrimScale.ref().y * result_info->mHeight));
+}
+
+void Trimming::doGenMessage_(sead::hostio::Context* context) {
+    mTrimCenter.genMessageParameter(context, "Min=-1.0, Max=1.0");
+    mTrimScale.genMessageParameter(context, "Min=0.0, Max=1.0");
+}
 
 }  // namespace agl::utl

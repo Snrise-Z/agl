@@ -34,10 +34,15 @@ public:
         sead::Buffer<TextureMemoryAllocator> mAllocators;  // 0x0
         agl::DisplayList mDisplayList;                     // 0x10
 
+        /// Whether this context cannot take more GPU work, in which case the filter chain skips
+        /// drawing.
+        bool isOverflowed() const { return (mIsOverflowed & 1) != 0; }
+
     private:
         u8 _270[0xc];  // 0x270
-        u32 _27c = 0;  // 0x27c
-        u8 _280[0x8];  // 0x280
+        // The rest of the word is unused. The flag is read across threads.
+        volatile u32 mIsOverflowed = 0;  // 0x27c
+        u8 _280[0x8];                    // 0x280
     };
 
     DynamicTextureAllocator();
@@ -71,6 +76,9 @@ public:
                         bool arg2, bool arg3);
 
     void free(const agl::TextureData* texture_data);
+
+    /// The per-core context that owns the textures allocated on that core.
+    Context& getContext(s32 core_id) { return mContexts[core_id]; }
 
     u64 getUseSize() const;
     void dump() const;

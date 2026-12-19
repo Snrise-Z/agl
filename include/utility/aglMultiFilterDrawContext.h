@@ -6,6 +6,7 @@
 #include "common/aglRenderBuffer.h"
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureEnum.h"
+#include "utility/aglDynamicTextureCache.h"
 
 namespace agl {
 class TextureData;
@@ -31,8 +32,11 @@ public:
     agl::RenderTargetColor mRenderTargetColor;  // 0x1f0
     agl::TextureCompSel mAlphaCompSel;          // 0x368
     bool mCompSelChanged;  // 0x36c, requests the next filter to update the comp sel
+
+    // The dynamic textures the filter chain allocates for this context.
+    DynamicTextureCache mTextureCache;  // 0x370
 };
 
-KSYS_CHECK_SIZE_NX150(MultiFilterDrawContext, 0x370);
+KSYS_CHECK_SIZE_NX150(MultiFilterDrawContext, 0x3a0);
 
 }  // namespace agl::utl
