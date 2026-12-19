@@ -28,9 +28,11 @@ constexpr s32 cMaxReduceLevelNum = 10;
 constexpr s32 cBlurPassMax = 3;
 
 /// The indices of the shader programs the SSS passes draw with.
+constexpr s32 cBlurProgramIndex = 130;
 constexpr s32 cReduceProgramIndex = 132;
 constexpr s32 cExpandSSSProgramIndex = 131;
 constexpr s32 cWeightMergeProgramIndex = 134;
+constexpr s32 cMergeProgramIndex = 133;
 
 /// Draws the indices of an index stream with the vertex attribute and shader that are active.
 void drawIndexStream(agl::DrawContext* draw_context, const agl::IndexStream& index_stream) {
@@ -567,6 +569,37 @@ void SSSSS::calcGPU() const {}
 
 void SSSSS::calcViewGPU(s32) const {}
 
+void SSSSS::release(s32 view_index) const {
+    Context& ctx = mContexts[view_index];
+    if (mFlags & Flag_Initialized)
+        ctx.mFlags &= ~Context::Flag_Built;
+
+    ctx.mMergedSSSTexBuf.release();
+    ctx.mExpandSSSTexBuf.release();
+    ctx.mFullDifSSSTexBuf.release();
+    if (mFlags & Flag_UseModelLight)
+        ctx.mModelLightTexBuf.release();
+}
+
+// NON_MATCHING: identical logic; the compiler lays the flag tests out in a different order and the
+// default sampler sits further along in the object than in the original (sead::GraphicsContext is
+// longer in this tree, see the note on SSSSS).
+const TextureSampler& SSSSS::getSSSBufferSampler(s32 view_index) const {
+    if (!(mFlags & Flag_Initialized))
+        return mTextureSampler;
+
+    if (mFlags & Flag_UseModelLight)
+        return mContexts[view_index].mModelLightTexBuf.mTextureSampler;
+    if (!(mFlags & Flag_MergeSSS))
+        return mTextureSampler;
+    if (mFlags & Flag_ExpandSSS) {
+        if (mFlags & Flag_FullDifSSS)
+            return mContexts[view_index].mFullDifSSSTexBuf.mTextureSampler;
+        return mContexts[view_index].mExpandSSSTexBuf.mTextureSampler;
+    }
+    return mContexts[view_index].mMergedSSSTexBuf.mTextureSampler;
+}
+
 // NON_MATCHING: identical logic; the compiler hoists the texel size computation to the top of the
 // function, spills the weight parameter to the stack instead of keeping it in a callee-saved
 // floating point register and allocates the rest of the registers differently, which reschedules
@@ -736,6 +769,138 @@ void SSSSS::drawWeightMerge_(agl::DrawContext* draw_context, s32 view_index, s32
 
     texture_sampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
     texture_sampler1.activate(draw_context, program->getSamplerLocation(1), -1, false);
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: identical logic; the compiler spills the weight parameter to the stack instead of
+// keeping it in a callee-saved floating point register, uses a smaller stack frame and schedules
+// the uniform setup differently, which makes the function a few bytes shorter than the original.
+// The blur colour and scale also sit further along in the object because sead::GraphicsContext is
+// longer in this tree (see the note on SSSSS).
+void SSSSS::drawBlur_(agl::DrawContext* draw_context, s32 view_index,
+                      const agl::RenderBuffer& render_buffer,
+                      const agl::TextureSampler& texture_sampler0,
+                      const agl::TextureSampler& texture_sampler1,
+                      const agl::TextureSampler& texture_sampler2, bool is_first,
+                      f32 weight) const {
+    const Context& ctx = mContexts[view_index];
+
+    const TextureData& texture_data = texture_sampler0.getTextureData();
+    u32 width = texture_data.getWidth();
+    if (width <= 1)
+        width = 1;
+    const s32 min_height = texture_data.getMinHeight_();
+    u32 height = texture_data.getHeight();
+    if (min_height > static_cast<s32>(height))
+        height = static_cast<u32>(min_height);
+
+    render_buffer.bind(draw_context);
+    {
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+    }
+
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(cBlurProgramIndex);
+    s32 variation_index = 0;
+    if (is_first)
+        variation_index = program->getVariationMacros()[0].mVariationNum;
+    if (mFlags & Flag_SSSColor)
+        variation_index += program->getVariationMacros()[1].mVariationNum;
+    program = program->getVariation(variation_index);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid()) {
+        const f32 half_width =
+            ctx.mViewFrustumCulling.mAspect * ctx.mViewFrustumCulling.mTanHalfFovy;
+        const sead::Vector2f value(half_width, ctx.mViewFrustumCulling.mTanHalfFovy);
+        uniform->setUniformNVN(draw_context, 2, &value);
+    }
+    uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &ctx.mViewFrustumCulling.mOffset);
+    uniform = program->getUniform(2);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 3, &mBlurColor);
+    uniform = program->getUniform(3);
+    if (uniform->isValid()) {
+        const sead::Vector2f texel_size(1.0f / static_cast<f32>(width),
+                                        1.0f / static_cast<f32>(height));
+        uniform->setUniformNVN(draw_context, 2, &texel_size);
+    }
+    uniform = program->getUniform(4);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &mBlurScale);
+    uniform = program->getUniform(5);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &weight);
+
+    texture_sampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+    texture_sampler1.activate(draw_context, program->getSamplerLocation(1), -1, false);
+    texture_sampler2.activate(draw_context, program->getSamplerLocation(2), -1, false);
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: identical logic; the compiler reads the frustum distances for the uniforms straight
+// from the view frustum instead of copying them to the stack and schedules the uniform setup
+// differently, which makes the function a few bytes shorter than the original. The merge depth
+// scale also sits further along in the object because sead::GraphicsContext is longer in this tree
+// (see the note on SSSSS).
+void SSSSS::drawMerge_(agl::DrawContext* draw_context, s32 view_index,
+                       const agl::RenderBuffer& render_buffer,
+                       const agl::TextureSampler& texture_sampler0,
+                       const agl::TextureSampler& texture_sampler1,
+                       const agl::TextureSampler& texture_sampler2,
+                       const agl::TextureSampler* reduced_texture_sampler,
+                       const agl::TextureSampler& depth_texture_sampler) const {
+    const Context& ctx = mContexts[view_index];
+
+    render_buffer.bind(draw_context);
+    {
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+    }
+
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(cMergeProgramIndex);
+    s32 variation_index = 0;
+    if (mFlags & Flag_MergeSSSFirstVariation)
+        variation_index = program->getVariationMacros()[0].mVariationNum;
+    if (reduced_texture_sampler != nullptr)
+        variation_index += program->getVariationMacros()[1].mVariationNum;
+    program = program->getVariation(variation_index);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &mMergeDepthScale);
+    uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &ctx.mViewFrustumCulling.mNearDistance);
+    uniform = program->getUniform(2);
+    if (uniform->isValid()) {
+        const f32 depth_range =
+            ctx.mViewFrustumCulling.mFarDistance - ctx.mViewFrustumCulling.mNearDistance;
+        uniform->setUniformNVN(draw_context, 1, &depth_range);
+    }
+    uniform = program->getUniform(3);
+    if (uniform->isValid()) {
+        const f32 depth_ratio =
+            1.0f - ctx.mViewFrustumCulling.mNearDistance / ctx.mViewFrustumCulling.mFarDistance;
+        uniform->setUniformNVN(draw_context, 1, &depth_ratio);
+    }
+
+    texture_sampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+    texture_sampler1.activate(draw_context, program->getSamplerLocation(1), -1, false);
+    texture_sampler2.activate(draw_context, program->getSamplerLocation(2), -1, false);
+    if (reduced_texture_sampler != nullptr)
+        reduced_texture_sampler->activate(draw_context, program->getSamplerLocation(3), -1, false);
+    depth_texture_sampler.activate(draw_context, program->getSamplerLocation(4), -1, false);
     utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
     drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
                                       utl::PrimitiveShape::DrawType::Solid));
