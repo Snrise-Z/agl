@@ -2,6 +2,8 @@
 
 #include <container/seadBuffer.h>
 #include <container/seadSafeArray.h>
+
+#include "KingSystem/Utils/Types.h"
 #include "environment/aglEnvObj.h"
 
 namespace sead {
@@ -52,16 +54,28 @@ public:
         return mObjects.getBufferPtr()[range.begin + index];
     }
 
-protected:
-    // The range of objects of one type inside mObjects, built by allocBuffer.
+    /// The number of objects of the given type the buffer holds.
+    s32 getObjectNum(s32 type) const { return mTypeRanges[type].count; }
+
+    /// The range of objects of one type inside mObjects, built by allocBuffer.
     struct TypeRange {
         u16 begin;  // 0x00
         u16 count;  // 0x02
     };
 
-    u8 _8[0x10] = {};                     // 0x08
+protected:
+    u8 _8[0x10] = {};  // 0x08
+
+public:
+    /// The range of objects of each type inside mObjects, built by allocBuffer.
     sead::Buffer<TypeRange> mTypeRanges;  // 0x18
-    sead::Buffer<EnvObj*> mObjects;       // 0x28
+
+protected:
+    sead::Buffer<EnvObj*> mObjects;  // 0x28
 };
+KSYS_CHECK_SIZE_NX150(EnvObjBuffer, 0x38);
+
+static_assert(offsetof(EnvObjBuffer, mTypeRanges) == 0x18,
+              "EnvObjBuffer::mTypeRanges offset mismatch");
 
 }  // namespace agl::env
