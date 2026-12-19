@@ -195,21 +195,18 @@ public:
     /// The number of glare sources in mSeeds that are drawn.
     s32 mGlareNum;  // 0x3f8
 
-    // NOTE: sead::GraphicsContext is 0x78 bytes in this tree while the original's is 0x74, so the
-    // second and third contexts sit four and eight bytes further along than in the original
-    // binary. The offsets below are the ones this tree compiles to; the original binary's offset
-    // follows in parentheses.
-
     /// The graphics state the depth pass is drawn with.
     sead::GraphicsContext mDepthGraphicsContext;  // 0x3fc
     /// The graphics state the clears and the lag blur are drawn with.
-    sead::GraphicsContext mClearGraphicsContext;  // 0x474 (original: 0x470)
+    sead::GraphicsContext mClearGraphicsContext;  // 0x470
     /// The graphics state the accumulation blur is drawn with.
-    sead::GraphicsContext mBlurGraphicsContext;  // 0x4ec (original: 0x4e4)
+    sead::GraphicsContext mBlurGraphicsContext;  // 0x4e4
 };
 
 static_assert(offsetof(GlareFilter, mSeeds) == 0x3e8);
 static_assert(offsetof(GlareFilter, mDepthGraphicsContext) == 0x3fc);
+static_assert(offsetof(GlareFilter, mClearGraphicsContext) == 0x470);
+static_assert(offsetof(GlareFilter, mBlurGraphicsContext) == 0x4e4);
 
 }  // namespace pfx
 }  // namespace agl

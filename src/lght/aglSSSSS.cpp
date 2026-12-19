@@ -67,9 +67,6 @@ void setUpBlendGraphicsContext(sead::GraphicsContext& context, u8 src_color, u8 
 }  // namespace
 
 // NON_MATCHING: identical logic; only the code generation differs.
-//  - sead::GraphicsContext is four bytes longer in this tree than in the original (see the note on
-//    SSSSS), so the graphics contexts after the first one, and every member the view state is read
-//    from after them, sit further along in the object than in the original binary.
 //  - the arguments the pass helpers do not read (the object and the view index of drawReduce_(),
 //    drawExpandSSS_() and drawWeightMerge_(), and the weight of the last two) are still set up
 //    here, because the bodies of those passes are not part of this translation unit yet; the
@@ -498,9 +495,8 @@ void SSSSS::TexBuf::init(agl::DrawContext*, const agl::TextureData* texture_data
 
 SSSSS::Context::Context() : mFlags(0) {}
 
-// NON_MATCHING: identical logic; sead::GraphicsContext is 0x78 bytes in this tree while the
-// original's is 0x74, so every member after the six graphics contexts sits 0x18 bytes further along
-// in the object than in the original binary.
+// NON_MATCHING: identical logic, and every member is initialised at its original offset; the
+// remaining difference is code generation (the function size differs).
 SSSSS::SSSSS()
     : mFlags(0), mContexts(), mCallbackDelegate(nullptr), mBlurColor(1.56f, 0.4f, 0.2f, 1.0f),
       mBlurScale(1.0f), mModelLightLevel(1), mBlurPassNum(3), mColorLevelNum(2), mBlurLevelNum(3),
@@ -513,14 +509,10 @@ SSSSS::SSSSS()
     mSSSColor[2] = sead::Color4f(0.436f, 0.004f, 0.001f, 1.0f);
 }
 
-// NON_MATCHING: identical logic; sead::GraphicsContext is 0x78 bytes in this tree while the
-// original's is 0x74, so the members the destructor destroys sit 0x18 bytes further along in the
-// object than in the original binary.
 SSSSS::~SSSSS() = default;
 
-// NON_MATCHING: identical logic; sead::GraphicsContext is 0x78 bytes in this tree while the
-// original's is 0x74, so every graphics context after the first and every member after them sits
-// further along than in the original binary, which also reorders the register allocation.
+// NON_MATCHING: identical logic, with every member at its original offset; the remaining
+// difference is code generation (register allocation and instruction order).
 void SSSSS::initialize(s32 view_num, sead::Heap* heap) {
     mFlags |= Flag_Initialized | Flag_SSSColor | Flag_MergeSSS | Flag_ExpandSSS;
 

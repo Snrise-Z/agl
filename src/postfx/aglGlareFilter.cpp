@@ -173,8 +173,7 @@ void GlareFilter::Tex::allocNext(DrawContext* draw_context) const {
 // NON_MATCHING: identical logic, call order and arguments. The compiler folds the view mask test
 // into one bitwise test instead of testing the mask and the view separately (as in calcView),
 // spills the buffer sizes the original keeps in registers, which makes the frame sixteen bytes
-// larger, and applies the clear graphics context from four bytes further along because
-// sead::GraphicsContext is modelled as 0x78 bytes in this tree while the original's is 0x74.
+// larger.
 void GlareFilter::drawToGlareBuffer(DrawContext* draw_context, s32 view_index,
                                     const RenderBuffer& render_buffer, const sead::Viewport&,
                                     const TextureData* texture_data) const {
@@ -430,9 +429,6 @@ void GlareFilter::drawDepth_(DrawContext* draw_context, const Tex& dst, const Te
     dst.mRenderBuffer.getRenderTargetDepth()->invalidateGPUCache(draw_context);
 }
 
-// NON_MATCHING: identical logic; every instruction matches except the one that applies the clear
-// graphics context, whose offset is 0x474 instead of 0x470 because sead::GraphicsContext is
-// modelled as 0x78 bytes in this tree while the original's is 0x74.
 void GlareFilter::drawClear_(DrawContext* draw_context, const Tex& tex,
                              const sead::Color4f& color) const {
     tex.mRenderBuffer.bind(draw_context);

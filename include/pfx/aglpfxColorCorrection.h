@@ -76,17 +76,10 @@ public:
     utl::Parameter<sead::Color4f> mToycamMulColor;  // 0x408
 
     /// The graphics state the effect is drawn with.
-    /// NOTE: the original's sead::GraphicsContext is 0x74 bytes long (its constructor initialises
-    /// nothing past 0x70, and a whole context is copied with a 0x74 byte memcpy in
-    /// agl::pfx::DepthOfField::drawCompose_). The sead header compiled here adds four bytes of
-    /// tail padding, so this member ends at 0x4a8 instead of 0x4a4 and the two fields below sit
-    /// at 0x4a8/0x4ac instead of their original 0x4a4/0x4a8. Every member from mRenderBuffer on
-    /// keeps its original offset, and the offsets in the comments are the original ones.
     sead::GraphicsContext mGraphicsContext;  // 0x430
 
     /// Two shader parameters draw() uploads together with two zero components. ColorCorrection()
-    /// clears both and initialize() gives them their default values; see the note on the member
-    /// above for why they sit four bytes higher than their offsets here say.
+    /// clears both and initialize() gives them their default values.
     f32 _4a4;  // 0x4a4
     f32 _4a8;  // 0x4a8
 

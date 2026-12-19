@@ -94,11 +94,6 @@ public:
         sead::Matrix34f mPrevViewMatrix;         // 0xcb0
         sead::GraphicsContext mGraphicsContext;  // 0xce0
 
-        // NOTE: sead::GraphicsContext is 0x78 bytes in this tree while the original's is 0x74, so
-        // the three members below sit four bytes further along than in the original binary. The
-        // offsets in the comments are the original ones; the members from mDummyTextureData on
-        // keep their original offsets.
-
         /// Bit 0 selects the scale the SMAA colour edge pass offsets its subsamples with.
         u32 mFlags;  // 0xd54
         /// Cleared while the context is set up; no pass of the effect reads it.
