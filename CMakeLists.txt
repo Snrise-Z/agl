@@ -363,6 +363,7 @@ target_compile_options(agl PRIVATE -Wno-invalid-offsetof)
 target_include_directories(agl PUBLIC include/)
 target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/lib/gsys/include)
+target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/lib/nnsdk/lib/gfx/src)
 
 if(NOT TARGET sead)
   add_subdirectory(../sead)

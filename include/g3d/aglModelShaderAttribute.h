@@ -11,6 +11,7 @@
 #include <nn/gfx/gfx_Types.h>
 
 #include "KingSystem/Utils/Types.h"
+#include "common/aglShaderLocation.h"
 
 namespace agl {
 class DrawContext;
@@ -29,12 +30,14 @@ namespace agl::g3d {
 /// Holds the vertex attribute state and fetch shader buffer of one shader assignment.
 class ModelShaderAttribute {
 public:
-    /// One attribute of a shader, as found in the shading model.
+    /// One attribute of the shading model that the material and the vertex resource declare.
     struct Attribute {
-        s32 mIndex;              // 0x00
-        u32 _4;                  // 0x04 (alignment)
-        s32 mLocationIndex;      // 0x08
-        sead::SafeString mName;  // 0x10
+        /// The index of the attribute in the attribute dictionary of the vertex resource, or -1
+        /// (ResDic::Npos) if the vertex resource does not have it.
+        s32 mIndex = 0;                        // 0x00
+        u32 _4;                                // 0x04
+        agl::ShaderLocation mLocation;         // 0x08: the vertex shader slot of the attribute
+        sead::SafeString mName = "Undefined";  // 0x10
     };
     KSYS_CHECK_SIZE_NX150(Attribute, 0x20);
 
@@ -87,16 +90,18 @@ private:
     KSYS_CHECK_SIZE_NX150(VertexAttribute, 0x8);
 
     void bind_(const nn::g3d::ResVertex* vertex,
-               const sead::UnsafeArray<Attribute, cAttributeNum>& attributes, int shader_slot);
+               const sead::UnsafeArray<Attribute, cAttributeNum>& attributes, int attribute_num);
 
     u8 mVertexBufferNum;                                                 // 0x000
     u16 mFetchShaderBufferBoundSize;                                     // 0x002
     VertexBuffer mVertexBuffers[cVertexBufferNum];                       // 0x008
     nn::gfx::detail::VertexStateImpl<nn::gfx::DefaultApi> mVertexState;  // 0x108
     VertexAttribute mVertexAttributes[cAttributeNum];                    // 0x128
-    u8 mShaderSlot;                                                      // 0x1a8
-    u8 mAttributeNum;                                                    // 0x1a9
-    u16 mFetchShaderBufferSize;                                          // 0x1aa
+    /// The number of attributes the material assigns, and of those, the number the vertex
+    /// resource declares.
+    u8 mShaderAttributeNum;      // 0x1a8
+    u8 mAttributeNum;            // 0x1a9
+    u16 mFetchShaderBufferSize;  // 0x1aa
 };
 KSYS_CHECK_SIZE_NX150(ModelShaderAttribute, 0x1b0);
 
