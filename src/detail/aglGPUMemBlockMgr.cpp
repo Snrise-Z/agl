@@ -52,22 +52,11 @@ s32 GPUMemBlockMgr::calcGPUMemoryAlignment(s32 userAlignment) {
            sead::Mathi::sign(userAlignment);
 }
 
-GPUMemBlockMgrHeapEx* GPUMemBlockMgr::findGPUMemBlockMgrHeapEx_(sead::Heap* p_heap,
-                                                                int* p_outIndex) {
-    SEAD_ASSERT(p_heap != nullptr);
-
-    if (mMngrHeaps.isEmpty()) {
-        return nullptr;
-    }
-
-    // TODO
-    return nullptr;
-}
-
-GPUMemBlockMgrHeapEx::GPUMemBlockMgrHeapEx(sead::Heap* p_heap) {
+GPUMemBlockMgrHeapEx::GPUMemBlockMgrHeapEx(sead::Heap* p_heap)
+    : sead::IDisposer(p_heap, sead::IDisposer::HeapNullOption::AlwaysUseSpecifiedHeap) {
     mAllowSharing = 1;
-    m08 = nullptr;
-    m10 = nullptr;
+    mMemoryPoolHeapHead = nullptr;
+    mMemoryPoolHeapTail = nullptr;
 }
 
 MemoryPoolType MemoryPoolType::convert(MemoryAttribute attribute) {
@@ -174,6 +163,79 @@ MemoryPoolHeap* MemoryPoolHeap::create(u64 size, s32 alignment, u64 reservedSize
         return nullptr;
 
     return new (self) MemoryPoolHeap(buffer, maxSize, mgmtSize, type, p_manager);
+}
+
+// NON_MATCHING: identical logic; the compiler keeps the pointers of the list search in a different
+// set of registers and evaluates the outcome of the search with a conditional select instead of a
+// branch, which makes the encoding three instructions shorter.
+void GPUMemBlockMgrHeapEx::freeMemoryPoolHeap(MemoryPoolHeap* p_heap) {
+    sead::CriticalSection* p_cs = nullptr;
+    if (getHeap()->isLockEnabled()) {
+        p_cs = &mCS;
+        p_cs->lock();
+    }
+
+    MemoryPoolHeap* p_node = mMemoryPoolHeapHead;
+    MemoryPoolHeap* p_prev = nullptr;
+    if (p_node != nullptr) {
+        while (p_node != p_heap) {
+            p_prev = p_node;
+            p_node = p_node->mpNext;
+            if (p_node == nullptr)
+                break;
+        }
+    }
+
+    if (p_node != nullptr) {
+        if (p_prev == nullptr)
+            mMemoryPoolHeapHead = p_node->mpNext;
+        else
+            p_prev->mpNext = p_node->mpNext;
+
+        if (mMemoryPoolHeapTail == p_node) {
+            if (p_prev == nullptr)
+                p_prev = mMemoryPoolHeapHead;
+            mMemoryPoolHeapTail = p_prev;
+        }
+    } else {
+        p_heap = nullptr;
+    }
+
+    if (p_cs != nullptr)
+        p_cs->unlock();
+
+    p_heap->~MemoryPoolHeap();
+    getHeap()->free(p_heap);
+}
+
+// NON_MATCHING: identical logic; the compiler allocates the values to a different set of registers
+// and needs one callee-saved register less for the critical section pointer, so the stack frame and
+// the prologue differ.
+GPUMemBlockMgrHeapEx::~GPUMemBlockMgrHeapEx() {
+    sead::CriticalSection* p_cs = nullptr;
+    if (getHeap()->isLockEnabled()) {
+        p_cs = &mCS;
+        p_cs->lock();
+    }
+
+    // Destroying a pool heap leaves its link to the next one intact, so the list can be walked
+    // while the pools are torn down.
+    for (MemoryPoolHeap* p_heap = mMemoryPoolHeapHead; p_heap != nullptr; p_heap = p_heap->mpNext)
+        p_heap->~MemoryPoolHeap();
+
+    if (p_cs != nullptr)
+        p_cs->unlock();
+
+    GPUMemBlockMgr* p_mgr = GPUMemBlockMgr::instance();
+    p_mgr->mCS.lock();
+
+    s32 index = 0;
+    GPUMemBlockMgrHeapEx* p_heap_ex = p_mgr->findGPUMemBlockMgrHeapEx_(getHeap(), &index);
+    if (p_heap_ex != nullptr &&
+        static_cast<u32>(p_mgr->mMngrHeaps.size()) > static_cast<u32>(index))
+        p_mgr->mMngrHeaps.erase(index, 1);
+
+    p_mgr->mCS.unlock();
 }
 
 }  // namespace agl::detail

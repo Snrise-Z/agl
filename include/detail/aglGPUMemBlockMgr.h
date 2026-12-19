@@ -31,6 +31,8 @@ public:
 
     void finalize();
 
+    const MemoryPoolType& getMemoryType() const { return mMemoryType; }
+
 private:
     NVNmemoryPool mDriverPool;
     MemoryPoolType mMemoryType;
@@ -44,17 +46,20 @@ public:
     ~GPUMemBlockMgrHeapEx() override;
 
     void finalize();
-    void freeMemoryPoolHeap(MemoryPoolHeap* heap);
+    void freeMemoryPoolHeap(MemoryPoolHeap* p_heap);
+    bool tryAlloc(GPUMemBlockBase* p_block, u64 size, s32 alignment, u64 alloc_size,
+                  s32 alloc_alignment, u64 min_size, u64 max_blocks, const MemoryPoolType& type,
+                  bool enable_sharing, bool debug);
 
     sead::Heap* getHeap() const { return getDisposerHeap_(); }
 
 private:
     friend class MemoryPoolHeap;
 
-    s32 mAllowSharing;
-    void* m08;
-    void* m10;
-    sead::CriticalSection mCS;
+    s32 mAllowSharing;                    // 0x28
+    MemoryPoolHeap* mMemoryPoolHeapHead;  // 0x30
+    MemoryPoolHeap* mMemoryPoolHeapTail;  // 0x38
+    sead::CriticalSection mCS;            // 0x40
 };
 #if not SEAD_HOSTIO_NONVIRTUAL
 static_assert(sizeof(GPUMemBlockMgrHeapEx) == 0x80);
@@ -70,6 +75,8 @@ enum class GPUMemBlockMgrFlags : u8 {
 
 class GPUMemBlockMgr : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(GPUMemBlockMgr)
+    friend class GPUMemBlockMgrHeapEx;
+
 public:
     GPUMemBlockMgr();
     virtual ~GPUMemBlockMgr();
@@ -88,7 +95,27 @@ public:
 #endif
 
 private:
-    GPUMemBlockMgrHeapEx* findGPUMemBlockMgrHeapEx_(sead::Heap* p_heap, int* p_outIndex);
+    // The manager heaps are kept sorted by their disposer heap so that the heap of a block can be
+    // looked up with a binary search.
+    GPUMemBlockMgrHeapEx* findGPUMemBlockMgrHeapEx_(sead::Heap* p_heap, int* p_outIndex) {
+        s32 low = 0;
+        s32 high = mMngrHeaps.size() - 1;
+        while (low <= high) {
+            const s32 mid = (low + high) / 2;
+            GPUMemBlockMgrHeapEx* p_heap_ex = mMngrHeaps(mid);
+            const s64 diff = reinterpret_cast<intptr_t>(p_heap_ex->getHeap()) -
+                             reinterpret_cast<intptr_t>(p_heap);
+            if (diff == 0) {
+                *p_outIndex = mid;
+                return p_heap_ex;
+            }
+            if (diff < 0)
+                low = mid + 1;
+            else
+                high = mid - 1;
+        }
+        return nullptr;
+    }
 
     sead::CriticalSection mCS;
     sead::PtrArray<GPUMemBlockMgrHeapEx> mMngrHeaps;

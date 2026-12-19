@@ -3,6 +3,7 @@
 #include <basis/seadTypes.h>
 #include <heap/seadSeparateHeap.h>
 #include "KingSystem/Utils/Types.h"
+#include "common/aglGPUMemBlock.h"
 #include "detail/aglGPUMemBlockMgr.h"
 
 namespace sead {
@@ -20,6 +21,7 @@ constexpr u64 cMemoryPoolHeapBaseOffset = 0x100000;
 
 class MemoryPoolHeap {
     friend class ::agl::GPUMemBlockBase;
+    friend class GPUMemBlockMgrHeapEx;
 
 public:
     MemoryPoolHeap(void* buffer, u64 size, u64 areaSize, const MemoryPoolType& type,
@@ -31,7 +33,27 @@ public:
             reinterpret_cast<void*>(cMemoryPoolHeapBaseOffset), size, false);
         mMemoryPool.initialize(mMemoryBuffer, size, type);
     }
-    ~MemoryPoolHeap();
+    ~MemoryPoolHeap() {
+        GPUMemBlockBase* block = mpHead;
+        while (block != nullptr) {
+            GPUMemBlockBase* next = block->mpTail;
+            block->clear();
+            block = next;
+        }
+        mpHead = nullptr;
+
+        mMemoryPool.finalize();
+
+        if (mMemoryHeap != nullptr) {
+            mMemoryHeap->destroy();
+            mMemoryHeap = nullptr;
+        }
+
+        if (mMemoryBuffer != nullptr) {
+            mpManager->getHeap()->free(mMemoryBuffer);
+            mMemoryBuffer = nullptr;
+        }
+    }
 
     static MemoryPoolHeap* create(u64, s32, u64, s32, u64, u64, const MemoryPoolType&,
                                   GPUMemBlockMgrHeapEx*);
