@@ -17,7 +17,11 @@ public:
     void create(s32 num);
 
 private:
-    s32 mVertexNum;  // 0x000, the number of spiral vertices AutoExposure::initialize() requests
+    friend class AutoExposure;
+
+    // The number of spiral vertices the histogram debug view is built with; the constructor's
+    // default, AutoExposure::initialize() raises it to the number of points it actually sets up.
+    s32 mVertexNum = 0x80;                         // 0x000
     VertexAttribute mVertexAttribute;              // 0x008
     GPUMemBlock<AutoExposureVtx> mVertexMemBlock;  // 0x1e8
     VertexBuffer mVertexBuffer;                    // 0x220

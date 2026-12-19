@@ -25,6 +25,10 @@ class DrawContext;
 class ShaderProgramEdit;
 class ShaderStorageBlock;
 
+namespace pfx {
+class AutoExposure;
+}
+
 class ShaderProgram {
 public:
     class VariationBuffer {
@@ -123,7 +127,7 @@ public:
     void dispatchCompute(DrawContext*, s32, s32, s32) const;
     void dispatchComputeIndirect(DrawContext*, const ShaderStorageBlock&, s32, s64) const;
 
-    UniformLocation* getUniform(s32 index) { return &mUniformLocations[index]; }
+    UniformLocation* getUniform(s32 index) const { return &mUniformLocations[index]; }
 
     /// The location a uniform block of the program is bound to.
     const UniformBlockLocation& getUniformBlockLocation(s32 index) const {
@@ -155,6 +159,7 @@ public:
 private:
     friend class ShaderProgramArchive;
     friend class ShaderProgramEdit;
+    friend class pfx::AutoExposure;
 
     void setUpForVariation_() const;
     bool validate_() const;
