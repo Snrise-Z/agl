@@ -84,10 +84,17 @@ public:
     struct GlareSeed {
         /// The uniform block of every view the seed is uploaded to.
         sead::Buffer<UniformBlock> mUniformBlocks;  // 0x00
-        u8 _10[0x20];                               // 0x10
+        u32 _10;                                    // 0x10
+        /// The world-space position the glare is emitted from.
+        sead::Vector3f mPosition;  // 0x14
+        /// The colour the glare is drawn with.
+        sead::Color4f mColor;  // 0x20
         /// The pattern the seed is drawn with; 0 is drawn as a quad, 1 as a sphere.
         s32 mGlareShape;  // 0x30
-        u8 _34[0x1c];     // 0x34
+        u8 _34[0xc];      // 0x34
+        /// The radius of the glare source.
+        f32 mRadius;  // 0x40
+        u8 _44[0xc];  // 0x44
     };
     KSYS_CHECK_SIZE_NX150(GlareSeed, 0x50);
 
@@ -142,6 +149,9 @@ public:
                            const RenderBuffer& render_buffer, const sead::Viewport& viewport,
                            const TextureData* texture_data) const;
 
+    /// Draws the debug visualisation of the glare sources of the given view.
+    void drawDebug(DrawContext* draw_context, s32 view_index) const;
+
     /// Releases the glare buffer of the given view.
     void releaseGlareBuffer(s32 view_index) const;
 
@@ -157,9 +167,10 @@ private:
     void drawClear_(DrawContext* draw_context, const Tex& tex, const sead::Color4f& color) const;
     /// Draws the seeds of one view into the seed buffer tex.
     void drawSeed_(DrawContext* draw_context, s32 view_index, const Tex& tex) const;
-    /// Draws the anamorphic smear of one view into the glare buffer of its context.
+    /// Draws the anamorphic smear of one view into the glare buffer of its context. A clear
+    /// graphics context is used for the final blend when use_clear_graphics_context is set.
     void drawAnamorphic_(DrawContext* draw_context, s32 view_index, const Context& context,
-                         const sead::Color4f& color, bool) const;
+                         const sead::Color4f& color, bool use_clear_graphics_context) const;
 
 public:
     sead::Buffer<Context> mContexts;                         // 0x1a8
@@ -175,7 +186,9 @@ public:
     /// clear.
     utl::Parameter<bool> mEnable;  // 0x3b0
 
-    u8 _3d0[0x18];  // 0x3d0
+    /// Whether the glare sources are drawn for debugging.
+    bool mIsDebugDraw;  // 0x3d0
+    u8 _3d1[0x17];      // 0x3d1
 
     /// The glare sources; gsys fills the first mGlareNum entries.
     sead::Buffer<GlareSeed> mSeeds;  // 0x3e8

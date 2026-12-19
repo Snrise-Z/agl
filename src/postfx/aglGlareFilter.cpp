@@ -1,6 +1,7 @@
 #include "postfx/aglGlareFilter.h"
 
 #include <nvn/nvn_FuncPtrInline.h>
+#include <math/seadMathCalcCommon.h>
 
 #include "KingSystem/Graphics/aglIndexStream.h"
 #include "KingSystem/Graphics/aglTextureDataAccessor.h"
@@ -8,6 +9,7 @@
 #include "common/aglGraphicsContextFields.h"
 #include "common/aglShaderProgram.h"
 #include "detail/aglShaderHolder.h"
+#include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglParameterObj.h"
 #include "utility/aglPrimitiveShape.h"
@@ -528,6 +530,155 @@ void GlareFilter::drawSeed_(DrawContext* draw_context, s32 view_index, const Tex
     }
 
     tex.mRenderBuffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: identical logic, call order and arguments. The compiler lays out the loop
+// counters and the live colour and seed values differently, keeps fewer floating point temporaries
+// across the powf calls (so the frame is smaller) and splices the release of the reduced buffers
+// together with the early exit instead of keeping it as a separate block.
+void GlareFilter::drawAnamorphic_(DrawContext* draw_context, s32 view_index, const Context& context,
+                                  const sead::Color4f& color,
+                                  bool use_clear_graphics_context) const {
+    const GlareFilterParameter* param = mContextParameters[view_index & mMask];
+    const s32 spike_idx = param->mAnamorphicSpikeIdx.ref();
+
+    // The anamorphic smear is composed from progressively halved copies of the seed buffer: every
+    // level is half the size of the previous one.
+    const u32 seed_height = context.mTexSeed.mHeight;
+    s32 reduce_num = 1;
+    if (seed_height != 0) {
+        u32 width = context.mTexSeed.mWidth >> 1;
+        for (; width != 0; reduce_num++) {
+            if (reduce_num >= context.mAnamorphicTex.size())
+                break;
+            const Tex& reduce = context.mAnamorphicTex[reduce_num];
+            reduce.mName = "reduce";
+            TextureData* texture = utl::DynamicTextureAllocator::instance()->alloc(
+                draw_context, sead::SafeString(reduce.mName),
+                TextureFormat::cTextureFormat_R11_G11_B10_float, width, seed_height, 1, nullptr,
+                static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+            reduce.refer(draw_context, texture);
+            reduce.mIsValid = true;
+            reduce.mIsReduce = false;
+            width >>= 1;
+        }
+    }
+
+    const s32 first = reduce_num > 1 ? 1 : 0;
+    const s32 last = sead::Mathi::min(spike_idx, reduce_num - 1);
+
+    mClearGraphicsContext.apply(draw_context);
+    if (first > last) {
+        mClearGraphicsContext.apply(draw_context);
+    } else {
+        // Blur the seed into the glare buffer and every reduced level into the next one.
+        for (s32 level = first; level <= last; level++) {
+            const Tex* src;
+            const Tex* dst;
+            if (level == first) {
+                src = &context.mTexSeed;
+                dst = param->mIsReduceMergeBuf.ref() ? &context.mTexGlare :
+                                                       &context.mAnamorphicTex[first];
+            } else {
+                src = (level == first + 1 && param->mIsReduceMergeBuf.ref()) ?
+                          &context.mTexGlare :
+                          &context.mAnamorphicTex[level - 1];
+                dst = &context.mAnamorphicTex[level];
+            }
+            drawBlur_(draw_context, *dst, *src, 1.0f, -1, true, sead::Color4f::cWhite, false);
+            // The debug name of the level; it is not observed by anything else here.
+            sead::FormatFixedSafeString<256> name("reduce_%d", level);
+        }
+
+        mClearGraphicsContext.apply(draw_context);
+
+        // Blur every reduced level into itself once more.
+        for (s32 level = first; level <= last; level++) {
+            if (level == first && param->mIsReduceMergeBuf.ref()) {
+                drawBlur_(draw_context, context.mTexGlare, context.mTexGlare, 1.0f, 1, true,
+                          sead::Color4f::cWhite, false);
+            } else {
+                const Tex& tex = context.mAnamorphicTex[level];
+                drawBlur_(draw_context, tex, tex, 1.0f, 2, true, sead::Color4f::cWhite, false);
+            }
+        }
+
+        if (first <= last) {
+            // Blend the levels back down one into another, tinting them with the anamorphic
+            // colour so that the streak fades out towards its end.
+            const s32 index_offset = reduce_num > 1 ? 3 : 2;
+            for (s32 level = last; level >= first; level--) {
+                const s32 index = level - index_offset;
+                const Tex* dst;
+                if (index == -2) {
+                    if (param->mIsReduceMergeBuf.ref())
+                        break;
+                    if (use_clear_graphics_context)
+                        mClearGraphicsContext.apply(draw_context);
+                    else
+                        mBlurGraphicsContext.apply(draw_context);
+                    dst = &context.mTexGlare;
+                } else {
+                    mBlurGraphicsContext.apply(draw_context);
+                    if (index == -1 && param->mIsReduceMergeBuf.ref())
+                        dst = &context.mTexGlare;
+                    else
+                        dst = &context.mAnamorphicTex[level - 1];
+                }
+
+                const sead::Color4f& anamorphic_color = param->mAnamorphicColor.ref();
+                sead::Color4f tint;
+                const f32 level_f = static_cast<f32>(level);
+                tint.r = sead::Mathf::pow(anamorphic_color.r * anamorphic_color.a, level_f);
+                tint.g = sead::Mathf::pow(anamorphic_color.g * anamorphic_color.a, level_f);
+                tint.b = sead::Mathf::pow(anamorphic_color.b * anamorphic_color.a, level_f);
+                tint.a = anamorphic_color.a;
+                tint *= color;
+                tint *= color.a;
+
+                drawBlur_(draw_context, *dst, context.mAnamorphicTex[level], 1.0f, 0, false, tint,
+                          false);
+            }
+        }
+    }
+
+    // The reduced levels are temporary and are released again.
+    utl::DynamicTextureAllocator* allocator = utl::DynamicTextureAllocator::instance();
+    for (const Tex& tex : context.mAnamorphicTex) {
+        if (tex.mIsValid)
+            allocator->free(tex.mTextureData);
+        tex.mTextureData = nullptr;
+        tex.mIsValid = false;
+        tex.mIsReduce = false;
+    }
+}
+
+// NON_MATCHING: identical logic; the compiler keeps the seed index in a narrower integer than the
+// original, so the loop compare and the glare-count compare are narrower as well.
+void GlareFilter::drawDebug(DrawContext* draw_context, s32 view_index) const {
+    if (!mIsDebugDraw)
+        return;
+
+    const Context& context = mContexts[view_index];
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.setDepthTestEnable(true);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.apply(draw_context);
+
+    const s32 seed_num = mSeeds.size();
+    if (seed_num == 0)
+        return;
+
+    const GlareSeed* seed = mSeeds.getBufferPtr();
+    for (s32 i = 0; i != seed_num; i++, seed++) {
+        if (i >= mGlareNum)
+            break;
+
+        utl::DevTools::drawPointLight(draw_context, seed->mPosition, seed->mRadius * 0.5f,
+                                      seed->mColor, context.mViewMatrix, context.mProjectionMatrix);
+    }
 }
 
 }  // namespace agl::pfx

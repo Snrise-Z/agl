@@ -65,7 +65,7 @@ void drawAxisImm(DrawContext*, const sead::Matrix34f&, float, float, float);
 void drawDirectionalLight(DrawContext*, const sead::Vector3f&, const sead::Color4f&,
                           const sead::Color4f&, const sead::Color4f&, const sead::Matrix34f&,
                           const sead::Matrix44f&, float, bool);
-void drawPou32Light(DrawContext*, const sead::Vector3f&, float, const sead::Color4f&,
+void drawPointLight(DrawContext*, const sead::Vector3f&, float, const sead::Color4f&,
                     const sead::Matrix34f&, const sead::Matrix44f&);
 void drawSpotLight(DrawContext*, const sead::Vector3f&, const sead::Vector3f&, const sead::Color4f&,
                    float, float, const sead::Matrix34f&, const sead::Matrix44f&);
