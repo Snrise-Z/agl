@@ -21,9 +21,12 @@ namespace {
 
 /// The indices of the shader programs the SSII passes draw with.
 constexpr s32 cReprojectionProgramIndex = 121;
+constexpr s32 cRefProgramIndex = 122;
 constexpr s32 cReduceProgramIndex = 123;
 constexpr s32 cReduceWithPreRenderProgramIndex = 124;
 constexpr s32 cPreRenderProgramIndex = 125;
+constexpr s32 cExpandProgramIndex = 126;
+constexpr s32 cAntiHowlingProgramIndex = 127;
 
 /// The number of reduction levels a render setting holds.
 constexpr s32 cMaxReduceLevelNum = 10;
@@ -395,5 +398,263 @@ void SSII::drawSSII_(agl::DrawContext* draw_context, s32 view_index,
     drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
                                       utl::PrimitiveShape::DrawType::Solid));
     render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: identical logic; only the choice of registers, the stack slot each temporary
+// lives in, the instruction order, and whether the conversions of the texture size are done once
+// or at each use differ.
+void SSII::drawRef_(agl::DrawContext* draw_context, s32 view_index, f32 weight, s32 macro_value0,
+                    s32 macro_value1, const RenderBuffer& render_buffer,
+                    const sead::Viewport& viewport, const ReduceBuffer& reduce_buffer0,
+                    const ReduceBuffer& reduce_buffer1, const ReduceBuffer& reduce_buffer2) const {
+    const Context& context = mContexts[view_index];
+
+    render_buffer.bind(draw_context);
+    viewport.apply(draw_context, render_buffer);
+
+    const TextureData& texture_data = *reduce_buffer0[1].mTextureData;
+    u32 width = texture_data.getWidth();
+    if (width <= 1)
+        width = 1;
+    const s32 min_height = texture_data.getMinHeight_();
+    u32 height = texture_data.getHeight();
+    if (min_height > static_cast<s32>(height))
+        height = static_cast<u32>(min_height);
+
+    const f32 viewport_size_x = viewport.getSizeX();
+    const f32 viewport_size_y = viewport.getSizeY();
+
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(cRefProgramIndex);
+    s32 variation = program->getVariationMacros()[0].mVariationNum * macro_value0;
+    variation += program->getVariationMacros()[1].mVariationNum * macro_value1;
+    program = program->getVariation(variation);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &context.mProjectionScale);
+    uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &context.mProjectionOffset);
+
+    const sead::Vector2f texel_size(1.0f / static_cast<f32>(width),
+                                    1.0f / static_cast<f32>(height));
+    uniform = program->getUniform(2);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &texel_size);
+
+    const sead::Vector2f viewport_texel_size(1.0f / viewport_size_x, 1.0f / viewport_size_y);
+    uniform = program->getUniform(3);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &viewport_texel_size);
+
+    uniform = program->getUniform(4);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &weight);
+
+    const f32 depth_range =
+        context.mViewFrustumCulling.mFarDistance - context.mViewFrustumCulling.mNearDistance;
+    uniform = program->getUniform(5);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &depth_range);
+
+    uniform = program->getUniform(6);
+    const f32 near_distance = context.mViewFrustumCulling.mNearDistance;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &near_distance);
+
+    uniform = program->getUniform(7);
+    const f32 intensity = mIntensity;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &intensity);
+    uniform = program->getUniform(8);
+    const f32 ref_value0 = mRefValue0;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &ref_value0);
+    uniform = program->getUniform(9);
+    const f32 ref_value1 = mRefValue1;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &ref_value1);
+
+    reduce_buffer0[1].mTextureSampler.activate(draw_context, program->getSamplerLocation(0), -1,
+                                               false);
+    reduce_buffer1[0].mTextureSampler.activate(draw_context, program->getSamplerLocation(1), -1,
+                                               false);
+    reduce_buffer1[2].mTextureSampler.activate(draw_context, program->getSamplerLocation(3), -1,
+                                               false);
+    reduce_buffer1[3].mTextureSampler.activate(draw_context, program->getSamplerLocation(2), -1,
+                                               false);
+    reduce_buffer2[0].mTextureSampler.activate(draw_context, program->getSamplerLocation(5), -1,
+                                               false);
+    reduce_buffer2[2].mTextureSampler.activate(draw_context, program->getSamplerLocation(7), -1,
+                                               false);
+    reduce_buffer2[3].mTextureSampler.activate(draw_context, program->getSamplerLocation(6), -1,
+                                               false);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+void SSII::drawAntiHowling_(agl::DrawContext* draw_context, s32 view_index,
+                            const RenderBuffer& render_buffer,
+                            const TextureSampler& texture_sampler0,
+                            const TextureSampler& texture_sampler1) const {
+    (void)view_index;
+
+    render_buffer.bind(draw_context);
+    {
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+    }
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cAntiHowlingProgramIndex);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(0);
+    const f32 strength = mAntiHowlingStrength;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &strength);
+
+    texture_sampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+    texture_sampler1.activate(draw_context, program->getSamplerLocation(1), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: identical logic; only the choice of registers, the stack slot each temporary
+// lives in, the instruction order and the branch the flag test of the third macro value is
+// emitted as differ.
+void SSII::drawExpand_(agl::DrawContext* draw_context, s32 view_index,
+                       const RenderBuffer& render_buffer, const TextureSampler& texture_sampler0,
+                       const TextureSampler& texture_sampler1,
+                       const TextureSampler& texture_sampler2,
+                       const TextureSampler& texture_sampler3,
+                       const TextureSampler& texture_sampler4,
+                       const TextureSampler* texture_sampler5,
+                       const TextureSampler* texture_sampler6, s32 level, bool is_first) const {
+    const Context& context = mContexts[view_index];
+
+    render_buffer.bind(draw_context);
+    {
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+    }
+
+    const TextureData& texture_data = texture_sampler0.getTextureData();
+    u32 width = texture_data.getWidth();
+    if (width <= 1)
+        width = 1;
+    const s32 min_height = texture_data.getMinHeight_();
+    u32 height = texture_data.getHeight();
+    if (min_height > static_cast<s32>(height))
+        height = static_cast<u32>(min_height);
+
+    const RenderTargetColor* color_target = render_buffer.getRenderTargetColor(0);
+    u32 target_width = color_target->getWidth();
+    if (target_width <= 1)
+        target_width = 1;
+    const s32 target_min_height = color_target->getMinHeight_();
+    u32 target_height = color_target->getHeight();
+    if (target_min_height > static_cast<s32>(target_height))
+        target_height = static_cast<u32>(target_min_height);
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cExpandProgramIndex);
+    s32 variation = 0;
+    if (texture_sampler6 != nullptr)
+        variation += program->getVariationMacros()[0].mVariationNum;
+    variation += program->getVariationMacros()[1].mVariationNum * level;
+    variation += (mFlags & Flag_ReduceWithPreRender) != 0 ?
+                     program->getVariationMacros()[2].mVariationNum :
+                     0;
+    if (texture_sampler5 != nullptr || is_first)
+        variation += program->getVariationMacros()[3].mVariationNum * (is_first ? 2 : 1);
+    program = program->getVariation(variation);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &context.mProjectionScale);
+    uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &context.mProjectionOffset);
+
+    const sead::Vector2f texel_size(1.0f / static_cast<f32>(width),
+                                    1.0f / static_cast<f32>(height));
+    uniform = program->getUniform(2);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &texel_size);
+
+    const sead::Vector2f target_texel_size(1.0f / static_cast<f32>(target_width),
+                                           1.0f / static_cast<f32>(target_height));
+    uniform = program->getUniform(3);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &target_texel_size);
+
+    const f32 depth_range =
+        context.mViewFrustumCulling.mFarDistance - context.mViewFrustumCulling.mNearDistance;
+    uniform = program->getUniform(4);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &depth_range);
+
+    uniform = program->getUniform(5);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &context.mViewFrustumCulling.mNearDistance);
+
+    texture_sampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+    texture_sampler1.activate(draw_context, program->getSamplerLocation(2), -1, false);
+    texture_sampler2.activate(draw_context, program->getSamplerLocation(3), -1, false);
+    texture_sampler3.activate(draw_context, program->getSamplerLocation(5), -1, false);
+    texture_sampler4.activate(draw_context, program->getSamplerLocation(6), -1, false);
+    if (texture_sampler6 != nullptr)
+        texture_sampler6->activate(draw_context, program->getSamplerLocation(1), -1, false);
+    if (texture_sampler5 != nullptr)
+        texture_sampler5->activate(draw_context, program->getSamplerLocation(4), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+    if (texture_sampler6 != nullptr && texture_sampler5 == nullptr)
+        render_buffer.getRenderTargetColor(1)->invalidateGPUCache(draw_context);
+}
+
+void SSII::setReprojectionBuffer(agl::DrawContext* draw_context, s32 view_index,
+                                 const agl::TextureData& texture_data) const {
+    if ((mFlags & (Flag_Initialized | Flag_UseReprojection)) !=
+        (Flag_Initialized | Flag_UseReprojection))
+        return;
+
+    const Context& context = mContexts[view_index];
+    const TexBuf& tex_buf = context.mReprojectionTexBuf;
+    const f32 width = static_cast<f32>(tex_buf.mWidth);
+    const f32 height = static_cast<f32>(tex_buf.mHeight);
+
+    mGraphicsContexts[0].apply(draw_context);
+    tex_buf.mRenderBuffer.bind(draw_context);
+    tex_buf.mViewport.apply(draw_context, tex_buf.mRenderBuffer);
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cReduceProgramIndex);
+    program = program->getVariation(0);
+    program->activate(draw_context, true);
+
+    TextureSampler texture_sampler(texture_data);
+    const sead::Vector2f texel_size(1.0f / width, 1.0f / height);
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &texel_size);
+    texture_sampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    tex_buf.mRenderBuffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
 }
 }  // namespace agl::lght
