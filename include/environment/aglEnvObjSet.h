@@ -22,6 +22,10 @@ public:
 
     void bind(EnvObjMgr* env_obj_mgr);
 
+    /// Makes the first reference of the set that does not name an environment object refer to the
+    /// given object, and returns whether such a reference was found.
+    bool pushBack(EnvObj* obj);
+
     const sead::SafeString& getName() const { return mName.ref(); }
 
     agl::utl::Parameter<sead::FixedSafeString<32>> mName;  // 0x90
