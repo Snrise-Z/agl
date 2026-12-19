@@ -126,6 +126,7 @@ add_library(agl OBJECT
   include/lght/aglPlanarReflection.h
   include/lght/aglSH.h
   include/lght/aglSHUtil.h
+  include/lght/aglSSII.h
   include/lyr/aglDrawMethod.h
   include/lyr/aglFrameworkType.h
   include/lyr/aglLayer.h
@@ -291,6 +292,7 @@ add_library(agl OBJECT
   src/lght/aglPlanarReflection.cpp
   src/lght/aglSH.cpp
   src/lght/aglSSII.cpp
+  src/lght/aglSSIITexBuf.cpp
   src/lght/aglSSSSS.cpp
   src/lght/aglSHUtil.cpp
   src/lyr/aglDrawMethod.cpp
