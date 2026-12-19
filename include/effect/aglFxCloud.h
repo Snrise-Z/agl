@@ -79,6 +79,12 @@ public:
     void addCloudTexture(const sead::SafeString& name, const TextureSampler* sampler);
     void clearCloudTexture();
 
+    /// Whether the cloud is rendered at all.
+    bool isEnable() const { return mIsEnable.ref(); }
+
+    /// Sets the scale applied to the cloud dome's texture coordinates.
+    void setCloudTexScale(f32 scale) { mCloudTexScale = scale; }
+
 private:
     void initVertex_(s32 numAround, s32 numHeight, sead::Heap* heap);
     void initIndex_(s32 numAround, s32 numHeight, sead::Heap* heap);

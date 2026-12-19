@@ -3,6 +3,7 @@
 #include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
 #include <gfx/seadFrameBuffer.h>
+#include <hostio/seadHostIONode.h>
 #include <math/seadMatrix.h>
 #include <math/seadVector.h>
 
@@ -29,7 +30,7 @@ class DrawContext;
 namespace agl::fx {
 
 /// The radial blur post effect.
-class RadialBlur {
+class RadialBlur : public sead::hostio::Node {
 public:
     /// One vertex of a blur pass: its position on the blur disc, which has a radius of 0.5.
     struct Vertex {
