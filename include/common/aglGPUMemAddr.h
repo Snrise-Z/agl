@@ -23,6 +23,10 @@ class TextureMemoryAllocator;
 class GPUMemAddrBase {
 public:
     GPUMemAddrBase() = default;
+    GPUMemAddrBase(const GPUMemVoidAddr& addr)
+        : mMemoryPool(reinterpret_cast<detail::MemoryPool*>(addr.mMemoryPool)),
+          mAlignmentAddr(static_cast<int>(addr.mAlignmentAddr)),
+          mMemoryBlock(reinterpret_cast<GPUMemBlockBase*>(addr.mAddress)) {}
     GPUMemAddrBase(const GPUMemAddrBase& other, int alignmentOffset)
         : mMemoryPool(other.mMemoryPool), mAlignmentAddr(other.mAlignmentAddr + alignmentOffset),
           mMemoryBlock(other.mMemoryBlock) {}

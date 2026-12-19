@@ -124,6 +124,7 @@ add_library(agl OBJECT
   include/lght/aglLightPrePassLightMgrBase.h
   include/lght/aglLocalLightMapObj.h
   include/lght/aglLocalReflection.h
+  include/lght/aglPlanarReflection.h
   include/lght/aglSH.h
   include/lght/aglSHUtil.h
   include/lyr/aglDrawMethod.h
@@ -288,6 +289,7 @@ add_library(agl OBJECT
   src/lght/aglLightPrePass.cpp
   src/lght/aglLightPrePassLightMgr.cpp
   src/lght/aglLocalLightMapObj.cpp
+  src/lght/aglPlanarReflection.cpp
   src/lght/aglSH.cpp
   src/lght/aglSSII.cpp
   src/lght/aglSSSSS.cpp
