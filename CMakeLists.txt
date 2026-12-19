@@ -156,6 +156,7 @@ add_library(agl OBJECT
   include/postfx/aglGlareFilter.h
   include/proc/aglLUT.h
   include/sdw/aglShadowFrustum.h
+  include/sdw/aglShadowPrePass.h
   include/shader_text/aglShaderTextClause.h
   include/shader_text/aglShaderTextDefineLinker.h
   include/shader_text/aglShaderTextExpressionEvaluator.h
@@ -315,6 +316,7 @@ add_library(agl OBJECT
   src/postfx/aglFilterAA.cpp
   src/sdw/aglShadowFrustum.cpp
   src/sdw/aglShadowMask.cpp
+  src/sdw/aglShadowPrePass.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglContextParameterBufferImpl.cpp
   src/utility/aglDebugPrimitiveMgr.cpp
