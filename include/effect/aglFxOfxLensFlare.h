@@ -126,14 +126,22 @@ public:
 static_assert(sizeof(OfxLensFlare::Preset::PresetElement) == 0x390,
               "agl::fx::OfxLensFlare::Preset::PresetElement size mismatch");
 
-// TODO
-class OfxLensFlareDynamic {
+// TODO: the effect's own members (its preset bindings and instance data) are not modelled yet.
+class OfxLensFlareDynamic : public OfxLensFlare {
 public:
-    // TODO
-    class Preset {
+    /// The preset of the dynamic lens flare; it shares the ordinary lens flare's preset data.
+    class Preset : public OfxLensFlare::Preset {
     public:
+        ~Preset() override;
+
+        SEAD_RTTI_OVERRIDE(OfxLensFlareDynamic::Preset, OfxLensFlare::Preset)
+
+        s32 getTypeID() const override;
+
         static const env::TypeInfo* sTypeInfo;
     };
+
+    SEAD_RTTI_OVERRIDE(OfxLensFlareDynamic, OfxLensFlare)
 
     static const env::TypeInfo* sTypeInfo;
 };

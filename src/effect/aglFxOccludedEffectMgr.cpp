@@ -35,6 +35,16 @@ s32 OccludedEffectMgr::CreateArg::searchPresetTypeIndex(const OfxBase::PresetBas
     return -1;
 }
 
+OccludedEffectMgr::TextureInfo::~TextureInfo() = default;
+
+OccludedEffectMgr::TextureInfo::Placement::Placement(s32 index, TextureInfo* texture_info)
+    : mIndex(index), mRefTexIndex(-1),
+      mRefTexName(sead::FixedSafeString<64>(sead::SafeString::cEmptyString),
+                  sead::FormatFixedSafeString<64>("RefTexName%d", index), "参照テクスチャ名",
+                  texture_info),
+      mIsQuarter(false, sead::FormatFixedSafeString<64>("IsQuarter%d", index), "1/4テクスチャ",
+                 texture_info) {}
+
 bool OccludedEffectMgr::Resource::setupWithBinary(void* binary, const sead::SafeString& name) {
     if (mBinary != nullptr) {
         nn::g3d::ResFile* res_file = nn::g3d::ResFile::ResCast(mBinary);
