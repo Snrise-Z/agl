@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <container/seadOffsetList.h>
 #include <math/seadVector.h>
 #include <prim/seadSafeString.h>
 
@@ -8,6 +9,7 @@
 #include "common/aglGPUMemAddr.h"
 #include "common/aglTextureData.h"
 #include "environment/aglCubeMap.h"
+#include "utility/aglParameter.h"
 
 namespace sead {
 class DirectCamera;
@@ -54,8 +56,22 @@ public:
     void getCubeMapProjection(sead::PerspectiveProjection* projection, f32 near, f32 far);
     void getCubeMapCamera(sead::DirectCamera* camera, u32 index, const sead::Vector3f& position);
 
+    /// Returns the name of the reserved unit, which is also what it is looked up by.
+    const char* getUnitName(ReservedUnit* unit) const;
+    /// Returns the index the reserved unit was assigned by the manager.
+    s32 getUnitIndex(ReservedUnit* unit) const;
+    /// Returns the index of the reserved unit with the given name, or -1 if there is none.
+    s32 searchUnitIndex(const sead::SafeString& name) const;
+
 private:
-    u8 _000[0x430];  // 0x000
+    u8 _000[0x218];  // 0x000
+
+public:
+    /// The reserved units the manager keeps alive and looks up by name.
+    sead::OffsetList<ReservedUnit> mReservedUnits;  // 0x218
+
+private:
+    u8 _230[0x430 - 0x230];  // 0x230
 
 public:
     /// The exposure coefficient applied to the HDR cube map.
@@ -90,6 +106,8 @@ public:
     void outputFile(agl::DrawContext* draw_context, const sead::SafeString& file_path,
                     HDREncodeType encode_type, bool create_ftxb);
 
+    friend class CubeMapMgr;
+
 private:
     CubeMapMgr* mCubeMapMgr;      // 0x08
     CubeMap* mCubeMap;            // 0x10
@@ -99,9 +117,22 @@ private:
     u32 mSizeA;                   // 0x160
     GPUMemAddrBase mAddrB;        // 0x168
     u32 mSizeB;                   // 0x180
-    s32 _184;                     // 0x184
+    /// The index the manager assigned to this unit.
+    s32 mUnitIndex;  // 0x184
     /// The cube map array slice the output renderer samples.
     s32 mCubeMapArrayIndex;  // 0x188
+};
+
+/// A cube map unit the manager keeps in its list and that can be looked up by name.
+class CubeMapMgr::ReservedUnit : public Unit {
+    friend class CubeMapMgr;
+
+    // The parameter list and parameter object the unit registers its parameters in; not modelled
+    // yet.
+    u8 _190[0x230 - 0x190];  // 0x190
+
+    /// The name the unit is looked up by.
+    agl::utl::Parameter<sead::FixedSafeString<64>> mName;  // 0x230
 };
 
 }  // namespace env

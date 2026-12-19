@@ -39,6 +39,25 @@ const char* const cCubeMapFaceSuffix[] = {
 
 }  // namespace
 
+const char* CubeMapMgr::getUnitName(ReservedUnit* unit) const {
+    return unit->mName->cstr();
+}
+
+s32 CubeMapMgr::getUnitIndex(ReservedUnit* unit) const {
+    return unit->mUnitIndex;
+}
+
+// NON_MATCHING: the logic is identical; sead::SafeStringBase::isEqual calls assureTerminationImpl_
+// explicitly before inlining cstr(), which the original does not do, so one extra
+// termination-assurance call on the unit name is emitted.
+s32 CubeMapMgr::searchUnitIndex(const sead::SafeString& name) const {
+    for (auto it = mReservedUnits.begin(); it != mReservedUnits.end(); ++it) {
+        if (it->mName.ref() == name)
+            return it->mUnitIndex;
+    }
+    return -1;
+}
+
 // NON_MATCHING: the logic is identical; the compiler schedules the inlined sead string and
 // render target helpers in a different order and reuses stack slots differently. The scratch
 // command strings are also built with sead::BufferedSafeString over heap buffers because
