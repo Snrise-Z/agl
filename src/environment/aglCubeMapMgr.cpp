@@ -25,6 +25,7 @@
 #include "driver/aglGraphicsDriverMgr.h"
 #include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
+#include "utility/aglPrimitiveTexture.h"
 
 #include "Game/seadXmlDocument.h"
 
@@ -331,6 +332,383 @@ void CubeMapMgr::Unit::outputFile(agl::DrawContext* /*draw_context*/,
     sampler.setDirtyFlag(8);
     sampler.mSamplerObject.mLodBias = saved_lod_bias;
     sampler.setDirtyFlag(8);
+}
+
+namespace {
+
+/// The up vector and look direction of one cube map face.
+struct CubeMapFace {
+    sead::Vector3f mAt;  // 0x0
+    sead::Vector3f mUp;  // 0xc
+};
+
+struct CubeMapFaceData {
+    sead::Matrix34f mBaseMatrix;  // 0x00
+    CubeMapFace mFaces[6];        // 0x30
+    // Only mMatrix is read by the decompiled code so far; the base matrix and the face directions
+    // are taken from the original's static data but are not exercised yet.
+    sead::Matrix33f mMatrix[6];  // 0xc0
+};
+
+/// The projection the cube map capture camera is set up with. The faces are square and the camera
+/// is placed in the middle of the cube map, so a 90 degree field of view is enough for a face.
+sead::PerspectiveProjection sCubeMapProjection(1.0f, 10000.0f, 1.5707964f, 1.0f);
+
+CubeMapFaceData sCubeMapFaceData = {
+    sead::Matrix34f(2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f),
+    {
+        {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}},
+        {{-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}},
+        {{0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}},
+        {{0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, -1.0f}},
+        {{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}},
+        {{0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f}},
+    },
+    {
+        sead::Matrix33f(0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f, 0.0f),
+        sead::Matrix33f(0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f),
+        sead::Matrix33f(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f),
+        sead::Matrix33f(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f),
+        sead::Matrix33f(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f),
+        sead::Matrix33f(-1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, -1.0f),
+    },
+};
+
+const sead::Color4f sCubeMapClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+/// The argument the game's filter callback is handed. The callback may perform the conversion
+/// itself and clear alloc, in which case the agent leaves the work to it.
+struct FilterArg {
+    CubeMap* cube_map;  // 0x0
+    bool alloc;         // 0x8
+};
+
+/// The argument the game's face callback is handed: the render buffer of the face that was just
+/// rendered and the index of that face.
+struct FaceArg {
+    agl::RenderBuffer* render_buffer;  // 0x0
+    u32 face_index;                    // 0x8
+};
+
+}  // namespace
+
+// NON_MATCHING: the logic is identical; the compiler orders the two independent near/far stores
+// before the aspect store the other way round.
+void CubeMapMgr::getCubeMapProjection(sead::PerspectiveProjection* projection, f32 near, f32 far) {
+    *projection = sCubeMapProjection;
+    projection->setNear(near);
+    projection->setFar(far);
+    projection->setAspect(1.0f);
+}
+
+// NON_MATCHING: the logic is identical; only the register allocation and the order in which the
+// matrix rows are loaded differ.
+void CubeMapMgr::getCubeMapCamera(sead::DirectCamera* camera, u32 index,
+                                  const sead::Vector3f& position) {
+    const sead::Matrix33f& rotation = sCubeMapFaceData.mMatrix[index];
+    camera->setMatrix(
+        sead::Matrix34f(rotation.m[0][0], rotation.m[0][1], rotation.m[0][2],
+                        -(rotation.m[0][0] * position.x + rotation.m[0][1] * position.y +
+                          rotation.m[0][2] * position.z),
+                        rotation.m[1][0], rotation.m[1][1], rotation.m[1][2],
+                        -(rotation.m[1][0] * position.x + rotation.m[1][1] * position.y +
+                          rotation.m[1][2] * position.z),
+                        rotation.m[2][0], rotation.m[2][1], rotation.m[2][2],
+                        -(rotation.m[2][0] * position.x + rotation.m[2][1] * position.y +
+                          rotation.m[2][2] * position.z)));
+    camera->updateViewMatrix();
+}
+
+// NON_MATCHING: the logic is identical; only the order of two independent field stores differs.
+CubeMapMgr::UpdateAgent::UpdateAgent()
+    : mCreatorUnit(nullptr), mFilterUnit(nullptr), mReservedUnit(nullptr), mRenderMode(3),
+      mFilterTexture(nullptr), mPosition(sead::Vector3f::zero), mNear(0.1f), mFar(10000.0f),
+      mFaceIndex(0), mAppliedFaceIndex(0xffffffffu), _19c(0), mHasBackend(true), mFinished(false),
+      mCubeMapMgr(nullptr) {}
+
+CubeMapMgr::UpdateAgent::~UpdateAgent() {}
+
+// NON_MATCHING: the logic is identical; only the order and pairing of the independent field stores
+// differ.
+void CubeMapMgr::UpdateAgent::terminate() {
+    if (mReservedUnit->mSaveOutputTexture == nullptr && mReservedUnit->mSaveTexture == nullptr &&
+        mReservedUnit->mRemainingRepetitionNum == 0) {
+        mReservedUnit->mFlags |= 1;
+    }
+
+    mAppliedFaceIndex = 0xffffffffu;
+    mCubeMapMgr = nullptr;
+    mFaceIndex = 0;
+    mCreatorUnit = nullptr;
+    mRenderMode = 3;
+    mFilterUnit = nullptr;
+    mReservedUnit = nullptr;
+    mFinished = false;
+    mPosition = sead::Vector3f::zero;
+    mNear = 0.0f;
+    mFar = 0.0f;
+}
+
+agl::RenderBuffer* CubeMapMgr::UpdateAgent::getRenderBufferPtr() const {
+    return &mCreatorUnit->mCubeMap->mRenderBuffer;
+}
+
+// NON_MATCHING: the logic is identical; the two inlined projection and camera helpers set their
+// arguments up and schedule the field loads in a different order.
+void CubeMapMgr::UpdateAgent::update() {
+    CubeMapMgr::getCubeMapProjection(&mProjection, mNear, mFar);
+    CubeMapMgr::getCubeMapCamera(&mCamera, mFaceIndex, mPosition);
+    mAppliedFaceIndex = mFaceIndex;
+}
+
+// NON_MATCHING: the logic is identical, including every call and allocation; only the stack frame
+// and register allocation differ.
+void CubeMapMgr::UpdateAgent::begin(agl::DrawContext* draw_context, u32 mip_level) {
+    if (mFaceIndex == 0) {
+        const agl::TextureData& cube_map_texture =
+            mReservedUnit->mCubeMap->mTextureSampler.getTextureData();
+        if (!cube_map_texture.isCompressedFormat() && (mCubeMapMgr->mRenderFlags2 & 0x40) != 0 &&
+            mReservedUnit->mGaussianRepetitionNum == 0) {
+            mCreatorUnit->reformat(cube_map_texture);
+        } else {
+            agl::TextureData* texture = nullptr;
+            switch (mRenderMode) {
+            case 0:
+                texture = utl::DynamicTextureAllocator::instance()->allocCube(
+                    draw_context, "cubemap_render_mem1", mCubeMapMgr->mCubeMapRenderFormat,
+                    sead::Mathi::max(
+                        static_cast<u32>(
+                            mReservedUnit->mCubeMap->mTextureSampler.getTextureData().getWidth()),
+                        1u),
+                    1, nullptr, utl::DynamicTextureAllocator::AllocateType(), true, false);
+                mFilterTexture = texture;
+                break;
+            case 1:
+                texture = utl::DynamicTextureAllocator::instance()->allocCube(
+                    draw_context, "cubemap_render_mem2", mCubeMapMgr->mCubeMapRenderFormat,
+                    sead::Mathi::max(
+                        static_cast<u32>(
+                            mReservedUnit->mCubeMap->mTextureSampler.getTextureData().getWidth()),
+                        1u),
+                    1, nullptr, static_cast<utl::DynamicTextureAllocator::AllocateType>(1), true,
+                    false);
+                mFilterTexture = texture;
+                break;
+            case 2:
+                texture = utl::DynamicTextureAllocator::instance()->allocCubeWithoutContext(
+                    draw_context, "cubemap_render_mem1woC", mCubeMapMgr->mCubeMapRenderFormat,
+                    sead::Mathi::max(
+                        static_cast<u32>(
+                            mReservedUnit->mCubeMap->mTextureSampler.getTextureData().getWidth()),
+                        1u),
+                    1, nullptr, utl::DynamicTextureAllocator::AllocateType(), true, false);
+                mFilterTexture = texture;
+                break;
+            case 3:
+                texture = utl::DynamicTextureAllocator::instance()->allocCubeWithoutContext(
+                    draw_context, "cubemap_render_mem2woC", mCubeMapMgr->mCubeMapRenderFormat,
+                    sead::Mathi::max(
+                        static_cast<u32>(
+                            mReservedUnit->mCubeMap->mTextureSampler.getTextureData().getWidth()),
+                        1u),
+                    1, nullptr, static_cast<utl::DynamicTextureAllocator::AllocateType>(1), true,
+                    false);
+                mFilterTexture = texture;
+                break;
+            default:
+                texture = mFilterTexture;
+                break;
+            }
+            mCreatorUnit->reformat(*texture);
+        }
+
+        if (mReservedUnit->mRenderingRepetitionNum == mReservedUnit->mRemainingRepetitionNum &&
+            (mReservedUnit->mFlags & 2) != 0) {
+            if (cube_map_texture.isCompressedFormat()) {
+                utl::PrimitiveTexture::instance()
+                    ->getTextureSampler(2)
+                    ->getTextureData()
+                    .compressToForce(
+                        draw_context, &mReservedUnit->mCubeMap->mTextureSampler.getTextureData(), 6,
+                        mReservedUnit->mCubeMap->mTextureSampler.getTextureData().getMipLevelNum(),
+                        mCubeMapMgr->mCubeMapArraySupported != 0 ?
+                            mReservedUnit->mCubeMapArrayIndex * 6 :
+                            0,
+                        0, 0, 0);
+            } else {
+                mReservedUnit->mCubeMap->clear(
+                    draw_context,
+                    mCubeMapMgr->mCubeMapArraySupported != 0 ?
+                        static_cast<u32>(mReservedUnit->mCubeMapArrayIndex) :
+                        0,
+                    sCubeMapClearColor);
+            }
+        }
+    }
+
+    if (mAppliedFaceIndex != mFaceIndex)
+        update();
+
+    CubeMap* cube_map = mCreatorUnit->mCubeMap;
+    cube_map->begin(draw_context, (mCubeMapMgr->mRenderFlags & 1) != 0, true);
+    if (mFilterTexture == nullptr && mCubeMapMgr->mCubeMapArraySupported != 0) {
+        cube_map->preDraw(draw_context, mReservedUnit->mCubeMapArrayIndex, mFaceIndex, mip_level);
+    } else {
+        cube_map->preDraw(draw_context, mFaceIndex, mip_level);
+    }
+    mViewport.setByFrameBuffer(cube_map->mRenderBuffer);
+    mViewport.apply(draw_context, cube_map->mRenderBuffer);
+}
+
+void CubeMapMgr::UpdateAgent::end(agl::DrawContext* draw_context) {
+    CubeMap* cube_map = mCreatorUnit->mCubeMap;
+
+    CubeMapMgr::Callback* callback = mCubeMapMgr->mFaceCallback;
+    if (callback != nullptr) {
+        FaceArg face_arg;
+        face_arg.render_buffer = &cube_map->mRenderBuffer;
+        face_arg.face_index = mFaceIndex;
+        callback->invoke(draw_context, &face_arg);
+    }
+
+    cube_map->postDraw(draw_context, true);
+    cube_map->end(draw_context);
+
+    if (mReservedUnit->mExternalOutputTexture == nullptr &&
+        mReservedUnit->mExternalTexture == nullptr) {
+        mFinished = true;
+        return;
+    }
+
+    mFaceIndex = mFaceIndex + 1;
+    if (mFaceIndex < 6)
+        return;
+
+    if (mHasBackend)
+        backend(draw_context);
+}
+
+// NON_MATCHING: the logic is identical, including every call and allocation; only the register
+// allocation and instruction scheduling differ.
+void CubeMapMgr::UpdateAgent::backend(agl::DrawContext* draw_context) {
+    if (mReservedUnit->mExternalOutputTexture == nullptr &&
+        mReservedUnit->mExternalTexture == nullptr) {
+        return;
+    }
+
+    CubeMapMgr::Callback* callback = mCubeMapMgr->mFilterCallback;
+    FilterArg arg;
+    arg.cube_map = mCreatorUnit->mCubeMap;
+    arg.alloc = true;
+    if (callback != nullptr)
+        callback->invoke(draw_context, &arg);
+
+    if (arg.alloc) {
+        const agl::TextureData& cube_map_texture =
+            mReservedUnit->mCubeMap->mTextureSampler.getTextureData();
+        const agl::TextureData* texture;
+        bool allocated;
+        bool do_mip;
+        if (!cube_map_texture.isCompressedFormat() && (mCubeMapMgr->mRenderFlags2 & 0x40) != 0) {
+            texture = &cube_map_texture;
+            allocated = false;
+            do_mip = mFilterTexture != nullptr;
+        } else {
+            texture = utl::DynamicTextureAllocator::instance()->allocCube(
+                draw_context, "cubemap_filter", mCubeMapMgr->mCubeMapFilterFormat,
+                sead::Mathi::max(
+                    static_cast<u32>(
+                        mCreatorUnit->mCubeMap->mTextureSampler.getTextureData().getWidth()),
+                    1u),
+                0xe, nullptr, utl::DynamicTextureAllocator::AllocateType(), true, false);
+            allocated = true;
+            do_mip = true;
+        }
+        mFilterUnit->reformat(*texture);
+
+        const u32 array_index =
+            mFilterTexture == nullptr && mCubeMapMgr->mCubeMapArraySupported != 0 ?
+                static_cast<u32>(mReservedUnit->mCubeMapArrayIndex) :
+                0;
+        if (do_mip) {
+            f32 lod;
+            u32 mip;
+            if (mReservedUnit->mGaussianRepetitionNum != 0) {
+                lod = static_cast<f32>(mReservedUnit->mGaussianRepetitionNum) * 0.3f + 0.7f;
+                mip = static_cast<u32>(mReservedUnit->mGaussianRepetitionNum);
+            } else if (mCubeMapMgr->mCubeMapFilterLodIsMip != 0) {
+                lod = 0.0f;
+                mip = 0;
+            } else {
+                lod = 1.0f;
+                mip = static_cast<u32>(mCubeMapMgr->mCubeMapFilterLod);
+            }
+            mFilterUnit->mCubeMap->renderToMipMap(
+                draw_context, mCreatorUnit->mCubeMap->mTextureSampler, 0, 0, mip, lod);
+        }
+
+        mFilterUnit->generateMipMap(draw_context, array_index, 1);
+
+        const u32 mip_num =
+            mFilterUnit->mCubeMap->mTextureSampler.getTextureData().getMipLevelNum();
+        const u32 mip_limit = sead::Mathi::max(mCubeMapMgr->mCubeMapMipLevelNum, 1u);
+        if (mip_limit < mip_num) {
+            mFilterUnit->mCubeMap->begin(draw_context, false, true);
+            for (u32 mip = mip_num - 2; mip + 1 >= mip_limit; mip--)
+                mFilterUnit->mCubeMap->renderIrradiance(draw_context, array_index, mip, mip + 1);
+            mFilterUnit->mCubeMap->end(draw_context);
+        }
+
+        CubeMapMgr::Unit* encode_unit;
+        if (cube_map_texture.isCompressedFormat()) {
+            encode_unit = mFilterUnit;
+        } else {
+            encode_unit = mReservedUnit;
+        }
+        CubeMap* encode_cube_map = encode_unit->mCubeMap;
+
+        if ((mCubeMapMgr->mRenderFlags & 0x40000000) == 0) {
+            u32 slice;
+            if (cube_map_texture.isCompressedFormat() || mCubeMapMgr->mCubeMapArraySupported == 0) {
+                slice = 0;
+            } else {
+                slice = static_cast<u32>(mReservedUnit->mCubeMapArrayIndex);
+            }
+            mFilterUnit->encodeHDR(draw_context, encode_cube_map, slice, mReservedUnit);
+        }
+
+        if ((mCubeMapMgr->mRenderFlags & 0x20000000) != 0 && !mReservedUnit->mFileName.isEmpty()) {
+            encode_unit->outputFile(draw_context, mReservedUnit->mFileName,
+                                    mReservedUnit->mHDREncodeType, true);
+        }
+
+        if (cube_map_texture.isCompressedFormat()) {
+            const agl::TextureData* mip_source;
+            if (mFilterUnit->mCubeMap->mTextureSampler.getTextureData().getMipLevelNum() <
+                mReservedUnit->mCubeMap->mTextureSampler.getTextureData().getMipLevelNum()) {
+                mip_source = &mFilterUnit->mCubeMap->mTextureSampler.getTextureData();
+            } else {
+                mip_source = &cube_map_texture;
+            }
+            mFilterUnit->mCubeMap->mTextureSampler.getTextureData().compressToForce(
+                draw_context, &cube_map_texture, 6, mip_source->getMipLevelNum(),
+                mCubeMapMgr->mCubeMapArraySupported != 0 ? mReservedUnit->mCubeMapArrayIndex * 6 :
+                                                           0,
+                0, 0, 0);
+        }
+
+        if (allocated)
+            utl::DynamicTextureAllocator::instance()->free(texture);
+    }
+
+    if (mFilterTexture != nullptr) {
+        if (mRenderMode == 0 || mRenderMode == 1 || mRenderMode == 2 || mRenderMode == 3)
+            utl::DynamicTextureAllocator::instance()->free(mFilterTexture);
+        mFilterTexture = nullptr;
+    }
+
+    mReservedUnit->mRemainingRepetitionNum -= 1;
+    mFinished = true;
 }
 
 }  // namespace agl::env
