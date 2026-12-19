@@ -10,6 +10,10 @@
 #include "KingSystem/Utils/Types.h"
 #include "common/aglShaderEnum.h"
 
+namespace gsys {
+class ParticleMgr;
+}  // namespace gsys
+
 namespace agl {
 
 class RenderBuffer;
@@ -24,6 +28,7 @@ class DrawContext : public sead::DrawContext {
     SEAD_RTTI_OVERRIDE(DrawContext, sead::DrawContext)
     friend class ShaderProgram;
     friend class lyr::Renderer;
+    friend class gsys::ParticleMgr;
 
 public:
     DrawContext();
