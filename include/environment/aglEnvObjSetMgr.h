@@ -69,6 +69,8 @@ public:
     /// The environment object set at the given index.
     EnvObjSet* getEnvObjSet(s32 index) { return mEnvObjSets[index]; }
     const EnvObjSet* getEnvObjSet(s32 index) const { return mEnvObjSets[index]; }
+    /// The environment object sets the manager holds, in template order.
+    const sead::PtrArray<EnvObjSet>& getEnvObjSets() const { return mEnvObjSets; }
 
 private:
     EnvObjMgr* mpEnvObjMgr;

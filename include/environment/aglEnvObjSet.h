@@ -2,10 +2,12 @@
 
 #include <hostio/seadHostIONode.h>
 #include <prim/seadSafeString.h>
+#include "KingSystem/Utils/Types.h"
 #include "environment/aglEnvObjBuffer.h"
 #include "utility/aglINamedObjIndexCallback.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterList.h"
+#include "utility/aglParameterObj.h"
 
 namespace agl::env {
 
@@ -17,6 +19,20 @@ class EnvObjSet : public EnvObjBuffer,
                   public agl::utl::IParameterList,
                   public sead::hostio::Node {
 public:
+    /// A reference to an environment object of the set: the index of the object inside the set and
+    /// the name of the object, which is synchronised with the index.
+    class Ref : public agl::utl::IParameterObj, public EnvObj::Index {
+    public:
+        ~Ref() override;
+
+        /// The type name of the referenced environment object.
+        agl::utl::Parameter<sead::FixedSafeString<32>> mType;  // 0xb0
+
+    protected:
+        bool isApply_(agl::utl::ResParameterObj res) const override;
+    };
+    KSYS_CHECK_SIZE_NX150(Ref, 0x100);
+
     EnvObjSet();
     ~EnvObjSet();
 

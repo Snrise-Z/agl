@@ -27,17 +27,6 @@ namespace fx {
 /// Manages the decal trails of one model scene.
 class DecalTrailMgr : public sead::hostio::Node, public agl::utl::IParameterIO {
 public:
-    DecalTrailMgr();
-    ~DecalTrailMgr() override;
-
-    void initialize(s32 maxBlockNum, s32 maxTrailNum, sead::Heap* heap);
-    void calc();
-    void calcGPU(s32 index, const sead::Matrix34f& mtx34, const sead::Matrix44f& mtx44, f32 a,
-                 f32 b, f32 c, f32 d) const;
-    virtual void draw(DrawContext* drawContext, s32 index, const RenderTargetDepth& depth,
-                      const TextureSampler& sampler, DecalDrawer::cResolutionMode mode) const;
-
-private:
     /// Bits of mFlags that are mirrored to every trail.
     enum Flag {
         Flag_Enable = 1 << 0,
@@ -50,6 +39,23 @@ private:
         Flag_Mirror5 = 1 << 30,
     };
 
+    DecalTrailMgr();
+    ~DecalTrailMgr() override;
+
+    void initialize(s32 maxBlockNum, s32 maxTrailNum, sead::Heap* heap);
+    void calc();
+    void calcGPU(s32 index, const sead::Matrix34f& mtx34, const sead::Matrix44f& mtx44, f32 a,
+                 f32 b, f32 c, f32 d) const;
+    virtual void draw(DrawContext* drawContext, s32 index, const RenderTargetDepth& depth,
+                      const TextureSampler& sampler, DecalDrawer::cResolutionMode mode) const;
+
+    /// Returns whether the given bit of mFlags is set.
+    bool hasFlag(Flag flag) const { return (mFlags & flag) != 0; }
+
+    /// The trails that passed the visibility test in calc().
+    const sead::PtrArray<DecalTrail>& getVisibleTrails() const { return mVisibleTrails; }
+
+private:
     UniformBlock& getUniformBlock(s32 index) const {
         const s32 clamped =
             static_cast<u32>(index) < static_cast<u32>(mUniformBlockNum) ? index : 0;

@@ -38,7 +38,7 @@ public:
     void setDisplayName(const char* name) { mDisplayName = name; }
     GPUMemAddr<u8> getBuffer() const { return mBuffer; }
     u32 getUsedSize() const { return mUsedSize; }
-    NVNcommandHandle getCommandHandle() const { return mCommandHandle; }
+    const NVNcommandHandle& getCommandHandle() const { return mCommandHandle; }
     bool isValid() const { return mFlag.isOn(Flag::cFlagValid); }
     static void* suspend(void** out);
     static void resume(void* state, u64 size);

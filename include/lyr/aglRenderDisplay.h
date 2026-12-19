@@ -68,6 +68,10 @@ public:
     /// The logical frame buffer that this display was created with.
     sead::LogicalFrameBuffer* getFrameBuffer() const { return mFrameBuffer; }
 
+    /// Sets the buffers the display clears before it draws a frame; see
+    /// sead::FrameBuffer::ClearFlag.
+    void setClearFlag(u32 clear_flag) { mClearFlag = clear_flag; }
+
     void calcLayerDL_(DrawContext* drawContext, const Layer* layer, s32 order) const;
     void calcSubLayerDL_(DrawContext* drawContext, const Layer* layer, s32 order) const;
     void calcGPU_(DrawContext* drawContext, const Layer* layer, s32 order) const;
@@ -89,7 +93,10 @@ private:
     sead::Viewport mFrameBufferViewport;     // 0xa08
     sead::Viewport mViewport;                // 0xa30
     u32 mFlags;                              // 0xa58
-    u8 _a5c[0xfa0 - 0xa5c];                  // 0xa5c
+    u8 _a5c[0xa80 - 0xa5c];                  // 0xa5c
+    /// The buffers the display clears before drawing; see sead::FrameBuffer::ClearFlag.
+    u32 mClearFlag;          // 0xa80
+    u8 _a84[0xfa0 - 0xa84];  // 0xa84
     /// The draw method that is invoked before this display is drawn.
     DrawMethod* mBeginDrawMethod;  // 0xfa0
     /// The draw method that is invoked after this display was drawn.

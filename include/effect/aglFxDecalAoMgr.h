@@ -53,6 +53,9 @@ public:
     virtual void draw(agl::DrawContext* draw_context, s32 index) const;
     void drawDebug(agl::DrawContext* draw_context, s32 index) const;
 
+    /// The single decal primitive all decal AO objects are added to.
+    DecalAo& getDecalAo() { return mAo; }
+
 private:
     /* 0x1d8 */ u32 mFlags;
     /// How many updateDecal_draw calls already started this frame; the first one draws.

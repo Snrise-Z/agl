@@ -44,6 +44,13 @@ public:
     void changeShaderMode(ShaderMode mode, ShaderOptimizeType optimizeType);
     void setCommandBufferTemporary();
 
+    /// The shader mode the context currently draws with.
+    ShaderMode getShaderMode() const { return mShaderMode; }
+    /// The shader optimization the context currently draws with.
+    ShaderOptimizeType getShaderOptimizeType() const {
+        return static_cast<ShaderOptimizeType>(mForceShaderModeChange);
+    }
+
 private:
     enum Flag : u8 {
         // The context records into the shared temporary command buffer and holds its lock.

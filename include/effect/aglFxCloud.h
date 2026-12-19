@@ -84,6 +84,12 @@ public:
     /// Whether the cloud is rendered at all.
     bool isEnable() const { return mIsEnable.ref(); }
 
+    /// Whether the cloud is drawn into the reduced quarter resolution buffer.
+    bool isDrawReduceBuffer() const { return mIsDrawReduceBuffer.ref(); }
+
+    /// Whether the cloud allocates the reduced quarter resolution buffer itself.
+    bool isForceReduceBuffer() const { return mIsForceReduceBuffer; }
+
     /// Sets the scale applied to the cloud dome's texture coordinates.
     void setCloudTexScale(f32 scale) { mCloudTexScale = scale; }
 

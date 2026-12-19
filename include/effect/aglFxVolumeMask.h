@@ -141,6 +141,9 @@ public:
     void setViewInfo(u32 view_index, const sead::Matrix44f& projection, const sead::Matrix34f& view,
                      f32 near, f32 far);
 
+    /// Whether the volume mask is enabled.
+    bool isEnable() const { return mEnable.ref(); }
+
 private:
     /* 0x1d8 */ utl::ParameterList mParameterList;
     /* 0x220 */ CommonConfig mCommonConfig;

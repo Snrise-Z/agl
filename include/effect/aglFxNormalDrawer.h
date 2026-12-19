@@ -60,6 +60,9 @@ public:
         /// The flag of the resolution mode the normal buffer was created at; -1 until the first
         /// pre-draw.
         /* 0x83c */ s32 mResolutionFlags;
+
+        /// The sampler the normal buffer is read with.
+        const agl::TextureSampler& getNormalSampler() const { return mSamplers[1]; }
     };
     KSYS_CHECK_SIZE_NX150(Context, 0x840);
 
@@ -71,6 +74,16 @@ public:
     /// The buffer resolution the normal buffer is allocated at.
     cResolutionMode getResolutionMode() const {
         return static_cast<cResolutionMode>(mResolutionMode.ref());
+    }
+
+    /// Whether the drawer is enabled.
+    bool isEnable() const { return mEnable.ref(); }
+
+    /// The context of the given view, or the first context when the view does not have one.
+    const Context& getContext(s32 index) const {
+        if (static_cast<u32>(index) < static_cast<u32>(mContexts.size()))
+            return mContexts.getBufferPtr()[index];
+        return mContexts.getBufferPtr()[0];
     }
 
     /// Advances the uniform block view of every context.
