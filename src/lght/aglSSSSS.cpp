@@ -1,12 +1,22 @@
 #include "KingSystem/Graphics/aglSSSSS.h"
 
+#include <nvn/nvn.h>
+#include <nvn/nvn_FuncPtrInline.h>
+#include <gfx/seadDrawContext.h>
 #include <gfx/seadGraphicsContext.h>
 #include <gfx/seadViewport.h>
 #include <math/seadMathCalcCommon.h>
 #include <prim/seadSafeString.h>
 
+#include "KingSystem/Graphics/aglIndexStream.h"
 #include "common/aglDrawContext.h"
+#include "common/aglGraphicsContextFields.h"
 #include "common/aglRenderTarget.h"
+#include "common/aglShaderProgram.h"
+#include "detail/aglShaderHolder.h"
+#include "utility/aglPrimitiveShape.h"
+#include "utility/aglPrimitiveTexture.h"
+#include "utility/aglVertexAttributeHolder.h"
 
 namespace agl::lght {
 
@@ -16,6 +26,44 @@ namespace {
 constexpr s32 cMaxReduceLevelNum = 10;
 /// At most this many blur passes are drawn, one per level of the SSS colours.
 constexpr s32 cBlurPassMax = 3;
+
+/// The indices of the shader programs the SSS passes draw with.
+constexpr s32 cReduceProgramIndex = 132;
+constexpr s32 cExpandSSSProgramIndex = 131;
+constexpr s32 cWeightMergeProgramIndex = 134;
+
+/// Draws the indices of an index stream with the vertex attribute and shader that are active.
+void drawIndexStream(agl::DrawContext* draw_context, const agl::IndexStream& index_stream) {
+    const u32 num_indices = index_stream.getNumIndices();
+    if (num_indices == 0)
+        return;
+
+    const NVNdrawPrimitive primitive = index_stream.getDrawPrimitive();
+    NVNcommandBuffer* command_buffer =
+        draw_context->getCommandBuffer()->ToData()->pNvnCommandBuffer;
+    const NVNbufferAddress addr = nvnBufferGetAddress(index_stream.getBufferObj());
+    nvnCommandBufferDrawElements(command_buffer, primitive,
+                                 static_cast<NVNindexType>(index_stream.getFormat()), num_indices,
+                                 addr);
+}
+
+/// Sets up the blend state of a graphics context the SSS passes draw with. The factor and equation
+/// numbers are the NVN blend enums, which sead::Graphics mirrors but does not expose by name.
+void setUpBlendGraphicsContext(sead::GraphicsContext& context, u8 src_color, u8 src_alpha,
+                               u8 dst_color, u8 dst_alpha, u8 color_equation, u8 alpha_equation) {
+    context.setDepthTestEnable(false);
+    context.setDepthWriteEnable(false);
+    context.setBlendEnable(0, true);
+
+    GraphicsContextFields::BlendTarget& target =
+        reinterpret_cast<GraphicsContextFields*>(&context)->mBlendTargets[0];
+    target.sourceColorFactor = static_cast<sead::Graphics::BlendFactor>(src_color);
+    target.sourceAlphaFactor = static_cast<sead::Graphics::BlendFactor>(src_alpha);
+    target.destinationColorFactor = static_cast<sead::Graphics::BlendFactor>(dst_color);
+    target.destinationAlphaFactor = static_cast<sead::Graphics::BlendFactor>(dst_alpha);
+    target.colorEquation = static_cast<sead::Graphics::BlendEquation>(color_equation);
+    target.alphaEquation = static_cast<sead::Graphics::BlendEquation>(alpha_equation);
+}
 
 }  // namespace
 
@@ -450,5 +498,248 @@ void SSSSS::TexBuf::init(agl::DrawContext*, const agl::TextureData* texture_data
 }
 
 SSSSS::Context::Context() : mFlags(0) {}
+
+// NON_MATCHING: identical logic; sead::GraphicsContext is 0x78 bytes in this tree while the
+// original's is 0x74, so every member after the six graphics contexts sits 0x18 bytes further along
+// in the object than in the original binary.
+SSSSS::SSSSS()
+    : mFlags(0), mContexts(), mCallbackDelegate(nullptr), mBlurColor(1.56f, 0.4f, 0.2f, 1.0f),
+      mBlurScale(1.0f), mModelLightLevel(1), mBlurPassNum(3), mColorLevelNum(2), mBlurLevelNum(3),
+      mMergeDepthScale(10.0f),
+      mSSSColor{sead::Color4f::cBlack, sead::Color4f::cBlack, sead::Color4f::cBlack} {
+    // The per-level colours are initialised to black first; the original initialises them the same
+    // way, so the stores are kept.
+    mSSSColor[0] = sead::Color4f(0.333f, 0.791f, 0.993f, 1.0f);
+    mSSSColor[1] = sead::Color4f(0.231f, 0.205f, 0.006f, 1.0f);
+    mSSSColor[2] = sead::Color4f(0.436f, 0.004f, 0.001f, 1.0f);
+}
+
+// NON_MATCHING: identical logic; sead::GraphicsContext is 0x78 bytes in this tree while the
+// original's is 0x74, so the members the destructor destroys sit 0x18 bytes further along in the
+// object than in the original binary.
+SSSSS::~SSSSS() = default;
+
+// NON_MATCHING: identical logic; sead::GraphicsContext is 0x78 bytes in this tree while the
+// original's is 0x74, so every graphics context after the first and every member after them sits
+// further along than in the original binary, which also reorders the register allocation.
+void SSSSS::initialize(s32 view_num, sead::Heap* heap) {
+    mFlags |= Flag_Initialized | Flag_SSSColor | Flag_MergeSSS | Flag_ExpandSSS;
+
+    if (view_num > 0)
+        mContexts.tryAllocBuffer(view_num, heap);
+
+    for (s32 i = 0; i < mContexts.size(); i++) {
+        Context& context = mContexts[i];
+        context.mIndex = i;
+        context.mSSSTexBufs.tryAllocBuffer(3, heap);
+        context.mBlurReduceTexBufs.tryAllocBuffer(cMaxReduceLevelNum, heap);
+        context.mColorReduceTexBufs.tryAllocBuffer(cMaxReduceLevelNum, heap);
+        context.mTempReduceTexBufs.tryAllocBuffer(cMaxReduceLevelNum, heap);
+    }
+
+    mGraphicsContexts[0].setDepthTestEnable(false);
+    mGraphicsContexts[0].setDepthWriteEnable(false);
+    mGraphicsContexts[0].setBlendEnable(0, false);
+
+    // One graphics context per kind of pass: additive, source alpha over one, source alpha only,
+    // source alpha over one minus source alpha, and a maximum of source and destination.
+    setUpBlendGraphicsContext(mGraphicsContexts[1], 2, 2, 2, 2, 1, 1);
+    setUpBlendGraphicsContext(mGraphicsContexts[2], 5, 5, 2, 2, 1, 1);
+    setUpBlendGraphicsContext(mGraphicsContexts[3], 5, 5, 1, 1, 1, 1);
+    setUpBlendGraphicsContext(mGraphicsContexts[4], 5, 5, 6, 6, 1, 1);
+    setUpBlendGraphicsContext(mGraphicsContexts[5], 2, 2, 2, 2, 5, 5);
+
+    // The sampler the buffers that have no texture yet are read with starts out on the default
+    // white texture.
+    mTextureData = utl::PrimitiveTexture::instance()->getTextureSampler(2)->getTextureData();
+    mTextureSampler.applyTextureData(mTextureData);
+    mDebugTexturePage.setUp(view_num, sead::SafeString("SSSSS"), heap);
+}
+
+void SSSSS::calcView(s32 view_index, const agl::cull::ViewFrustumCulling& view_frustum) {
+    if (!(mFlags & Flag_Initialized))
+        return;
+
+    mContexts[view_index].mViewFrustumCulling = view_frustum;
+}
+
+void SSSSS::calcGPU() const {}
+
+void SSSSS::calcViewGPU(s32) const {}
+
+// NON_MATCHING: identical logic; the compiler hoists the texel size computation to the top of the
+// function, spills the weight parameter to the stack instead of keeping it in a callee-saved
+// floating point register and allocates the rest of the registers differently, which reschedules
+// most of the function.
+void SSSSS::drawReduce_(agl::DrawContext* draw_context, s32 view_index,
+                        const agl::RenderBuffer& render_buffer,
+                        const agl::TextureSampler& texture_sampler, bool is_first,
+                        f32 weight) const {
+    (void)view_index;
+
+    const TextureData& texture_data = texture_sampler.getTextureData();
+    u32 width = texture_data.getWidth();
+    if (width <= 1)
+        width = 1;
+    const s32 min_height = texture_data.getMinHeight_();
+    u32 height = texture_data.getHeight();
+    if (min_height > static_cast<s32>(height))
+        height = static_cast<u32>(min_height);
+
+    const sead::Vector2f texel_size(1.0f / static_cast<f32>(width),
+                                    1.0f / static_cast<f32>(height));
+
+    if (is_first) {
+        // The source and the destination are the same buffer, so the reduction is drawn into a
+        // temporary first and out of it into the destination afterwards.
+        const RenderTargetColor* color_target = render_buffer.getRenderTargetColor(0);
+
+        u32 tmp_width = color_target->getWidth();
+        if (tmp_width <= 1)
+            tmp_width = 1;
+        const s32 tmp_min_height = color_target->getMinHeight_();
+        u32 tmp_height = color_target->getHeight();
+        if (tmp_min_height > static_cast<s32>(tmp_height))
+            tmp_height = static_cast<u32>(tmp_min_height);
+
+        TexBuf tmp;
+        tmp.init(draw_context,
+                 allocTexture_(draw_context, sead::SafeString(), color_target->getTextureFormat(),
+                               tmp_width, tmp_height));
+        tmp.mIsAllocated = true;
+        tmp.mIsUsed = false;
+
+        tmp.mRenderBuffer.bind(draw_context);
+        {
+            sead::Viewport viewport(tmp.mRenderBuffer);
+            viewport.apply(draw_context, tmp.mRenderBuffer);
+        }
+
+        ShaderProgram* program =
+            detail::ShaderHolder::instance()->getShaderProgram(cReduceProgramIndex);
+        program = program->getVariation(program->getVariationMacros()[1].mVariationNum);
+        program->activate(draw_context, true);
+        {
+            UniformLocation* uniform = program->getUniform(0);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 2, &texel_size);
+            uniform = program->getUniform(1);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &weight);
+        }
+        texture_sampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+        utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+        render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+
+        render_buffer.bind(draw_context);
+        {
+            sead::Viewport viewport(render_buffer);
+            viewport.apply(draw_context, render_buffer);
+        }
+        program = program->getVariation(program->getVariationMacros()[1].mVariationNum +
+                                        program->getVariationMacros()[0].mVariationNum);
+        program->activate(draw_context, true);
+        {
+            UniformLocation* uniform = program->getUniform(0);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 2, &texel_size);
+            uniform = program->getUniform(1);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &weight);
+        }
+        tmp.mTextureSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+        utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+        render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+
+        tmp.release();
+    } else {
+        render_buffer.bind(draw_context);
+        {
+            sead::Viewport viewport(render_buffer);
+            viewport.apply(draw_context, render_buffer);
+        }
+
+        ShaderProgram* program =
+            detail::ShaderHolder::instance()->getShaderProgram(cReduceProgramIndex);
+        program = program->getVariation(0);
+        program->activate(draw_context, true);
+        {
+            UniformLocation* uniform = program->getUniform(0);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 2, &texel_size);
+            uniform = program->getUniform(1);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &weight);
+        }
+        texture_sampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+        utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+        render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+    }
+}
+
+// NON_MATCHING: identical logic; the compiler spills the weight parameter to the stack instead of
+// keeping it in a callee-saved floating point register and saves fewer registers, which changes the
+// order of the uniform setup.
+void SSSSS::drawExpandSSS_(agl::DrawContext* draw_context, s32 view_index,
+                           const agl::RenderBuffer& render_buffer,
+                           const agl::TextureSampler& texture_sampler, const sead::Color4f& color,
+                           f32 weight) const {
+    (void)view_index;
+
+    render_buffer.bind(draw_context);
+    {
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+    }
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cExpandSSSProgramIndex);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 3, &color);
+    uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &weight);
+
+    texture_sampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+void SSSSS::drawWeightMerge_(agl::DrawContext* draw_context, s32 view_index, s32 color_index,
+                             const agl::RenderBuffer& render_buffer,
+                             const agl::TextureSampler& texture_sampler0,
+                             const agl::TextureSampler& texture_sampler1, f32 weight) const {
+    (void)view_index;
+    (void)weight;
+
+    render_buffer.bind(draw_context);
+    {
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+    }
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cWeightMergeProgramIndex);
+    program = program->getVariation(program->getVariationMacros()[0].mVariationNum * color_index);
+    program->activate(draw_context, true);
+
+    texture_sampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+    texture_sampler1.activate(draw_context, program->getSamplerLocation(1), -1, false);
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+    render_buffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
 
 }  // namespace agl::lght
