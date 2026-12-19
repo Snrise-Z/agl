@@ -56,7 +56,7 @@ public:
     template <typename T>
     class TypeToID {
     public:
-        static EnvObj* createInstance(sead::Heap* heap) { return new (heap) T; }
+        static EnvObj* createInstance(sead::Heap* heap) { return new (heap) T(); }
     };
 
     EnvObj();

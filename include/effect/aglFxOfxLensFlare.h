@@ -109,19 +109,39 @@ public:
     // heap objects and the four vertex attributes of the flare ring) and, through the OfxBase base,
     // its element buffer (delete[] at this+0x118, count at 0x110), its OcclusionRenderer and the
     // EnvObj base; none of these are modelled yet.
+    // The base constructor is out of line in the original, so derived classes must not inline it.
+    OfxLensFlare();
     ~OfxLensFlare() override;
 
     s32 getTypeID() const override;
+    f32 getOcclusionRate(s32 index) const override;
+    void initializeImpl_(const OfxBase::CreateArg& arg, sead::Heap* heap) override;
+    void updateImpl_() override;
+    void calcContextImpl_(s32 index, const OfxBase::Context& context,
+                          const OfxBase::UpdateViewGPUArg& arg) override;
+    void updateGPUImpl_() override;
+    void updateViewGPUImpl_(s32 index, const OfxBase::Context& context,
+                            const OfxBase::UpdateViewGPUArg& arg) override;
+    void drawImpl_(agl::DrawContext* context, s32 index, const agl::RenderBuffer& buffer,
+                   const sead::Viewport& viewport, const OfxBase::Context& ctx,
+                   const OcclusionRenderer& occlusion_renderer) const override;
+    void drawDebugImpl_(agl::DrawContext* context, s32 index,
+                        const OfxBase::Context& ctx) const override;
+    void genMessageImpl_(sead::hostio::Context* context) override;
+    void listenPropertyEventImpl_(const sead::hostio::PropertyEvent* event) override;
     // The maximum number of flare elements. This is a new virtual declared by OfxLensFlare itself
     // (the last slot of the original's vtable, which gsys::OfxLensFlareImpl overrides); OfxBase has
-    // no getMaxElementNum. In this tree it lands right after OfxBase::drawDebugOfx only because the
-    // game-tree OfxBase placeholder omits the base's remaining virtuals (getOcclusionRate,
-    // getOfxName, getOfxLabel, initializePreset, the seven pure Impl_ slots, genMessageImpl_ and
-    // listenPropertyEventImpl_). Nothing calls it virtually yet.
+    // no getMaxElementNum. Nothing calls it virtually yet.
     virtual s32 getMaxElementNum() const;
 
     static const env::TypeInfo* sTypeInfo;
+
+private:
+    // The four flare-ring vertex attributes and the ring state that OfxLensFlare adds on top of
+    // OfxBase are not decompiled yet; they fill the rest of the original instance.
+    alignas(8) u8 mImplData[0x1518 - 0xcd0];  // 0xcd0
 };
+KSYS_CHECK_SIZE_NX150(OfxLensFlare, 0x1518);
 
 static_assert(sizeof(OfxLensFlare::Preset::PresetElement) == 0x390,
               "agl::fx::OfxLensFlare::Preset::PresetElement size mismatch");
