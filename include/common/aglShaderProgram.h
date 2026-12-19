@@ -138,7 +138,7 @@ public:
     }
 
     /// Returns the program of a variation; variation 0 is the base program itself.
-    ShaderProgram* getVariation(s32 index) {
+    ShaderProgram* getVariation(s32 index) const {
         if (index <= 0)
             return mVariationBuffer->mVariationBuffer.mProgram;
         return &mVariationBuffer->mVariationBuffer.mVariations[index - 1];

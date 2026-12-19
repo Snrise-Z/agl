@@ -80,6 +80,12 @@ public:
         return mSphereIdxStream[static_cast<s32>(quality)][static_cast<s32>(draw_type)];
     }
 
+    /// The index stream that draws the cylinder primitive at the given level of detail. The
+    /// cylinder streams are indexed by draw type before quality, unlike the sphere ones.
+    const IndexStream& getCylinderIdxStream(Quality quality, DrawType draw_type) const {
+        return mCylinderIdxStream[static_cast<s32>(draw_type)][static_cast<s32>(quality)];
+    }
+
 private:
     void setUpStreamQuad_(sead::Heap* heap);
     void setUpStreamQuadTriangle_(sead::Heap* heap);
