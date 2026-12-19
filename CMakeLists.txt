@@ -85,6 +85,7 @@ add_library(agl OBJECT
   include/effect/aglFxDecalTextureDrawer.h
   include/effect/aglFxDecalTrail.h
   include/effect/aglFxDecalTrailMgr.h
+  include/effect/aglFxNormalDrawer.h
   include/effect/aglFxOcclusionRenderer.h
   include/effect/aglFxRadialBlur.h
   include/effect/aglFxVolumeMask.h
@@ -255,6 +256,7 @@ add_library(agl OBJECT
   src/effect/aglFxDecalTextureDrawer.cpp
   src/effect/aglFxDecalTrail.cpp
   src/effect/aglFxDecalTrailMgr.cpp
+  src/effect/aglFxNormalDrawer.cpp
   src/effect/aglFxOcclusionRenderer.cpp
   src/effect/aglFxRadialBlur.cpp
   src/effect/aglFxRadialBlurContext.cpp
