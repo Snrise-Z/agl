@@ -3,13 +3,12 @@
 #include <cstring>
 
 #include <nn/g3d/g3d_MaterialObj.h>
+#include <nn/g3d/g3d_ModelObj.h>
 #include <nn/g3d/g3d_ResMaterial.h>
 
 #include "common/aglTextureEnum.h"
 #include "gsys/gsysResMaterialParamArea.h"
 #include "nn/g3d/MaterialObjData.h"
-#include "nn/g3d/ModelObjResView.h"
-#include "nn/g3d/ModelObjView.h"
 #include "nn/g3d/ResMaterialData.h"
 #include "nn/g3d/ResModelData.h"
 #include "utility/aglDynamicTextureAllocator.h"
@@ -119,8 +118,7 @@ bool PickBuffer::addModelDrawEntries(nn::g3d::ModelObj* model_obj, u64 color,
     if (mNumShapeDrawEntries >= static_cast<u32>(mMaxShapeDrawEntries))
         return false;
 
-    const auto* model_view = reinterpret_cast<const nn::g3d::ModelObjView*>(model_obj);
-    const u16 num_materials = model_view->mNumMaterials;
+    const u16 num_materials = model_obj->GetNumMaterials();
     if (num_materials == 0)
         return true;
 
@@ -130,10 +128,9 @@ bool PickBuffer::addModelDrawEntries(nn::g3d::ModelObj* model_obj, u64 color,
         if (mNumShapeDrawEntries >= static_cast<u32>(mMaxShapeDrawEntries))
             break;
 
-        nn::g3d::MaterialObj* material_obj = &model_view->mMaterials[i];
+        nn::g3d::MaterialObj* material_obj = &model_obj->GetMaterials()[i];
         const auto* material_data = reinterpret_cast<const nn::g3d::MaterialObjData*>(material_obj);
-        const auto* res_model =
-            reinterpret_cast<const nn::g3d::ModelObjResView*>(model_obj)->mResModel;
+        const nn::g3d::ResModel* res_model = model_obj->GetResource();
 
         addMaterialDrawEntry(
             model_obj, res_model, material_obj,
@@ -235,9 +232,8 @@ void PickBuffer::addMaterialDrawEntry(nn::g3d::ModelObj* model_obj,
                 shape_offset);
             if (shape->mMaterialIndex == material_index) {
                 ShapeDrawEntry& shape_entry = mShapeDrawEntries[mNumShapeDrawEntries];
-                const auto* shape_view = reinterpret_cast<const nn::g3d::ResShapeView*>(shape);
                 void* memory = mVertexStateMemory + mNumShapeDrawEntries * mVertexStateMemoryStride;
-                setupShapeDrawEntry(&shape_entry, memory, shape_view->mVertexBlock);
+                setupShapeDrawEntry(&shape_entry, memory, shape->mResVertex);
                 shape_entry.mUniformBlock = uniform_block;
                 shape_entry.mUniformBlockOffset = offset;
                 ++mNumShapeDrawEntries;

@@ -14,7 +14,6 @@
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureDataImageAccessor.h"
 #include "detail/aglUniformBlock.h"
-#include "nn/g3d/ResShapeView.h"
 
 namespace sead {
 class Heap;
@@ -30,6 +29,7 @@ class MaterialObj;
 class ModelObj;
 class ResMaterial;
 class ResModel;
+class ResVertex;
 }  // namespace nn::g3d
 
 namespace agl::utl {
@@ -94,7 +94,7 @@ private:
     // argument is unread there, so modelling it as a member function is an assumption about the
     // original signature.
     void setupShapeDrawEntry(ShapeDrawEntry* shape_entry, void* vertex_state_memory,
-                             const nn::g3d::ResShapeView::VertexBlock* vertex_block);
+                             const nn::g3d::ResVertex* res_vertex);
 
     s32 mMaxMaterialDrawEntries = 0;                       // 0x000
     s32 mMaxShapeDrawEntries = 0;                          // 0x004
