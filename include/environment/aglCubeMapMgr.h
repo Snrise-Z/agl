@@ -187,19 +187,26 @@ public:
     friend class CubeMapMgr;
 
 private:
+    /// Initializes the 1x1 texture the HDR coefficient is read back through from mAddrB.
+    void initializeConvertTexture_();
+
     CubeMapMgr* mCubeMapMgr;      // 0x08
     CubeMap* mCubeMap;            // 0x10
     TextureData mConvertTexture;  // 0x18
-    u8 _140;                      // 0x140
-    GPUMemAddrBase mAddrA;        // 0x148
-    u32 mSizeA;                   // 0x160
-    GPUMemAddrBase mAddrB;        // 0x168
-    u32 mSizeB;                   // 0x180
+    /// Whether the unit created the cube map itself and therefore has to destroy it; it also
+    /// selects which image reformat() sets the cube map up from.
+    bool mCubeMapIsOwned;   // 0x140
+    GPUMemAddrBase mAddrA;  // 0x148
+    u32 mSizeA;             // 0x160
+    GPUMemAddrBase mAddrB;  // 0x168
+    u32 mSizeB;             // 0x180
     /// The index the manager assigned to this unit.
     s32 mUnitIndex;  // 0x184
     /// The cube map array slice the output renderer samples.
     s32 mCubeMapArrayIndex;  // 0x188
 };
+
+KSYS_CHECK_SIZE_NX150(CubeMapMgr::Unit, 0x190);
 
 /// The unit that converts a rendered cube map into the image the environment lighting samples.
 class CubeMapMgr::CreatorUnit : public Unit {

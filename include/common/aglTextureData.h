@@ -129,6 +129,8 @@ public:
     u16 getWidth() const { return mSurface.mWidth; }
     u16 getHeight() const { return mSurface.mHeight; }
     u8 getMipLevelNum() const { return mSurface.mMipLevelNum; }
+    /// The alignment the image has to be placed at when a GPU address is derived from its size.
+    u32 getAlignment() const { return mSurface.mAlignment; }
     /// The GPU address of the image, used to read small buffers back to the CPU.
     GPUMemVoidAddr getImageAddr() const { return mImageAddr; }
     TextureFormat getTextureFormat() const { return static_cast<TextureFormat>(mTextureFormat); }

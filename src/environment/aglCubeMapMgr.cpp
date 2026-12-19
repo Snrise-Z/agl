@@ -59,6 +59,94 @@ s32 CubeMapMgr::searchUnitIndex(const sead::SafeString& name) const {
     return -1;
 }
 
+CubeMapMgr::Unit::~Unit() {
+    if (mCubeMapIsOwned && mCubeMap != nullptr) {
+        delete mCubeMap;
+        mCubeMap = nullptr;
+    }
+}
+
+void CubeMapMgr::Unit::initialize(sead::Heap* heap, CubeMapMgr* mgr) {
+    mCubeMapMgr = mgr;
+    mCubeMap = new (heap, 8) CubeMap;
+
+    mAddrA.invalidate();
+    mSizeA = 0;
+    mAddrB.invalidate();
+    mSizeB = 0;
+
+    mUnitIndex = -1;
+    mCubeMapArrayIndex = -1;
+    mCubeMapIsOwned = false;
+}
+
+// NON_MATCHING: the logic is identical, including every call and allocation; the compiler forms
+// the address of mAddrB one instruction earlier and keeps the rounded conversion-texture address
+// and the copy it hands to setImagePtr in the opposite stack slots.
+void CubeMapMgr::Unit::initialize(sead::Heap* heap, CubeMapMgr* mgr, GPUMemVoidAddr addr, u32 size,
+                                  GPUMemVoidAddr addr2, u32 size2) {
+    mCubeMapMgr = mgr;
+    mCubeMap = new (heap, 8) CubeMap;
+
+    // The cube map and the conversion texture both describe the same GPU address layout.
+    mAddrA = *reinterpret_cast<const GPUMemAddrBase*>(&addr);
+    mSizeA = size;
+    mAddrB = *reinterpret_cast<const GPUMemAddrBase*>(&addr2);
+    mSizeB = size2;
+
+    if (mAddrB.isValid())
+        initializeConvertTexture_();
+
+    mUnitIndex = -1;
+    mCubeMapArrayIndex = -1;
+    mCubeMapIsOwned = true;
+}
+
+// NON_MATCHING: the logic is identical, including every call and allocation; the compiler forms
+// the address of mAddrB one instruction earlier and keeps the rounded conversion-texture address
+// and the copy it hands to setImagePtr in the opposite stack slots.
+void CubeMapMgr::Unit::initialize([[maybe_unused]] sead::Heap* heap, CubeMapMgr* mgr,
+                                  CubeMap* cube_map, GPUMemVoidAddr addr, u32 size) {
+    mCubeMapMgr = mgr;
+    mCubeMap = cube_map;
+
+    mAddrA.invalidate();
+    mSizeA = 0;
+    mAddrB = *reinterpret_cast<const GPUMemAddrBase*>(&addr);
+    mSizeB = size;
+
+    if (mAddrB.isValid())
+        initializeConvertTexture_();
+
+    mUnitIndex = -1;
+    mCubeMapArrayIndex = -1;
+    mCubeMapIsOwned = false;
+}
+
+void CubeMapMgr::Unit::reformat(const agl::TextureData& texture_data) {
+    if (mCubeMapIsOwned)
+        return;
+
+    mCubeMap->initialize(texture_data);
+}
+
+void CubeMapMgr::Unit::reformat(agl::TextureFormat format, u32 width, u32 height) {
+    if (!mCubeMapIsOwned)
+        return;
+
+    mCubeMap->initialize(mAddrA.getVoidAddr(), mSizeA, format, width, height);
+}
+
+void CubeMapMgr::Unit::initializeConvertTexture_() {
+    mConvertTexture.initialize_(agl::TextureType::cTextureType_2D,
+                                agl::TextureFormat::cTextureFormat_R32_float, 1, 1, 1, 1,
+                                agl::TextureAttribute(0), agl::MultiSampleType(0), true);
+
+    GPUMemAddrBase addr = mAddrB;
+    addr.roundUp(sead::Mathi::max(static_cast<s32>(mConvertTexture.getAlignment()), 0x20));
+    mConvertTexture.setImagePtr(addr.getVoidAddr(), 0);
+}
+
 // NON_MATCHING: the logic is identical; the compiler schedules the inlined sead string and
 // render target helpers in a different order and reuses stack slots differently. The scratch
 // command strings are also built with sead::BufferedSafeString over heap buffers because
