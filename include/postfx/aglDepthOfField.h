@@ -138,6 +138,8 @@ KSYS_CHECK_SIZE_NX150(DepthOfField, 0x14d8);
 /// The environment object that owns a depth of field effect. Its definition is not needed yet.
 class DepthOfFieldObj : public env::EnvObj {
 public:
+    SEAD_RTTI_OVERRIDE(DepthOfFieldObj, EnvObj)
+
     static const env::TypeInfo* sTypeInfo;
 };
 

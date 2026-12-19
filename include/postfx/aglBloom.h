@@ -91,6 +91,8 @@ public:
 /// The environment object that owns a bloom effect. Its definition is not needed yet.
 class BloomObj : public env::EnvObj {
 public:
+    SEAD_RTTI_OVERRIDE(BloomObj, EnvObj)
+
     static const env::TypeInfo* sTypeInfo;
 };
 
