@@ -25,6 +25,16 @@ namespace agl::pfx {
 /// IO so that they can be edited in the host IO view or saved to a parameter archive.
 class ColorCorrection : public sead::hostio::Node, public utl::IParameterIO {
 public:
+    /// The bits of mFlags.
+    enum Flag {
+        /// The lookup table texture is out of date; drawMap() rebuilds it.
+        cFlagLutDirty = 1 << 0,
+        /// The shader program must be rebuilt for the colour curves that are active.
+        cFlagProgramDirty = 1 << 1,
+        /// mBrightness is not the neutral value.
+        cFlagBrightnessActive = 1 << 4,
+    };
+
     ColorCorrection();
     ~ColorCorrection() override;
 
@@ -32,6 +42,9 @@ public:
     void resetAll();
 
     void postRead_() override;
+
+    /// Sets the brightness multiplier of the colour correction.
+    void setBrightness(f32 brightness);
 
 private:
     /// Releases the GPU resources the effect owns.
@@ -114,8 +127,8 @@ public:
     /// The debug texture page the intermediate images are shown on.
     utl::DebugTexturePage* mDebugTexturePage;  // 0x16b0
 
-    /// A set of dirty and resource flags the original only ever read-modify-writes; what each
-    /// bit stands for is not established yet.
+    /// The dirty and active flags of the effect; the bits that are not named in Flag are still
+    /// unknown.
     u32 mFlags;  // 0x16b8
 };
 

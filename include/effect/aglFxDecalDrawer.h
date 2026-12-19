@@ -67,6 +67,9 @@ public:
         return static_cast<cResolutionMode>(mResolutionMode.ref());
     }
 
+    /// Whether the decals are drawn at all.
+    bool isEnable() const { return mEnable.ref(); }
+
     /// Does nothing on this platform; the decal data lives entirely in the GPU buffers.
     void calcGPU(s32 index) const;
     void release(s32 index) const;

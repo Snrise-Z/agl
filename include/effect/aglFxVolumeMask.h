@@ -77,6 +77,9 @@ public:
     /// The render state of one view: the mask and reduction textures of every layer, the view and
     /// shadow matrices the ray march uses and the frame buffer it binds.
     struct View {
+        /// The number of shadow map slots the ray march can reference at once.
+        static constexpr u32 cShadowNum = 4;
+
         /* 0x000 */ bool mIsEnable = true;
         /* 0x008 */ sead::Buffer<TextureSampler> mMaskSamplers;
         /* 0x018 */ sead::Buffer<TextureData*> mMaskTextures;
@@ -87,10 +90,10 @@ public:
         /* 0x0a0 */ f32 mNear = 1.0f;
         /* 0x0a4 */ f32 mFar = 10000.0f;
         /* 0x0a8 */ const TextureSampler* mShadowSampler = nullptr;
-        /* 0x0b0 */ sead::Matrix44f mShadowProjections[4] = {
+        /* 0x0b0 */ sead::Matrix44f mShadowProjections[cShadowNum] = {
             sead::Matrix44f::zero, sead::Matrix44f::zero, sead::Matrix44f::zero,
             sead::Matrix44f::zero};
-        /* 0x1b0 */ f32 mShadowAmp[4] = {};
+        /* 0x1b0 */ f32 mShadowAmp[cShadowNum] = {};
         /* 0x1c0 */ s32 mShadowNum = 0;
         /// The x and y factors the ray march converts a depth with.
         /* 0x1c4 */ f32 mDepthScaleX = 1.0f;
@@ -127,6 +130,16 @@ public:
     void reflectCommonConfig();
     void reflectUnitConfig(u32 unit);
     void postRead_();
+
+    /// Sets the size of the mask a view renders.
+    void setRenderInfo(u32 view_index, u32 width, u32 height);
+    /// Sets the shadow maps a view samples: the number of maps, their sampler, the light
+    /// projections of each map and the amplitudes the shadow value is remapped with.
+    void setShadowMap(u32 view_index, u32 num, const TextureSampler& sampler,
+                      const sead::Matrix44f* projections, const f32* amps);
+    /// Sets the camera a view is rendered from.
+    void setViewInfo(u32 view_index, const sead::Matrix44f& projection, const sead::Matrix34f& view,
+                     f32 near, f32 far);
 
 private:
     /* 0x1d8 */ utl::ParameterList mParameterList;

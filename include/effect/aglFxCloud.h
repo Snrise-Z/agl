@@ -73,6 +73,8 @@ public:
 
     void draw(agl::DrawContext* draw_context, s32 view_index, const RenderBuffer& render_buffer,
               s32 block_index) const;
+    /// Invalidates the GPU cache of the render target the cloud was drawn into.
+    void finishRenderTexture(agl::DrawContext* draw_context, s32 view_index) const;
 
     /// Registers a cloud texture that the shader samples. A texture named "cloudTexture" is the
     /// default one and is skipped.
@@ -96,8 +98,6 @@ private:
                        const RenderBuffer& render_buffer, bool sun_occ, s32 block_index) const;
     void drawSunOcc(agl::DrawContext* draw_context, s32 view_index,
                     const RenderBuffer& render_buffer) const;
-    void finishRenderTexture(agl::DrawContext* draw_context, s32 view_index) const;
-
     /// The context of the given view, or the first context when the view does not have one.
     Context& getContext_(s32 view_index) const {
         Context* context = &mpContexts[view_index];

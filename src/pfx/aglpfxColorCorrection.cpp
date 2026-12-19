@@ -56,4 +56,20 @@ void ColorCorrection::resetAll() {
     mFlags = 1;
 }
 
+void ColorCorrection::setBrightness(f32 brightness) {
+    if (mBrightness.ref() == brightness)
+        return;
+
+    mBrightness = brightness;
+
+    // The brightness curve only takes part in the colour correction while the value is not the
+    // neutral one, which changes the program the effect is drawn with.
+    const bool is_active = brightness != 1.0f;
+    if (is_active != ((mFlags & cFlagBrightnessActive) != 0)) {
+        mFlags = is_active ? (mFlags | cFlagBrightnessActive) : (mFlags & ~cFlagBrightnessActive);
+        mFlags |= cFlagProgramDirty;
+    }
+    mFlags |= cFlagLutDirty;
+}
+
 }  // namespace agl::pfx

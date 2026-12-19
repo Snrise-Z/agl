@@ -111,4 +111,51 @@ void VolumeMask::initialize(const InitializeArg& arg, sead::Heap* heap) {
     mDebugTexturePage.setUp(arg.mNumViews, sead::SafeString("VolumeMask"), heap);
 }
 
+void VolumeMask::setRenderInfo(u32 view_index, u32 width, u32 height) {
+    View& view = mViews[view_index];
+    view.mWidth = static_cast<s32>(width);
+    view.mHeight = static_cast<s32>(height);
+}
+
+void VolumeMask::setShadowMap(u32 view_index, u32 num, const TextureSampler& sampler,
+                              const sead::Matrix44f* projections, const f32* amps) {
+    View& view = mViews[view_index];
+    view.mShadowNum = static_cast<s32>(num);
+    view.mShadowSampler = &sampler;
+
+    if (num == 0) {
+        // The ray march always reads the first slot, so it gets the first projection and no
+        // shadow contribution.
+        view.mShadowProjections[0] = projections[0];
+        view.mShadowAmp[0] = 0.0f;
+        return;
+    }
+
+    for (u32 i = 0; i < static_cast<u32>(view.mShadowNum); ++i) {
+        const s32 slot = static_cast<s32>(i);
+        view.mShadowProjections[slot] = projections[i];
+        view.mShadowAmp[slot] = amps[i];
+    }
+    // The slots without a shadow map do not contribute to the shadow.
+    for (s32 i = view.mShadowNum; i < View::cShadowNum; ++i)
+        view.mShadowAmp[i] = 0.0f;
+}
+
+void VolumeMask::setViewInfo(u32 view_index, const sead::Matrix44f& projection,
+                             const sead::Matrix34f& view_mtx, f32 near, f32 far) {
+    View& view = mViews[view_index];
+    view.mProjection = projection;
+    view.mView = view_mtx;
+    view.mNear = near;
+    view.mFar = far;
+
+    // The depth the ray march reconstructs is scaled by the projection's x and y terms and by
+    // the w row of the projection matrix.
+    const f32 projection_scale = 1.0f / sead::Mathf::abs(view.mProjection.m[3][2]);
+    view.mDepthScaleX = 1.0f / (projection_scale * view.mProjection.m[0][0] / near * near);
+    view.mDepthScaleY = 1.0f / (projection_scale * view.mProjection.m[1][1] / near * near);
+
+    view.mInvView.setInverse(view.mView);
+}
+
 }  // namespace agl::fx

@@ -41,6 +41,19 @@ public:
         TextureSampler mTextureSampler6;        // 0xc10
     };
 
+    /// The view independent parameters of the static sky model: the heights and the mie
+    /// scattering terms the Rayleigh and mie phases of the sky are computed with.
+    struct RenderingParameterStatic {
+        /* 0x00 */ f32 mRayleighBaseHeight;
+        /* 0x04 */ f32 mMieBaseHeight;
+        /* 0x08 */ f32 mMieScatteringCoeff;
+        /* 0x0c */ f32 mMieSymmetricalProp;
+    };
+
+    /// Applies the given parameters to the static sky model; mark_dirty makes the sky mark its
+    /// rendering parameters as changed.
+    void setRenderingParameterStatic(const RenderingParameterStatic& param, bool mark_dirty);
+
     static void setUpShader(ShaderProgramArchive* archive, sead::Heap* heap);
 };
 
