@@ -174,6 +174,68 @@ ColorDrift::ColorDrift(int index)
       mDriftG(sead::Vector2f::zero, "drift_g", "ずれG", &mParamObj),
       mDriftB(sead::Vector2f::zero, "drift_b", "ずれB", &mParamObj) {}
 
+ColorDrift::~ColorDrift() {}
+
+void ColorDrift::doResetParameters_() {
+    mDriftR = sead::Vector2f::zero;
+    mDriftG = sead::Vector2f::zero;
+    mDriftB = sead::Vector2f::zero;
+}
+
+// NON_MATCHING: instruction scheduling and register allocation only; the same source texture is
+// selected, the same output size is clamped and the same dynamic texture, render target, render
+// buffer and sampler are set up before the color drift draw. The instance pointer and the current
+// core id are loaded in a different order and the source texture is selected with a branch instead
+// of a conditional select, which does not affect the behaviour.
+void ColorDrift::doDraw_(agl::DrawContext* draw_context, MultiFilterDrawContext* context) const {
+    agl::TextureData* prev_texture = context->mResultTexture;
+    agl::TextureData* src_texture = prev_texture != nullptr ? prev_texture : context->mSrcTexture;
+
+    const s32 width = sead::Mathu::max(static_cast<u32>(src_texture->getWidth()), 1u);
+    const s32 height = sead::Mathi::max(src_texture->getMinHeight_(), src_texture->getHeight());
+
+    agl::TextureData* texture =
+        context->mTextureCache.alloc(draw_context, "MultiFilterColorDrift", context->mFormat, width,
+                                     height, 1, nullptr, DynamicTextureCache::AllocateType(), true);
+    context->mResultTexture = texture;
+
+    context->mRenderTargetColor.applyTextureData(*texture);
+
+    const sead::Vector2f size(static_cast<f32>(width), static_cast<f32>(height));
+    context->mRenderBuffer.setVirtualSize(size);
+    context->mRenderBuffer.setPhysicalArea(sead::BoundBox2f(sead::Vector2f::zero, size));
+    context->mSampler.applyTextureData(*src_texture);
+
+    const s32 core_id = sead::CoreInfo::getCurrentCoreId();
+    if (!DynamicTextureAllocator::instance()->getContext(core_id).isOverflowed()) {
+        context->mRenderBuffer.bind(draw_context);
+        sead::Viewport viewport(context->mRenderBuffer);
+        viewport.apply(draw_context, context->mRenderBuffer);
+
+        ImageFilter2D::drawColorDrift(draw_context, context->mSampler, viewport, mDriftR.ref(),
+                                      mDriftG.ref(), mDriftB.ref(), sead::Vector2f::ones,
+                                      sead::Vector2f::zero);
+
+        context->mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
+
+    if (prev_texture != nullptr)
+        context->mTextureCache.free(prev_texture);
+
+    if (context->mCompSelChanged) {
+        context->mSampler.setCompSel(TextureCompSel::cTextureCompSel_R,
+                                     TextureCompSel::cTextureCompSel_G,
+                                     TextureCompSel::cTextureCompSel_B, context->mAlphaCompSel);
+        context->mCompSelChanged = false;
+    }
+}
+
+void ColorDrift::doGenMessage_(sead::hostio::Context* context) {
+    mDriftR.genMessageParameter(context, "Min=-10, Max=10");
+    mDriftG.genMessageParameter(context, "Min=-10, Max=10");
+    mDriftB.genMessageParameter(context, "Min=-10, Max=10");
+}
+
 Trimming::Trimming(int index)
     : MultiFilterUnit(FilterType::cFilterType_Trimming, index),
       mTrimCenter(sead::Vector2f::zero, "trim_center", "中心位置", &mParamObj),
