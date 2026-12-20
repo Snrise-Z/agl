@@ -17,20 +17,20 @@ SEAD_SINGLETON_DISPOSER_IMPL(DynamicTextureAllocator)
 TextureData* DynamicTextureAllocator::alloc(DrawContext* draw_context, const sead::SafeString& name,
                                             TextureFormat format, u32 width, u32 height, u32 depth,
                                             GPUMemVoidAddr* gpu_mem_addr,
-                                            AllocateType allocate_type, bool, bool arg2) {
+                                            AllocateType allocate_type, bool, bool compress) {
     s32 core_id = sead::CoreInfo::getCurrentCoreId();
     return alloc_(draw_context, &mContexts[core_id], name, format, TextureType::cTextureType_2D,
                   width, height, depth, static_cast<MultiSampleType>(0), 1, gpu_mem_addr, true,
-                  allocate_type, false, arg2);
+                  allocate_type, false, compress);
 }
 
 TextureData* DynamicTextureAllocator::allocWithoutContext(
     DrawContext* draw_context, const sead::SafeString& name, TextureFormat format, u32 width,
     u32 height, u32 depth, GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,
-    bool arg2) {
+    bool compress) {
     return alloc_(draw_context, &mContexts[3], name, format, TextureType::cTextureType_2D, width,
                   height, depth, static_cast<MultiSampleType>(0), 1, gpu_mem_addr, false,
-                  allocate_type, false, arg2);
+                  allocate_type, false, compress);
 }
 
 // NON_MATCHING: the context base address is recomputed after the size check instead of staying

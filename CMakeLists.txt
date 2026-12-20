@@ -315,6 +315,7 @@ add_library(agl OBJECT
   src/postfx/aglDepthOfField.cpp
   src/postfx/aglFilterAA.cpp
   src/sdw/aglShadowFrustum.cpp
+  src/sdw/aglShadowMap.cpp
   src/sdw/aglShadowMask.cpp
   src/sdw/aglShadowPrePass.cpp
   src/utility/aglAtomicPtrArray.cpp

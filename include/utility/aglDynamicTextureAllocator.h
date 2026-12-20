@@ -53,31 +53,35 @@ public:
 
     TextureData* alloc(DrawContext* draw_context, const sead::SafeString& name,
                        TextureFormat format, u32 width, u32 height, u32 depth,
-                       GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
-                       bool arg2);
+                       GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,
+                       bool compress);
     /// Allocates a 2D array texture of the given array size.
     TextureData* allocArray(DrawContext* draw_context, const sead::SafeString& name,
                             TextureFormat format, u32 width, u32 height, u32 array_size, u32 depth,
-                            GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
-                            bool arg2);
+                            GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,
+                            bool compress);
+    TextureData* allocArrayWithoutContext(DrawContext* draw_context, const sead::SafeString& name,
+                                          TextureFormat format, u32 width, u32 height,
+                                          u32 array_size, u32 depth, GPUMemVoidAddr* gpu_mem_addr,
+                                          AllocateType allocate_type, bool, bool compress);
     /// Allocates a cube map array holding a single cube map of the given face size.
     TextureData* allocCube(DrawContext* draw_context, const sead::SafeString& name,
                            TextureFormat format, u32 size, u32 mip_level_num,
-                           GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool arg1,
-                           bool arg2);
+                           GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,
+                           bool compress);
     TextureData* allocCubeWithoutContext(DrawContext* draw_context, const sead::SafeString& name,
                                          TextureFormat format, u32 size, u32 mip_level_num,
                                          GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type,
-                                         bool arg1, bool arg2);
+                                         bool, bool compress);
     TextureData* allocWithoutContext(DrawContext* draw_context, const sead::SafeString& name,
                                      TextureFormat format, u32 width, u32 height, u32 depth,
                                      GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,
-                                     bool arg2);
+                                     bool compress);
     TextureData* alloc_(DrawContext* draw_context, Context* context, const sead::SafeString& name,
                         TextureFormat format, TextureType texture_type, u32 width, u32 height,
                         u32 depth, MultiSampleType multisample_type, u32 array_size,
-                        GPUMemVoidAddr* gpu_mem_addr, bool arg1, AllocateType allocate_type,
-                        bool arg2, bool arg3);
+                        GPUMemVoidAddr* gpu_mem_addr, bool from_head, AllocateType allocate_type,
+                        bool, bool compress);
 
     void free(const agl::TextureData* texture_data);
 
