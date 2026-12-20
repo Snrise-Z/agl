@@ -25,6 +25,7 @@ public:
     static bool BindTexture(nn::g3d::ResFile*, const nn::g3d::ResFile*);
 
 private:
+    /// Looks up the texture file the resource stores as an embedded file.
     static nn::gfx::ResTextureFile* getResTextureFile(nn::g3d::ResFile*);
     static nn::gfx::ResTextureFile* getResTextureFile(const nn::g3d::ResFile*);
 };

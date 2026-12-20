@@ -283,7 +283,6 @@ add_library(agl OBJECT
   src/g3d/aglNW4FToNN.cpp
   src/g3d/aglResMaterial.cpp
   src/g3d/aglResMaterialAnim.cpp
-  src/g3d/aglResTexture.cpp
   src/g3d/aglResTextureDataEx.cpp
   src/g3d/aglShaderUtilG3D.cpp
   src/g3d/aglShapeObj.cpp
