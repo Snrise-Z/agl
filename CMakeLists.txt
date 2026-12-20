@@ -137,7 +137,6 @@ add_library(agl OBJECT
   include/lyr/aglRenderer.h
   include/lyr/aglRenderInfo.h
   include/lyr/aglRenderStep.h
-  include/nn/g3d/MaterialAnimObj.h
   include/nn/g3d/MaterialObjData.h
   include/perf/aglGPUTimeStamp.h
   include/perf/aglGPUTimeStampArray.h
@@ -368,6 +367,7 @@ target_compile_options(agl PRIVATE -Wno-invalid-offsetof)
 target_include_directories(agl PUBLIC include/)
 target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/lib/gsys/include)
+target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/lib/nnware/lib/g3d/include)
 target_include_directories(agl PRIVATE ${CMAKE_SOURCE_DIR}/lib/nnsdk/lib/gfx/src)
 
 if(NOT TARGET sead)

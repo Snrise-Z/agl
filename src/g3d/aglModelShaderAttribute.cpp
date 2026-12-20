@@ -2,6 +2,12 @@
 
 #include <cstring>
 
+#include <nn/g3d/g3d_ResMaterialData.h>
+#include <nn/g3d/g3d_ResMaterialShaderKey.h>
+#include <nn/g3d/g3d_ResShaderProgram.h>
+#include <nn/g3d/g3d_ResShadingModel.h>
+#include <nn/g3d/g3d_ResShapeData.h>
+#include <nn/g3d/g3d_ResVertex.h>
 #include <nn/gfx/gfx_CommandBuffer.h>
 #include <nn/gfx/gfx_GpuAddress.h>
 #include <nn/gfx/gfx_StateInfo.h>
@@ -15,12 +21,6 @@
 #include "common/aglAttributeLocation.h"
 #include "common/aglDrawContext.h"
 #include "driver/aglGraphicsDriverMgr.h"
-#include "nn/g3d/ResMaterialData.h"
-#include "nn/g3d/ResMaterialShaderKey.h"
-#include "nn/g3d/ResShaderProgram.h"
-#include "nn/g3d/ResShadingModel.h"
-#include "nn/g3d/ResShapeData.h"
-#include "nn/g3d/ResVertex.h"
 
 namespace agl::g3d {
 

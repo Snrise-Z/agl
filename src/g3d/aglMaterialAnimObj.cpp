@@ -1,9 +1,8 @@
 #include "g3d/aglMaterialAnimObj.h"
 
+#include <nn/g3d/g3d_MaterialAnimObj.h>
 #include <nn/gfx/gfx_ResTexture.h>
 #include <nn/gfx/gfx_ResTextureData.h>
-
-#include "nn/g3d/MaterialAnimObj.h"
 
 namespace agl::g3d {
 

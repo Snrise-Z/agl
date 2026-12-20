@@ -5,12 +5,12 @@
 #include <nn/g3d/g3d_MaterialObj.h>
 #include <nn/g3d/g3d_ModelObj.h>
 #include <nn/g3d/g3d_ResMaterial.h>
+#include <nn/g3d/g3d_ResMaterialData.h>
+#include <nn/g3d/g3d_ResModelData.h>
 
 #include "common/aglTextureEnum.h"
 #include "gsys/gsysResMaterialParamArea.h"
 #include "nn/g3d/MaterialObjData.h"
-#include "nn/g3d/ResMaterialData.h"
-#include "nn/g3d/ResModelData.h"
 #include "utility/aglDynamicTextureAllocator.h"
 
 namespace agl::utl {

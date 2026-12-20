@@ -1,10 +1,10 @@
 #include "g3d/aglMaterialObj.h"
 
+#include <nn/g3d/g3d_ResMaterialData.h>
 #include <nn/gfx/gfx_ResTexture.h>
 #include <nn/gfx/gfx_ResTextureData.h>
 
 #include "nn/g3d/MaterialObjData.h"
-#include "nn/g3d/ResMaterialData.h"
 
 namespace agl::g3d {
 
