@@ -21,6 +21,7 @@ public:
     static s32 GetTextureCount(const nn::g3d::ResFile*);
     static nn::gfx::ResTexture& GetTexture(nn::g3d::ResFile*, s32);
     static nn::gfx::ResTexture& GetTexture(nn::g3d::ResFile*, const char*);
+    static const char* GetTextureName(const nn::g3d::ResFile*, s32);
     static bool BindTexture(nn::g3d::ResFile*, const nn::g3d::ResFile*);
 
 private:
