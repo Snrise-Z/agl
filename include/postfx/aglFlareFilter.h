@@ -128,13 +128,17 @@ public:
     /// Releases the flare buffer of the given view.
     void releaseFlareBuffer(s32 view_index) const;
 
+    /// Empty in the original; the flare buffer is not visualised.
+    void drawDebug(DrawContext* draw_context, s32 view_index) const;
+
 private:
-    /// Copies src into dst, optionally tinted and flipped.
+    /// Copies src into dst, optionally tinted and flipped. alpha and scale are shader parameters.
     void drawCopy_(DrawContext* draw_context, const Tex& dst, const Tex& src, bool flip_x,
                    bool flip_y, bool tint, f32 alpha, f32 scale, const sead::Color4f& color) const;
-    /// Blurs src into dst with the blur shader variation the given quality selects.
-    void drawBlur_(DrawContext* draw_context, const Tex& dst, const Tex& src, s32 quality, bool a,
-                   bool b, f32 scale, const sead::Color4f& color) const;
+    /// Blurs src into dst with the blur shader variation the given quality and the two boolean
+    /// macro switches select. scale is a shader parameter.
+    void drawBlur_(DrawContext* draw_context, const Tex& dst, const Tex& src, s32 quality,
+                   bool macro1_on, bool macro3_on, f32 scale, const sead::Color4f& color) const;
 
     /// Whether the effect is applied at all.
     utl::Parameter<bool> mEnable;  // 0x3e8

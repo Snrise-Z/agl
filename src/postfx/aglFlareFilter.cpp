@@ -109,6 +109,10 @@ namespace {
 /// distortion.
 const s32 cFlareProgramIndex = 139;
 
+/// The program that copies and blurs the flare textures; its variations select the copy or blur
+/// mode, the flips, the tint and the blur quality.
+const s32 cFilterProgramIndex = 140;
+
 /// Draws the indices of an index stream with the vertex attribute and shader that are active.
 void drawIndexStream(DrawContext* draw_context, const IndexStream& index_stream) {
     const u32 num_indices = index_stream.getNumIndices();
@@ -391,6 +395,103 @@ void FlareFilter::drawToFlareBuffer(DrawContext* draw_context, s32 view_index,
     releaseTex(*flare_src);
     releaseTex(context.mTex[1]);
 }
+
+// NON_MATCHING: the same instructions in the same order; the compiler places the three shader
+// parameter temporaries (the texel size and the two scalar copies) at different offsets in the
+// stack frame than the original.
+void FlareFilter::drawCopy_(DrawContext* draw_context, const Tex& dst, const Tex& src, bool flip_x,
+                            bool flip_y, bool tint, f32 alpha, f32 scale,
+                            const sead::Color4f& color) const {
+    dst.mRenderBuffer.bind(draw_context);
+    dst.mViewport.apply(draw_context, dst.mRenderBuffer);
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cFilterProgramIndex);
+    s32 variation =
+        program->getVariationMacros()[0].mVariationNum * (flip_x ? 3 : 0) +
+        program->getVariationMacros()[2].mVariationNum * !(color == sead::Color4f::cWhite) +
+        program->getVariationMacros()[3].mVariationNum * flip_y +
+        program->getVariationMacros()[4].mVariationNum * tint;
+    program = program->getVariation(variation);
+    program->activate(draw_context, true);
+
+    const sead::Vector2f texel_size(1.0f / static_cast<f32>(src.mWidth),
+                                    1.0f / static_cast<f32>(src.mHeight));
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &texel_size);
+
+    uniform = program->getUniform(1);
+    const f32 scale_value = scale;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &scale_value);
+
+    uniform = program->getUniform(2);
+    const f32 alpha_value = alpha;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &alpha_value);
+
+    uniform = program->getUniform(3);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &color);
+
+    src.mTextureSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+
+    dst.mRenderBuffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+void FlareFilter::releaseFlareBuffer(s32 view_index) const {
+    releaseTex(mContexts.getBuffer<Context>()[view_index].mTex[3]);
+}
+
+// NON_MATCHING: the same instructions in the same order; the compiler places the two shader
+// parameter temporaries (the texel size and the scalar copy) at different offsets in the stack
+// frame than the original.
+void FlareFilter::drawBlur_(DrawContext* draw_context, const Tex& dst, const Tex& src, s32 quality,
+                            bool macro1_on, bool macro3_on, f32 scale,
+                            const sead::Color4f& color) const {
+    dst.mRenderBuffer.bind(draw_context);
+    dst.mViewport.apply(draw_context, dst.mRenderBuffer);
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cFilterProgramIndex);
+    s32 variation =
+        program->getVariationMacros()[0].mVariationNum * (quality == 1 ? 1 : 2) +
+        program->getVariationMacros()[1].mVariationNum * macro1_on +
+        program->getVariationMacros()[2].mVariationNum * !(color == sead::Color4f::cWhite) +
+        program->getVariationMacros()[3].mVariationNum * macro3_on;
+    program = program->getVariation(variation);
+    program->activate(draw_context, true);
+
+    const sead::Vector2f texel_size(1.0f / static_cast<f32>(src.mWidth),
+                                    1.0f / static_cast<f32>(src.mHeight));
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &texel_size);
+
+    uniform = program->getUniform(1);
+    const f32 scale_value = scale;
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &scale_value);
+
+    uniform = program->getUniform(3);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &color);
+
+    src.mTextureSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+
+    dst.mRenderBuffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+void FlareFilter::drawDebug(DrawContext*, s32) const {}
 
 }  // namespace agl::pfx
 
