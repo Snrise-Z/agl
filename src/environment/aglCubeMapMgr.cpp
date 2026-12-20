@@ -557,6 +557,10 @@ CubeMapMgr::ReservedUnit::ReservedUnit()
 
 CubeMapMgr::ReservedUnit::~ReservedUnit() {}
 
+// A reserved unit renders into the cube map image of the manager, so this overload of the base
+// class does not set the unit up.
+void CubeMapMgr::ReservedUnit::initialize(sead::Heap* /*heap*/, CubeMapMgr* /*mgr*/) {}
+
 void CubeMapMgr::ReservedUnit::initialize(sead::Heap* heap, CubeMapMgr* mgr, GPUMemVoidAddr addr,
                                           u32 size, GPUMemVoidAddr addr2, u32 size2) {
     // The base class takes the addresses by value; the original hands it fresh copies of the
@@ -662,6 +666,51 @@ bool CubeMapMgr::ReservedUnit::preRead_() {
     }
 
     return true;
+}
+
+// NON_MATCHING: the logic is identical, including every call, load and store and the size of the
+// function; only the assignment of registers and the scheduling of independent instructions
+// (the sign extension of the illuminant search index and the order of the stores that release
+// the parameter objects) differ.
+void CubeMapMgr::ReservedUnit::postRead_() {
+    clearIlluminantInfo_();
+
+    // A distance the manager set for its units overrides the distance of each illuminant; -1
+    // means that the manager did not set one.
+    const f32 manager_dist = mIlluminantDist.ref();
+
+    for (s32 i = 0; i < 8; i++) {
+        IlluminantSave& save = mIlluminantSave[i];
+        removeObj(&save);
+
+        // Illuminants that the parameters left without an entity name are kept clear.
+        if (save.mReferEntity.ref().isEmpty())
+            continue;
+
+        IlluminantInfo& info = mIlluminantInfo[i];
+        info.mEnable = save.mEnable.ref();
+        info.mEntity = mCubeMapMgr->findIlluminantEntity(save.mReferEntity.ref());
+        info.mTexture = mCubeMapMgr->findIlluminantTexture(save.mReferTex.ref());
+        info.mReferEntity =
+            info.mEntity != nullptr ? info.mEntity->mName : sead::SafeString::cEmptyString;
+        info.mReferTex =
+            info.mTexture != nullptr ? info.mTexture->mName : sead::SafeString::cEmptyString;
+        info.mIntensity = save.mIntensity.ref();
+        info.mScale = save.mScale.ref();
+        info.mColor = save.mColor.ref();
+        info.mDistance = manager_dist == -1.0f ? save.mDistance.ref() : mIlluminantDist.ref();
+        info.mBlendType = save.mBlendType.ref();
+    }
+
+    mIlluminantSave.freeBuffer();
+}
+
+void CubeMapMgr::ReservedUnit::rebindIlluminantInfo() {
+    for (s32 i = 0; i < 8; i++) {
+        IlluminantInfo& info = mIlluminantInfo[i];
+        info.mEntity = mCubeMapMgr->findIlluminantEntity(info.mReferEntity);
+        info.mTexture = mCubeMapMgr->findIlluminantTexture(info.mReferTex);
+    }
 }
 
 namespace {

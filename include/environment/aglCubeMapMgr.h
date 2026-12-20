@@ -142,6 +142,13 @@ private:
     /// Queues the unit for rendering. Returns false if it is already queued.
     bool pushUpdateRequest(ReservedUnit* unit);
 
+    /// Returns the illuminant entity the game registered under \a name, or nullptr if there is
+    /// none (including when \a name is empty).
+    const IlluminantEntity* findIlluminantEntity(const sead::SafeString& name) const;
+    /// Returns the illuminant texture the game registered under \a name, or nullptr if there is
+    /// none (including when \a name is empty).
+    const IlluminantTexture* findIlluminantTexture(const sead::SafeString& name) const;
+
     /// Releases the reserved unit: it is removed from the manager's lists so that it is picked up
     /// by the next render.
     void free(ReservedUnit* unit);
@@ -594,6 +601,30 @@ inline bool CubeMapMgr::pushUpdateRequest(ReservedUnit* unit) {
     mUpdateRequestList.pushBack(unit);
     mUpdateRequestMutex.unlock();
     return true;
+}
+
+inline const CubeMapMgr::IlluminantEntity*
+CubeMapMgr::findIlluminantEntity(const sead::SafeString& name) const {
+    if (name.isEmpty())
+        return nullptr;
+
+    for (u32 i = 0; i < mIlluminantEntityNum; i++) {
+        if (mIlluminantEntities[i].mName == name)
+            return &mIlluminantEntities[i];
+    }
+    return nullptr;
+}
+
+inline const CubeMapMgr::IlluminantTexture*
+CubeMapMgr::findIlluminantTexture(const sead::SafeString& name) const {
+    if (name.isEmpty())
+        return nullptr;
+
+    for (u32 i = 0; i < mIlluminantTextureNum; i++) {
+        if (mIlluminantTextures[i].mName == name)
+            return &mIlluminantTextures[i];
+    }
+    return nullptr;
 }
 
 }  // namespace env
