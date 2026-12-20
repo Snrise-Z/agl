@@ -15,6 +15,7 @@
 #include "common/aglRenderTarget.h"
 #include "common/aglTextureData.h"
 #include "common/aglTextureEnum.h"
+#include "lyr/aglFrameworkType.h"
 #include "utility/aglAtomicPtrArray.h"
 
 namespace sead {
@@ -65,7 +66,9 @@ public:
     void erase(Layer* layer);
 
     void sortDL() const;
-    void callDisplayList(DrawContext* drawContext, bool flag) const;
+    /// Submits the display lists that the layers recorded this frame; copy_display_lists copies
+    /// them into the display's own storage first.
+    void callDisplayList(DrawContext* drawContext, bool copy_display_lists) const;
     void destroyDisplayList() const;
     void copyScanOutBuffer_() const;
 
@@ -93,10 +96,26 @@ public:
     void beginDraw_(DrawContext* drawContext) const;
     void endDraw_(DrawContext* drawContext) const;
     void pushBackDL_(DrawContext* drawContext, RenderDL* renderDL, const Layer* layer) const;
+    void drawLayerDirect_(DrawContext* drawContext, const Layer* layer,
+                          FrameworkType frameworkType) const;
+    void drawRenderStep_(DrawContext* drawContext, const Layer* layer, u32 render_step_flags,
+                         FrameworkType frameworkType, bool record, s32 index) const;
 
 private:
     friend class LayerJob;
     friend class Renderer;
+
+    /// Selects which of a layer's render steps drawRenderStep_() records into a display list.
+    enum RenderStepFlag : u32 {
+        /// Record the render steps that the GPU calculation pass draws; they are skipped
+        /// otherwise.
+        cRenderStepFlag_IncludeGPUCalc = 1 << 0,
+        /// Record the render steps that depend on the other render steps.
+        cRenderStepFlag_Dependent = 1 << 1,
+        /// Record the render steps that do not depend on the other render steps; those steps are
+        /// recorded by calcSubLayerDL_() when the layer's display lists are split.
+        cRenderStepFlag_Independent = 1 << 2,
+    };
 
     void resetFrameBufferSize_(const sead::Vector2f& size);
 
@@ -127,7 +146,7 @@ private:
     /// The resolve texture descriptor used when the frame buffer is shared with another display.
     TextureData mResolvedTextureData;  // 0x750
     /// The render target the resolve pass draws into.
-    RenderTargetColor mResolvedTarget;  // 0x878
+    mutable RenderTargetColor mResolvedTarget;  // 0x878
     /// The size of the frame buffer; set by resetFrameBufferSize_().
     sead::Vector2f mFrameBufferSize;         // 0x9f0
     RenderDLBuffer* mRenderDLBuffer;         // 0x9f8
@@ -150,20 +169,21 @@ private:
     u32 mClearStencil;          // 0xa98
     /// Set when the frame buffer geometry was copied to the render buffer; the next draw clears
     /// the frame buffer and resets the flag.
-    bool mFrameBufferResized;  // 0xa9c
-    u8 _a9d[0xaa0 - 0xa9d];    // 0xa9d
+    mutable bool mFrameBufferResized;  // 0xa9c
+    u8 _a9d[0xaa0 - 0xa9d];            // 0xa9d
     /// The total size of the display lists that were submitted for the last frame.
-    u64 mDisplayListSize;  // 0xaa0
+    mutable u64 mDisplayListSize;  // 0xaa0
     /// The largest total display list size observed.
-    u64 mDisplayListSizeMax;  // 0xaa8
-    /// The display lists that the begin/end jobs record into.
-    DisplayList mDisplayLists[2];  // 0xab0
+    mutable u64 mDisplayListSizeMax;  // 0xaa8
+    /// The display lists that the begin/end jobs record into, and that callDisplayList()
+    /// records the called display lists into.
+    mutable DisplayList mDisplayLists[2];  // 0xab0
     /// The display lists that the layers recorded this frame.
-    utl::AtomicPtrArray<RenderDL> mRenderDLArray;  // 0xf70
+    mutable utl::AtomicPtrArray<RenderDL> mRenderDLArray;  // 0xf70
     /// The storage for the display list copies that callDisplayList() keeps.
-    sead::Buffer<RenderDL> mRenderDLPool;  // 0xf80
+    mutable sead::Buffer<RenderDL> mRenderDLPool;  // 0xf80
     /// The display list copies that callDisplayList() submitted.
-    utl::AtomicPtrArray<RenderDL> mCalledRenderDLArray;  // 0xf90
+    mutable utl::AtomicPtrArray<RenderDL> mCalledRenderDLArray;  // 0xf90
     /// The draw method that is invoked before this display is drawn.
     DrawMethod* mBeginDrawMethod;  // 0xfa0
     /// The draw method that is invoked after this display was drawn.

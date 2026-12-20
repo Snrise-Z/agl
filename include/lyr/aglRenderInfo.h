@@ -33,6 +33,8 @@ public:
     DrawContext* getDrawContext() const { return mDrawContext; }
     s32 getDisplayIndex() const { return mDisplayIndex; }
     s32 getRenderStep() const { return mRenderStep; }
+    /// Sets the index of the render step that is being drawn; see RenderDisplay::calcLayerDL_().
+    void setRenderStep(s32 render_step) { mRenderStep = render_step; }
     /// The rendering framework this pass belongs to.
     FrameworkType getFrameworkType() const { return mFrameworkType; }
 

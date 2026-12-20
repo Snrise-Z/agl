@@ -148,10 +148,10 @@ public:
 
     using CompareCallback = s32 (*)(const T*, const T*);
 
-    void sort() { AtomicPtrArrayImpl::sort(compareT); }
-    void sort(CompareCallback cmp) { AtomicPtrArrayImpl::sort(cmp); }
-    void heapSort() { AtomicPtrArrayImpl::heapSort(compareT); }
-    void heapSort(CompareCallback cmp) { AtomicPtrArrayImpl::heapSort(cmp); }
+    void sort() { AtomicPtrArrayImpl::sort(castCompare(compareT)); }
+    void sort(CompareCallback cmp) { AtomicPtrArrayImpl::sort(castCompare(cmp)); }
+    void heapSort() { AtomicPtrArrayImpl::heapSort(castCompare(compareT)); }
+    void heapSort(CompareCallback cmp) { AtomicPtrArrayImpl::heapSort(castCompare(cmp)); }
 
     bool equal(const AtomicPtrArray& other, CompareCallback cmp) const {
         return AtomicPtrArrayImpl::equal(other, cmp);
@@ -208,6 +208,12 @@ public:
     T** data() const { return reinterpret_cast<T**>(mPtrs); }
 
 protected:
+    /// The array does not look at the element type when sorting, so the callback is converted to
+    /// the untyped one the implementation takes.
+    static CompareCallbackImpl castCompare(CompareCallback cmp) {
+        return reinterpret_cast<CompareCallbackImpl>(cmp);
+    }
+
     static int compareT(const T* a, const T* b) {
         if (*a < *b)
             return -1;
