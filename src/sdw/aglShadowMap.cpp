@@ -1,17 +1,48 @@
 #include "KingSystem/Graphics/aglShadowMap.h"
 
+#include <nvn/nvn.h>
 #include <nvn/nvn_FuncPtrInline.h>
 #include <gfx/seadGraphicsContext.h>
 #include <gfx/seadViewport.h>
+#include <math/seadBoundBox.h>
 #include <math/seadMathCalcCommon.h>
 
+#include "KingSystem/Graphics/aglIndexStream.h"
 #include "common/aglDrawContext.h"
 #include "common/aglGPUMemAddr.h"
+#include "common/aglShaderProgram.h"
 #include "common/aglTextureFormatInfo.h"
+#include "detail/aglShaderHolder.h"
+#include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglImageFilter2D.h"
+#include "utility/aglPrimitiveShape.h"
+#include "utility/aglVertexAttributeHolder.h"
 
 namespace agl::sdw {
+
+namespace {
+
+/// The shader program the variance shadow map draws with. Its variations hold the two texture
+/// layouts and the three passes at variation 2 * pass + is_array.
+constexpr s32 cVsmProgramIndex = 105;
+
+/// Draws the indices of an index stream with the vertex attribute and shader that are active.
+void drawIndexStream(DrawContext* draw_context, const IndexStream& index_stream) {
+    const u32 num_indices = index_stream.getNumIndices();
+    if (num_indices == 0)
+        return;
+
+    const NVNdrawPrimitive primitive = index_stream.getDrawPrimitive();
+    NVNcommandBuffer* command_buffer =
+        draw_context->getCommandBuffer()->ToData()->pNvnCommandBuffer;
+    const NVNbufferAddress addr = nvnBufferGetAddress(index_stream.getBufferObj());
+    nvnCommandBufferDrawElements(command_buffer, primitive,
+                                 static_cast<NVNindexType>(index_stream.getFormat()), num_indices,
+                                 addr);
+}
+
+}  // namespace
 
 // NON_MATCHING: the same parameters are declared with the same names, labels, metas and default
 // values and the same members are constructed in the same order; the function has the exact
@@ -538,6 +569,203 @@ void ShadowMap::drawReduce(DrawContext* draw_context) const {
         utl::DynamicTextureAllocator::instance()->free(mReduceBuffer);
         mReduceBuffer = nullptr;
     }
+}
+
+// NON_MATCHING: the same buffers are allocated, the same graphics state, render targets, uniform
+// values and draws are set up in the same order and the same buffers are released again; only the
+// instruction scheduling and the stack layout differ. The original keeps the slice index of the
+// pass in a floating point register over the loop and writes it into the single stack slot it also
+// builds both blur uniforms in, while this build keeps the slice index in a stack slot of its own
+// and gives each of the two blur uniforms a slot of their own, which changes the frame size and
+// the order in which the texel sizes and the uniform values are computed.
+void ShadowMap::drawVariance(DrawContext* draw_context) const {
+    // The variance shadow map is rendered with one pass per slice of the depth buffer.
+    const s32 slice_num =
+        sead::Mathi::max(mDepthBuffer->getMinSlice_(), static_cast<s32>(mDepthBuffer->getDepth()));
+    const auto allocate_type =
+        static_cast<utl::DynamicTextureAllocator::AllocateType>(mAllocFromMem1.ref() ? 0 : 1);
+    // The variance is stored in two channels, the mean and the variance of the depth.
+    const TextureFormat format = TextureFormat::cTextureFormat_R32_G32_float;
+
+    // A single slice is sampled as one texture, every other layout as an array whose slice count
+    // is drawn one after the other.
+    const TextureType texture_type = mDepthBuffer->getTextureType();
+    TextureData* vsm_buffer;
+    bool is_array;
+    if (texture_type == TextureType::cTextureType_1D_Array) {
+        if (mAllocWithoutContext.ref()) {
+            vsm_buffer = utl::DynamicTextureAllocator::instance()->allocArrayWithoutContext(
+                draw_context, "vsm", format, mSizeW.ref(), mSizeH.ref(), slice_num, 1, nullptr,
+                allocate_type, true, false);
+        } else {
+            vsm_buffer = utl::DynamicTextureAllocator::instance()->allocArray(
+                draw_context, "vsm", format, mSizeW.ref(), mSizeH.ref(), slice_num, 1, nullptr,
+                allocate_type, true, false);
+        }
+        is_array = true;
+    } else if (texture_type == TextureType::cTextureType_2D) {
+        if (mAllocWithoutContext.ref()) {
+            vsm_buffer = utl::DynamicTextureAllocator::instance()->allocWithoutContext(
+                draw_context, "vsm", format, mSizeW.ref(), mSizeH.ref(), 1, nullptr, allocate_type,
+                true, false);
+        } else {
+            vsm_buffer = utl::DynamicTextureAllocator::instance()->alloc(
+                draw_context, "vsm", format, mSizeW.ref(), mSizeH.ref(), 1, nullptr, allocate_type,
+                true, false);
+        }
+        is_array = false;
+    } else {
+        vsm_buffer = mVsmBuffer;
+        is_array = true;
+    }
+
+    mVsmBuffer = vsm_buffer;
+    mVsmSampler.applyTextureData(*vsm_buffer);
+    mpCurrentSampler = &mVsmSampler;
+
+    // The blurred variance is rendered into a temporary buffer that is released again below.
+    TextureData* vsm_temp;
+    if (mAllocWithoutContext.ref()) {
+        vsm_temp = utl::DynamicTextureAllocator::instance()->allocWithoutContext(
+            draw_context, "vsm_temp", format, mSizeW.ref(), mSizeH.ref(), 1, nullptr, allocate_type,
+            true, false);
+    } else {
+        vsm_temp = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, "vsm_temp", format, mSizeW.ref(), mSizeH.ref(), 1, nullptr, allocate_type,
+            true, false);
+    }
+    mDepthBufferWithoutContext = mAllocWithoutContext.ref();
+
+    // The variance shadow map holds color values, so only the red and green channels are written.
+    sead::GraphicsContext graphics_context;
+    graphics_context.setColorMask((graphics_context.getColorMask() & ~0xF) | 0x3);
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.apply(draw_context);
+
+    sead::Viewport viewport(mRenderBuffer);
+    viewport.apply(draw_context, mRenderBuffer);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+
+    const f32 width = static_cast<f32>(mSizeW.ref());
+    const f32 height = static_cast<f32>(mSizeH.ref());
+    mRenderBuffer.setVirtualSize(sead::Vector2f(width, height));
+    mRenderBuffer.setPhysicalArea(sead::BoundBox2f(0.0f, 0.0f, width, height));
+
+    // The variance buffer is rendered with the depth buffer as its source, then blurred along both
+    // axes with the temporary buffer in between. The array layouts take the slice index as an
+    // extra uniform, which is why the two layouts have their own variations of every pass.
+    for (s32 slice = 0; slice < slice_num; slice++) {
+        // Renders the mean and the variance of the depth of the slice into the variance map.
+        ShaderProgram* program = detail::ShaderHolder::instance()
+                                     ->getShaderProgram(cVsmProgramIndex)
+                                     ->getVariation(is_array ? 1 : 0);
+        program->activate(draw_context, true);
+        const f32 slice_index = static_cast<f32>(slice);
+        UniformLocation* uniform = program->getUniform(1);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 1, &slice_index);
+
+        mTempSampler.applyTextureData(*mDepthBuffer);
+        mTempSampler.mSamplerObject.mMagFilter = 0;
+        mTempSampler.mSamplerObject.mMinFilter = 0;
+        mTempSampler.mSamplerObject.mMipFilter = 0;
+        mTempSampler.setDirtyFlag(4);
+        mTempSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+        mColorTarget.applyTextureData(*vsm_buffer, 0, slice);
+        mRenderBuffer.setRenderTargetColor(0, &mColorTarget);
+        mRenderBuffer.setRenderTargetDepth(nullptr);
+        mRenderBuffer.bind(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+
+        // Blurs the variance map horizontally into the temporary buffer.
+        program = detail::ShaderHolder::instance()
+                      ->getShaderProgram(cVsmProgramIndex)
+                      ->getVariation(is_array ? 3 : 2);
+        program->activate(draw_context, true);
+        const sead::Vector4f blur_x(1.0f / width, 0.0f, height / width, 1.0f);
+        uniform = program->getUniform(0);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &blur_x);
+        uniform = program->getUniform(1);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 1, &slice_index);
+
+        mTempSampler.applyTextureData(*vsm_buffer);
+        mTempSampler.mSamplerObject.mMagFilter = 1;
+        mTempSampler.mSamplerObject.mMinFilter = 1;
+        mTempSampler.mSamplerObject.mMipFilter = 0;
+        mTempSampler.setDirtyFlag(4);
+        mTempSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+        mColorTarget.applyTextureData(*vsm_temp);
+        mRenderBuffer.setRenderTargetColor(0, &mColorTarget);
+        mRenderBuffer.setRenderTargetDepth(nullptr);
+        mRenderBuffer.bind(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+
+        // Blurs the temporary buffer vertically back into the variance map.
+        program = detail::ShaderHolder::instance()
+                      ->getShaderProgram(cVsmProgramIndex)
+                      ->getVariation(is_array ? 5 : 4);
+        program->activate(draw_context, true);
+        const sead::Vector4f blur_y(0.0f, 1.0f / height, height / width, 1.0f);
+        uniform = program->getUniform(0);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &blur_y);
+        uniform = program->getUniform(1);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 1, &slice_index);
+
+        mTempSampler.applyTextureData(*vsm_temp);
+        mTempSampler.mSamplerObject.mMagFilter = 1;
+        mTempSampler.mSamplerObject.mMinFilter = 1;
+        mTempSampler.mSamplerObject.mMipFilter = 0;
+        mTempSampler.setDirtyFlag(4);
+        mTempSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+        mColorTarget.applyTextureData(*vsm_buffer, 0, slice);
+        mRenderBuffer.setRenderTargetColor(0, &mColorTarget);
+        mRenderBuffer.setRenderTargetDepth(nullptr);
+        mRenderBuffer.bind(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+    }
+    mColorTarget.invalidateGPUCache(draw_context);
+
+    // The variance shadow map is complete, so the temporary buffer and the depth and reduced
+    // buffers it was rendered from are released again.
+    utl::DynamicTextureAllocator::instance()->free(vsm_temp);
+    if (mDepthBuffer != nullptr) {
+        utl::DynamicTextureAllocator::instance()->free(mDepthBuffer);
+        mDepthBuffer = nullptr;
+    }
+    if (mReduceBuffer != nullptr) {
+        utl::DynamicTextureAllocator::instance()->free(mReduceBuffer);
+        mReduceBuffer = nullptr;
+    }
+    if (mHalfBuffer != nullptr) {
+        utl::DynamicTextureAllocator::instance()->free(mHalfBuffer);
+        mHalfBuffer = nullptr;
+    }
+}
+
+void ShadowMap::setSize(const sead::Vector2i& size) {
+    mSizeW = sead::Mathi::roundUpPow2(size.x, 8);
+    mSizeH = sead::Mathi::roundUpPow2(size.y, 8);
+}
+
+void ShadowMap::drawDebug(DrawContext* draw_context, s32 cascade_index,
+                          const sead::Matrix44f& shadow_matrix, const sead::Matrix34f& view_matrix,
+                          const sead::Matrix44f& projection_matrix) {
+    utl::DevTools::drawVisualizedDepth(draw_context, mpCurrentSampler->getTextureData(),
+                                       cascade_index, shadow_matrix, view_matrix,
+                                       projection_matrix);
 }
 
 }  // namespace agl::sdw
