@@ -1,6 +1,7 @@
 #pragma once
 
 #include <container/seadBuffer.h>
+#include <container/seadPtrArray.h>
 #include <hostio/seadHostIONode.h>
 #include <prim/seadSafeString.h>
 #include <thread/seadCriticalSection.h>
@@ -12,6 +13,10 @@
 namespace sead {
 class Heap;
 }  // namespace sead
+
+namespace agl {
+class RenderBuffer;
+}
 
 namespace agl::env {
 
@@ -55,6 +60,12 @@ public:
     void initialize(const InitArg& arg, sead::Heap* heap);
     void clear(int type);
 
+    /// Updates the enabled environment objects; the list of enabled objects is rebuilt first
+    /// when it was marked dirty.
+    void update();
+    /// Updates the environment objects for one view, storing the view in the manager.
+    void updateView(const sead::Matrix34f& viewMtx, const sead::Matrix44f& projMtx, s32 viewIndex);
+
     // Marks the list of enabled objects as needing a rebuild, which update() performs.
     void markActiveListDirty() { mActiveListDirty |= 1; }
 
@@ -66,12 +77,27 @@ public:
     void listenPropertyEventFromGroup(GroupEventType event_type, Group* group) override;
 
 private:
+    /// What the manager keeps for one view: the view data its objects are updated with and the
+    /// values it derives from the projection matrix for its debug draw helpers.
+    struct ViewInfo {
+        EnvObj::ViewData mViewData;               // 0x00
+        f32 mNear;                                // 0xa0
+        f32 mFar;                                 // 0xa4
+        s32 mDrawLightNum;                        // 0xa8, directional lights drawn for the view
+        u32 _ac = 0;                              // 0xac
+        const agl::RenderBuffer* mpRenderBuffer;  // 0xb0
+        f32 _b8;                                  // 0xb8
+    };
+    KSYS_CHECK_SIZE_NX150(ViewInfo, 0xc0);
+
     bool saveParamsToXml(const sead::SafeString& path, u32 flags, s32 group_index) const;
     void applyResource_(agl::utl::ResParameterArchive arc_a, agl::utl::ResParameterArchive arc_b,
                         f32 t, s32 group_index);
 
     u32 mActiveListDirty;  // 0x260, bit 0: the list of enabled objects must be rebuilt
-    u8 _268[0x28];         // 0x268
+    sead::PtrArray<EnvObj> mActiveObjects;   // 0x268
+    sead::Buffer<ViewInfo> mViewInfos;       // 0x278
+    f32 _288;                                // 0x288
     sead::CriticalSection mCriticalSection;  // 0x290
     u8 _2d0[0x198];                          // 0x2d0
     sead::Buffer<TypeList> mTypeLists;       // 0x468

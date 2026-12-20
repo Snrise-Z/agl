@@ -8,6 +8,7 @@
 #include <math/seadVector.h>
 #include <prim/seadRuntimeTypeInfo.h>
 #include <prim/seadSafeString.h>
+#include "KingSystem/Utils/Types.h"
 #include "utility/aglINamedObjIndex.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterObj.h"
@@ -35,7 +36,14 @@ class EnvObj : public agl::utl::IParameterObj, public agl::utl::INamedObj {
 public:
     SEAD_RTTI_BASE(EnvObj)
 
-    struct ViewData;
+    /// The matrices of one view that the environment objects are updated for, built by
+    /// EnvObjMgr::updateView.
+    struct ViewData {
+        sead::Matrix34f mViewMtx;     // 0x00
+        sead::Matrix34f mInvViewMtx;  // 0x30
+        sead::Matrix44f mProjMtx;     // 0x60
+    };
+    KSYS_CHECK_SIZE_NX150(ViewData, 0xa0);
 
     // Resolves the names of the env objects of one type through the named object manager the index
     // is bound to.

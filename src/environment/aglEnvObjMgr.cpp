@@ -12,6 +12,54 @@
 
 namespace agl::env {
 
+void EnvObjMgr::update() {
+    if ((mActiveListDirty & 1) != 0) {
+        mActiveObjects.clear();
+        for (EnvObj*& object : mObjects) {
+            if (!object->isEnable())
+                continue;
+            object->update_();
+            mActiveObjects.pushBack(object);
+        }
+        mActiveListDirty &= ~1u;
+    } else {
+        for (EnvObj& object : mActiveObjects)
+            object.update_();
+    }
+    agl::utl::INamedObjMgr::updateList();
+}
+
+// NON_MATCHING: the compiler prepares the 1.0 constant of the depth conversion earlier and
+// allocates the registers of the depth arithmetic differently; every operation, the order it is
+// carried out in and every memory access are the same.
+void EnvObjMgr::updateView(const sead::Matrix34f& viewMtx, const sead::Matrix44f& projMtx,
+                           s32 viewIndex) {
+    ViewInfo& info = mViewInfos[viewIndex];
+    info.mViewData.mViewMtx = viewMtx;
+    sead::Matrix34CalcCommon<f32>::inverse(info.mViewData.mInvViewMtx, viewMtx);
+    info.mViewData.mProjMtx = projMtx;
+    info.mDrawLightNum = 0;
+
+    // The projection matrix maps the view depth onto the depth range, so its third row holds the
+    // plane distances in the form -(far + near) / (far - near) and -2 * far * near / (far - near).
+    const f32 zz = projMtx.m[2][2];
+    const f32 zw = projMtx.m[2][3];
+    const f32 t = (1.0f - zz) / (zz + 1.0f);
+    const f32 far = zw * 0.5f * (t + 1.0f);
+    const f32 near = -far / t;
+    info.mFar = far;
+    info.mNear = near;
+
+    // The objects are updated with their own copy of the view matrices; the rest of the view
+    // info belongs to the manager.
+    EnvObj::ViewData view;
+    view.mViewMtx = viewMtx;
+    view.mInvViewMtx = info.mViewData.mInvViewMtx;
+    view.mProjMtx = projMtx;
+    for (EnvObj& object : mActiveObjects)
+        object.updateView(view, viewIndex);
+}
+
 bool EnvObjMgr::save(const sead::SafeString& path, u32) const {
     return saveParamsToXml(path, 1, -1);
 }
