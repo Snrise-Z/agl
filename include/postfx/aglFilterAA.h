@@ -3,6 +3,7 @@
 #include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
 #include <gfx/seadGraphicsContext.h>
+#include <gfx/seadViewport.h>
 #include <hostio/seadHostIONode.h>
 #include <math/seadMatrix.h>
 #include <math/seadVector.h>
@@ -47,6 +48,31 @@ public:
         bool mAllocSMAAResourceTextures;  // 0x0c
     };
     KSYS_CHECK_SIZE_NX150(InitializeArg, 0x10);
+
+    /// The draw arguments every pass of the effect takes.
+    struct DrawArg {
+        /// The render buffer the effect is drawn into.
+        const RenderBuffer* mRenderBuffer;  // 0x00
+        /// The viewport the effect is drawn with.
+        const sead::Viewport* mViewport;  // 0x08
+        /// The colour the anti-aliasing is applied to.
+        const TextureSampler* mColorSampler;  // 0x10
+        /// The depth the reprojection samples; unused while mUseNormalizedLinearDepth is set.
+        const TextureSampler* mDepthSampler;  // 0x18
+        /// Whether the depth sampler holds a normalized linear depth.
+        bool mUseNormalizedLinearDepth;  // 0x20
+        /// The normals the reprojection samples.
+        const TextureSampler* mNormalSampler;  // 0x28
+        /// Not read by the FXAA pass.
+        bool mIsReserved;  // 0x30
+        /// A luminance map to use instead of rendering one; when null the FXAA pass renders it.
+        const TextureData* mLuminanceTextureData;  // 0x38
+        /// Not read by the FXAA pass.
+        const TextureData* mReservedTextureData;  // 0x40
+        /// Not read by the FXAA pass.
+        f32 mReservedValue;  // 0x48
+    };
+    KSYS_CHECK_SIZE_NX150(DrawArg, 0x50);
 
     class Context {
     public:
@@ -116,7 +142,18 @@ public:
 
     void initialize(const InitializeArg& arg, sead::Heap* heap);
 
+    /// Applies an FXAA pass to the colour of the draw arguments and writes the result into their
+    /// render buffer.
+    void FXAA(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const;
+
 private:
+    /// Renders the luminance of a colour sampler into the context's render buffer. The two vectors
+    /// are the edge and span parameters of the luminance shader.
+    void drawLuminanceMap_(DrawContext* draw_context, const TextureSampler* color_sampler,
+                           const sead::Vector2f& size, u32 width, u32 fetch_quality,
+                           bool use_full_kernel, const sead::Vector4f& edge_params,
+                           const sead::Vector4f& span_params) const;
+
     // The shader programs of the passes, indexed by the values of the variation macros of their
     // program. The macro every dimension of a table is indexed by is given in front of it.
 
@@ -173,18 +210,36 @@ public:
     utl::Parameter<f32> mDepthMaskReference;         // 0x960
 
 private:
-    u8 _980[0x990 - 0x980];  // 0x980
+    /// The weights the fxaa_luma pass and uniform 3 of the fxaa programs read the colour with.
+    sead::Vector4f mLuminanceWeight;  // 0x980
 
 public:
-    /// The FXAA adjustment factor the GPU stress test drives while it measures the frame time with
-    /// different anti-aliasing settings. FXAA is only applied while it is positive.
-    f32 mFxaaStressValue;  // 0x990
+    /// How much of the anti-aliased colour is applied; the GPU stress test drives it while it
+    /// measures the frame time with different anti-aliasing settings. FXAA is only applied while
+    /// it is positive, and while it is not 1.0 the pass writes an alpha of 1.0 - mAlphaRatio: 1.0
+    /// keeps the source alpha.
+    f32 mAlphaRatio;  // 0x990
 
 private:
-    u8 _994[0xa38 - 0x994];  // 0x994
+    u8 _994[0xa18 - 0x994];  // 0x994
+    u8 _a18[0xa20 - 0xa18];  // 0xa18
+    /// Zero to draw a normal FXAA pass; 1 to 3 select one of the fxaa_debug programs.
+    s32 mDebugNo;            // 0xa20
+    u8 _a24[0xa28 - 0xa24];  // 0xa24
+    /// The allocation type the dynamic textures of the passes are allocated with.
+    u8 mAllocateType;  // 0xa28
+    /// Whether the render buffers are bound with all of their colour targets attached.
+    bool mBindAllTargets;  // 0xa29
+    /// Whether the pass renders into a temporary target when the input size differs.
+    bool mAllowTemporaryTarget;  // 0xa2a
+    /// Whether the FXAA pass works on a luminance map instead of the raw colour.
+    bool mUseLuminanceMap;   // 0xa2b
+    u8 _a2c[0xa38 - 0xa2c];  // 0xa2c
 
 public:
-    sead::Buffer<Context> mContexts;  // 0xa38
+    /// The states of the views the effect is applied to. The draw passes update the render
+    /// target and the graphics state of the context they run on, so the buffer is mutable.
+    mutable sead::Buffer<Context> mContexts;  // 0xa38
 
 private:
     /// The SMAA resource textures and their samplers.
@@ -202,7 +257,7 @@ KSYS_CHECK_SIZE_NX150(FilterAA, 0x1228);
 static_assert(offsetof(FilterAA, mParameter) == 0x6f0);
 static_assert(offsetof(FilterAA, mAntialiasType) == 0x720);
 static_assert(offsetof(FilterAA, mDepthMaskReference) == 0x960);
-static_assert(offsetof(FilterAA, mFxaaStressValue) == 0x990);
+static_assert(offsetof(FilterAA, mAlphaRatio) == 0x990);
 static_assert(offsetof(FilterAA, mContexts) == 0xa38);
 
 }  // namespace pfx
