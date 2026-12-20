@@ -7,6 +7,7 @@
 #include <hostio/seadHostIONode.h>
 #include <math/seadMatrix.h>
 #include <math/seadVector.h>
+#include <prim/seadDelegate.h>
 
 #include "KingSystem/Graphics/aglDebugTexturePage.h"
 #include "KingSystem/Graphics/aglTextureSampler.h"
@@ -63,8 +64,10 @@ public:
         bool mUseNormalizedLinearDepth;  // 0x20
         /// The normals the reprojection samples.
         const TextureSampler* mNormalSampler;  // 0x28
-        /// Not read by the FXAA pass.
-        bool mIsReserved;  // 0x30
+        /// Whether the anti-aliased colour is blended with the previous frame: the pass reads the
+        /// context's history buffer and the result is copied back into it. Not read by the FXAA
+        /// pass itself.
+        bool mEnableTemporalAA;  // 0x30
         /// A luminance map to use instead of rendering one; when null the FXAA pass renders it.
         const TextureData* mLuminanceTextureData;  // 0x38
         /// Not read by the FXAA pass.
@@ -73,6 +76,30 @@ public:
         f32 mReservedValue;  // 0x48
     };
     KSYS_CHECK_SIZE_NX150(DrawArg, 0x50);
+
+    /// Passed to the callback that draws a pass the effect is set up to delegate. The callback
+    /// replaces the passes the effect implements itself, so the game never binds one.
+    struct CallbackArg {
+        /// The effect the pass runs on.
+        const FilterAA* mFilterAA;  // 0x00
+        /// The context the pass runs with.
+        DrawContext* mDrawContext;  // 0x08
+        /// The state of the view the pass runs for.
+        u32 mContextIndex;  // 0x10
+        /// The render buffer of the draw arguments.
+        const RenderBuffer* mRenderBuffer;  // 0x18
+        /// The viewport of the draw arguments.
+        const sead::Viewport* mViewport;  // 0x20
+        /// The colour of the draw arguments.
+        const TextureSampler* mColorSampler;  // 0x28
+        /// The depth of the draw arguments.
+        const TextureSampler* mDepthSampler;  // 0x30
+        /// The normals of the draw arguments.
+        const TextureSampler* mNormalSampler;  // 0x38
+        /// Whether the depth is a normalized linear depth.
+        bool mUseNormalizedLinearDepth;  // 0x40
+    };
+    KSYS_CHECK_SIZE_NX150(CallbackArg, 0x48);
 
     class Context {
     public:
@@ -142,11 +169,37 @@ public:
 
     void initialize(const InitializeArg& arg, sead::Heap* heap);
 
+    /// Applies the anti-aliasing of the effect to the colour of the draw arguments and writes the
+    /// result into their render buffer. The callback bound by mpCallback draws the pass while
+    /// mAntialiasType is 3.
+    void draw(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const;
+
+    /// Fills the draw arguments from the parts of a single pass.
+    void draw(DrawContext* draw_context, u32 context_index, const RenderBuffer& render_buffer,
+              const sead::Viewport& viewport, const TextureSampler* color_sampler,
+              const TextureSampler* depth_sampler, bool use_normalized_linear_depth,
+              const TextureSampler* normal_sampler) const;
+
     /// Applies an FXAA pass to the colour of the draw arguments and writes the result into their
     /// render buffer.
     void FXAA(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const;
 
+    /// Applies a reduced resolution anti-aliasing pass to the colour of the draw arguments.
+    void ReduceAA(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const;
+
+    /// Applies an SMAA pass to the colour of the draw arguments.
+    void SMAA(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const;
+
 private:
+    /// Applies the pass mAntialiasType selects, unless the effect is disabled or the colour is not
+    /// anti-aliased at all.
+    void draw_(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const;
+
+    /// Sets up the history buffer \a history_index of the view and returns it. The texture of the
+    /// buffer is reallocated when its size differs from \a size.
+    Context::History* prepareHistoryBuffer_(u32 context_index, u32 history_index,
+                                            TextureFormat format, const sead::Vector2f& size) const;
+
     /// Renders the luminance of a colour sampler into the context's render buffer. The two vectors
     /// are the edge and span parameters of the luminance shader.
     void drawLuminanceMap_(DrawContext* draw_context, const TextureSampler* color_sampler,
@@ -222,10 +275,12 @@ public:
 
 private:
     u8 _994[0xa18 - 0x994];  // 0x994
-    u8 _a18[0xa20 - 0xa18];  // 0xa18
+    /// Draws the pass while mAntialiasType is 3; the game never binds one.
+    sead::IDelegate1<CallbackArg const&>* mpCallback;  // 0xa18
     /// Zero to draw a normal FXAA pass; 1 to 3 select one of the fxaa_debug programs.
-    s32 mDebugNo;            // 0xa20
-    u8 _a24[0xa28 - 0xa24];  // 0xa24
+    s32 mDebugNo;  // 0xa20
+    /// Zeroed by the constructor; no pass of the effect reads it.
+    u32 mReserved;  // 0xa24
     /// The allocation type the dynamic textures of the passes are allocated with.
     u8 mAllocateType;  // 0xa28
     /// Whether the render buffers are bound with all of their colour targets attached.
@@ -233,8 +288,25 @@ private:
     /// Whether the pass renders into a temporary target when the input size differs.
     bool mAllowTemporaryTarget;  // 0xa2a
     /// Whether the FXAA pass works on a luminance map instead of the raw colour.
-    bool mUseLuminanceMap;   // 0xa2b
-    u8 _a2c[0xa38 - 0xa2c];  // 0xa2c
+    bool mUseLuminanceMap;  // 0xa2b
+    // The SMAA configuration flags. Only the SMAA pass reads them, so their names follow what it
+    // does with them.
+    /// Whether SMAA sets up the compute storage block and allocates the line map, edge storage
+    /// and weight map images of its compute passes.
+    bool mSmaaUseComputeStorage;  // 0xa2c
+    /// Whether the SMAA compute passes store their positions encoded, selecting the
+    /// IS_ENCODE_POS_STORAGE variations.
+    bool mSmaaEncodePosStorage;  // 0xa2d
+    /// Whether SMAA dispatches its compute programs instead of drawing the fragment programs.
+    bool mSmaaUseCompute;  // 0xa2e
+    /// Whether the smaac_utility compute pass runs before the compute weight calculation.
+    bool mSmaaUseComputeUtility;  // 0xa2f
+    /// Whether SMAA runs the depth based edge detection, which renders into the depth target.
+    bool mSmaaEnableDepthEdge;  // 0xa30
+    /// Whether the SMAA edge detection is discardable, selecting the
+    /// IS_EDGE_DETECTION_DISCARDABLE variation.
+    bool mSmaaDiscardableEdge;  // 0xa31
+    u8 _a32[0xa38 - 0xa32];     // 0xa32
 
 public:
     /// The states of the views the effect is applied to. The draw passes update the render

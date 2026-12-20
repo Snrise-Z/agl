@@ -13,6 +13,8 @@
 #include "common/aglGPUMemAddr.h"
 #include "common/aglShaderProgram.h"
 #include "common/aglTextureEnum.h"
+#include "detail/aglRootNode.h"
+#include "detail/aglSMAAResTextureGenerator.h"
 #include "detail/aglShaderHolder.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglImageFilter2D.h"
@@ -72,6 +74,88 @@ FilterAA::Context::Context() {}
 // of the address computations and its choice of scratch register for the GPUMemBlock vtable
 // pointer differ.
 FilterAA::Context::~Context() {}
+
+// NON_MATCHING: code generation only. Every program table, parameter and flag is initialized with
+// the same name, label, meta and value in the same order; the difference is that this compiler
+// materializes the four luminance weights as immediate values where the original loads them from
+// a constant object, which also changes the order the alpha ratio and the members around it are
+// stored in.
+FilterAA::FilterAA()
+    : utl::IParameterIO("aglfila", 0), mFxaaLumaPrograms{}, mFxaaPrograms{},
+      mFxaaReprojectionPrograms{}, mFxaaDebugPrograms{}, mSmaaLineDetectionPrograms{},
+      mSmaaWeightCalculationPrograms{}, mSmaaComposeProgram(nullptr), mSmaaResolvePrograms{},
+      mSmaaCLineDetectionPrograms{}, mSmaaCWeightCalculationPrograms{}, mSmaaCUtilityPrograms{},
+      mAntialiasType(0, "antialias_type", "タイプ", &mParameter),
+      mEnable(true, "enable", "有効", &mParameter),
+      mFxaaDetectEdgeQuality(0, "fxaa_detect_edge_qa", "エッジ抽出クォリティ", &mParameter),
+      mFxaaFetchTextureQuality(1, "fxaa_fetcht_qa", "テクスチャフェッチのクォリティ", &mParameter),
+      mSubpixParam(0.15f, "subpix_param", "サブピクセル処理時のオフセット",
+                   "Min = 0.0, Max = 0.5, Mode = MinMaxLock", &mParameter),
+      mMaxSpan(3.0f, "max_span", "ぼかし最大半径", "Min = 0.0, Max = 5.0", &mParameter),
+      mSpanMultiply(1.0f, "span_multiply", "ぼかし時の倍率", "Min = 0.1, Max = 5.0", &mParameter),
+      mSpanMinimum(0.04f, "span_minimum", "ぼかし時の最小半径（0.1 px 単位）",
+                   "Min = 0.0, Max = 0.1", &mParameter),
+      mFxaaReprojection(true, "fxaa_reprojection", "リプロジェクション", &mParameter),
+      mFxaaReprojectionMoveLimit(8.0f, "fxaa_reprojection_move_limit",
+                                 "リプロジェクション時の最大追跡ピクセル数", "Min = 1, Max = 16",
+                                 &mParameter),
+      mSmaaVariation(0, "smaa_variation", "バリエーション", &mParameter),
+      mSmaaDetectEdgeQuality(0, "smaa_detect_edge_qa", "エッジ抽出クォリティ", &mParameter),
+      mSmaaLineDetectQuality(2, "smaa_line_detect_qa", "ライン検出クォリティ", &mParameter),
+      mSmaaLineDetectThreshold(0.075f, "smaa_line_detect_th", "ライン検出閾値", &mParameter),
+      mSmaaLineDetectLocalAdopt(2.0f, "smaa_line_detect_local_adopt", "局所エッジ閾値",
+                                &mParameter),
+      mSmaaWeightCalcQuality(0, "smaa_weight_calc_qa", "重み計算クォリティ", &mParameter),
+      mSmaaVelocityPenaltyScale(1.0f, "smaa_velocity_penalty_scale", "ベロシティによるペナルティ",
+                                &mParameter),
+      mDepthMaskFunc(7u, "depth_mask_func", "デプステストの関数", &mParameter),
+      mDepthMaskReference(1.0f, "depth_mask_reference", "設定するデプス値", "Min = 0.0, Max = 1.0",
+                          &mParameter),
+      mLuminanceWeight(0.299f, 0.587f, 0.114f, 0.0f), mAlphaRatio(1.0f), mpCallback(nullptr),
+      mDebugNo(0), mAllocateType(1), mBindAllTargets(false), mAllowTemporaryTarget(false),
+      mUseLuminanceMap(false), mSmaaUseComputeStorage(false), mSmaaEncodePosStorage(false),
+      mSmaaUseCompute(true), mSmaaUseComputeUtility(false), mSmaaEnableDepthEdge(true),
+      mSmaaDiscardableEdge(true) {
+    addObj(&mParameter, "filter_aa");
+    detail::RootNode::setNodeMeta(this, "Icon=CIRCLE_BLACK");
+
+    mSubpixParam = 0.15f;
+    mSpanMinimum = 0.04f;
+    mFxaaDetectEdgeQuality = 0;
+    mFxaaFetchTextureQuality = 1;
+    mMaxSpan = 3.0f;
+    mSpanMultiply = 1.0f;
+    mFxaaReprojection = true;
+    mFxaaReprojectionMoveLimit = 8.0f;
+    mDepthMaskReference = 1.0f;
+    mReserved = 0;
+    mDepthMaskFunc = 8u;
+}
+
+// NON_MATCHING: code generation only. The same SMAA memory blocks, history buffers, contexts and
+// debug texture page are released in the same order; the difference is that this compiler keeps
+// the addresses of the two SMAA memory blocks in registers across the emptiness checks, which
+// needs one more callee-saved register, so the frame layout and the register assignment differ.
+FilterAA::~FilterAA() {
+    if (mSmaaAreaTextureMemBlock.isValid() && mSmaaSearchTextureMemBlock.isValid()) {
+        mSmaaAreaTextureMemBlock.freeBuffer();
+        mSmaaSearchTextureMemBlock.freeBuffer();
+    }
+
+    for (s32 i = 0; i < mContexts.size(); ++i) {
+        Context& context = mContexts[i];
+        for (s32 j = 0; j < 2; ++j) {
+            Context::History& history = context.getHistory_(j);
+            if (history.mMemBlock.isValid())
+                history.mMemBlock.freeBuffer();
+        }
+        context.mHistoryNum = 0;
+        context.mHistoryIndex = 0;
+    }
+
+    mContexts.freeBuffer();
+    mDebugTexturePage.cleanUp();
+}
 
 // NON_MATCHING: the logic is identical; only code generation differs. The compiler loads the
 // identity matrices through their address instead of straight from their constant data, which
@@ -327,6 +411,187 @@ void FilterAA::initialize(const InitializeArg& arg, sead::Heap* heap) {
         allocSMAAResourceTextures(heap);
 
     mDebugTexturePage.setUp(arg.mContextNum, "FilterAA", heap);
+}
+
+// NON_MATCHING: code generation only. The same textures are allocated and set up, and the same
+// samplers get the same filter state and dirty flag and are updated in the same order; the
+// difference is that this compiler builds the temporary GPU address of each generator call in a
+// stack slot of its own and copies it into the by-value argument instead of building it in the
+// argument slot, and it assigns the two sampler addresses to the other callee-saved registers.
+void FilterAA::allocSMAAResourceTextures(sead::Heap* heap) {
+    {
+        mSmaaAreaTextureMemBlock.allocBuffer_(
+            detail::SMAAResTextureGenerator::getAreaTextureImageByteSize(), heap, 0x2000,
+            MemoryAttribute::CpuCached);
+        // The original builds, but does not use, this address here.
+        GPUMemAddrBase area_addr(mSmaaAreaTextureMemBlock, 0);
+        detail::SMAAResTextureGenerator::setupAreaTexture(
+            mSmaaAreaTextureData, GPUMemAddrBase(mSmaaAreaTextureMemBlock, 0).getVoidAddr(),
+            mSmaaAreaTextureMemBlock.getMemoryBufferSize(), heap);
+    }
+
+    {
+        mSmaaSearchTextureMemBlock.allocBuffer_(
+            detail::SMAAResTextureGenerator::getSearchTextureImageByteSize(), heap, 0x2000,
+            MemoryAttribute::CpuCached);
+        // The original builds, but does not use, this address here.
+        GPUMemAddrBase search_addr(mSmaaSearchTextureMemBlock, 0);
+        detail::SMAAResTextureGenerator::setupSearchTexture(
+            mSmaaSearchTextureData, GPUMemAddrBase(mSmaaSearchTextureMemBlock, 0).getVoidAddr(),
+            mSmaaSearchTextureMemBlock.getMemoryBufferSize(), heap);
+    }
+
+    mSmaaAreaTextureSampler.applyTextureData(mSmaaAreaTextureData);
+    mSmaaSearchTextureSampler.applyTextureData(mSmaaSearchTextureData);
+
+    // The search texture is sampled without filtering and has no mip levels.
+    mSmaaSearchTextureSampler.mSamplerObject.mMagFilter = 0;
+    mSmaaSearchTextureSampler.mSamplerObject.mMinFilter = 0;
+    mSmaaSearchTextureSampler.mSamplerObject.mMipFilter = 0;
+    mSmaaSearchTextureSampler.setDirtyFlag(4);
+
+    mSmaaAreaTextureSampler.update();
+    mSmaaSearchTextureSampler.update();
+}
+
+void FilterAA::draw(DrawContext* draw_context, u32 context_index, const RenderBuffer& render_buffer,
+                    const sead::Viewport& viewport, const TextureSampler* color_sampler,
+                    const TextureSampler* depth_sampler, bool use_normalized_linear_depth,
+                    const TextureSampler* normal_sampler) const {
+    DrawArg arg;
+    arg.mRenderBuffer = &render_buffer;
+    arg.mViewport = &viewport;
+    arg.mColorSampler = color_sampler;
+    arg.mDepthSampler = depth_sampler;
+    arg.mUseNormalizedLinearDepth = use_normalized_linear_depth;
+    arg.mNormalSampler = normal_sampler;
+    arg.mEnableTemporalAA = false;
+    arg.mLuminanceTextureData = nullptr;
+    arg.mReservedTextureData = nullptr;
+    arg.mReservedValue = 1.0f;
+
+    draw(draw_context, context_index, arg);
+}
+
+void FilterAA::draw_(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const {
+    Context& context = mContexts[context_index];
+    context.mGraphicsContext.setDepthTestEnable(false);
+    context.mGraphicsContext.setDepthWriteEnable(false);
+    mContexts[context_index].mGraphicsContext.apply(draw_context);
+
+    if (mEnable.ref() && mContexts[context_index].mIsEnable && mAlphaRatio > 0.0f) {
+        switch (mAntialiasType.ref()) {
+        case 0:
+            FXAA(draw_context, context_index, arg);
+            break;
+        case 1:
+            ReduceAA(draw_context, context_index, arg);
+            break;
+        case 2:
+            SMAA(draw_context, context_index, arg);
+            break;
+        case 3: {
+            CallbackArg callback_arg;
+            callback_arg.mFilterAA = this;
+            callback_arg.mDrawContext = draw_context;
+            callback_arg.mContextIndex = context_index;
+            callback_arg.mRenderBuffer = arg.mRenderBuffer;
+            callback_arg.mViewport = arg.mViewport;
+            callback_arg.mColorSampler = arg.mColorSampler;
+            callback_arg.mDepthSampler = arg.mDepthSampler;
+            callback_arg.mNormalSampler = arg.mNormalSampler;
+            callback_arg.mUseNormalizedLinearDepth = arg.mUseNormalizedLinearDepth;
+            mpCallback->invoke(callback_arg);
+            break;
+        }
+        default:
+            break;
+        }
+    } else {
+        utl::ImageFilter2D::drawTexture(draw_context, *arg.mColorSampler, *arg.mViewport,
+                                        sead::Vector2f::ones, sead::Vector2f::zero);
+    }
+
+    arg.mRenderBuffer->getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+}
+
+FilterAA::Context::History* FilterAA::prepareHistoryBuffer_(u32 context_index, u32 history_index,
+                                                            TextureFormat format,
+                                                            const sead::Vector2f& size) const {
+    Context& context = mContexts[context_index];
+    Context::History& history = context.getHistory_(history_index);
+
+    if (static_cast<f32>(sead::Mathu::max(static_cast<u32>(history.mTextureData.getWidth()), 1u)) !=
+            size.x ||
+        static_cast<f32>(static_cast<u32>(
+            sead::Mathi::max(history.mTextureData.getMinHeight_(),
+                             static_cast<s32>(history.mTextureData.getHeight())))) != size.y) {
+        history.mTextureData.initialize_(TextureType::cTextureType_2D, format,
+                                         static_cast<u32>(size.x), static_cast<u32>(size.y), 1, 1,
+                                         static_cast<TextureAttribute>(0),
+                                         static_cast<MultiSampleType>(0), true);
+        TextureDataAccessor* texture = static_cast<TextureDataAccessor*>(&history.mTextureData);
+        texture->mSurface.calcSizeAndAlignment();
+        history.mTextureData.setImagePtr(GPUMemAddrBase(history.mMemBlock, 0).getVoidAddr(), 0);
+        history.mTextureSampler.applyTextureData(history.mTextureData);
+    }
+
+    history.mIsValid = true;
+    return &history;
+}
+
+// NON_MATCHING: code generation only. The same history buffer, render target, sampler, viewport
+// and draw call are set up in the same order; the difference is that this compiler merges the two
+// stores of the virtual size into one wide store and issues the colour target store after the
+// physical area stores, so the function is one store shorter than the original.
+void FilterAA::draw(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const {
+    Context& context = mContexts[context_index];
+
+    if (!arg.mEnableTemporalAA) {
+        draw_(draw_context, context_index, arg);
+        return;
+    }
+
+    sead::Vector2f output_size;
+    arg.mViewport->getOnFrameBufferSize(&output_size, *arg.mRenderBuffer);
+
+    // SMAA does not blend with the history buffer.
+    Context::History* history = nullptr;
+    if (mAntialiasType.ref() != 2) {
+        history = prepareHistoryBuffer_(
+            context_index, 0, arg.mRenderBuffer->getRenderTargetColor(0)->getTextureFormat(),
+            output_size);
+    }
+
+    // The reprojection of the pass reads the history buffer through the normal sampler.
+    DrawArg draw_arg = arg;
+    draw_arg.mNormalSampler = &history->mTextureSampler;
+    draw_(draw_context, context_index, draw_arg);
+
+    if (history != nullptr) {
+        // The result is copied into the history buffer for the next frame.
+        context.mRenderTargetColor.applyTextureData(history->mTextureData);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        const f32 width = output_size.x;
+        const f32 height = output_size.y;
+        context.mRenderBuffer.setVirtualSize(output_size);
+        context.mRenderBuffer.setPhysicalArea(sead::BoundBox2f(0.0f, 0.0f, width, height));
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        context.mRenderBuffer.bind(draw_context);
+
+        context.mTextureSampler0.applyTextureData(*arg.mRenderBuffer->getRenderTargetColor(0));
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        viewport.apply(draw_context, context.mRenderBuffer);
+
+        // The history buffer covers the whole view, so the viewport origin is undone.
+        const sead::Vector2f offset(-arg.mViewport->getMin().x, -arg.mViewport->getMin().y);
+        utl::ImageFilter2D::drawTexture(draw_context, context.mTextureSampler0, viewport,
+                                        sead::Vector2f::ones, offset);
+
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
 }
 
 // NON_MATCHING: code generation only. Every pass runs with the same target, uniforms, samplers and

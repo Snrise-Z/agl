@@ -42,6 +42,9 @@ public:
     void setMemoryPool(void*, u64, detail::MemoryPool*);
     void setMemoryPoolHeap(void*, u64, detail::MemoryPoolHeap*);
     u64 getByteOffset() const;
+    /// Returns whether the block is backed by memory, either a buffer of its own or a memory pool
+    /// heap.
+    bool isValid() const { return mMemoryBuffer != nullptr || mMemoryPoolHeap != nullptr; }
     u64 getMemoryBufferSize() const { return mMemoryBufferSize; }
     u64 getMemoryPoolType() const;
 
