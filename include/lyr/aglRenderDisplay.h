@@ -1,23 +1,30 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <container/seadBuffer.h>
 #include <container/seadPtrArray.h>
+#include <gfx/seadColor.h>
 #include <gfx/seadFrameBuffer.h>
 #include <gfx/seadViewport.h>
 #include <hostio/seadHostIONode.h>
 #include <math/seadVector.h>
 
 #include "KingSystem/Utils/Types.h"
+#include "common/aglDisplayList.h"
 #include "common/aglRenderBuffer.h"
+#include "common/aglRenderTarget.h"
+#include "common/aglTextureData.h"
 #include "common/aglTextureEnum.h"
+#include "utility/aglAtomicPtrArray.h"
 
 namespace sead {
 class Heap;
-}
+}  // namespace sead
 
 namespace agl {
 class DrawContext;
-}
+class TextureData;
+}  // namespace agl
 
 namespace agl::lyr {
 
@@ -48,6 +55,8 @@ public:
     void calc();
     void clear();
     void freeFrameBuffer();
+    /// Allocates this display's render targets. `other` is the display whose textures are shared;
+    /// when it is null, the display allocates its own textures.
     void allocFrameBuffer(MultiSampleType multiSampleType, RenderDisplay* other,
                           TextureFormat colorFormat, int colorTarget, TextureFormat depthFormat,
                           int depthTarget, bool flag1, bool flag2);
@@ -83,20 +92,72 @@ private:
     friend class LayerJob;
     friend class Renderer;
 
-    u8 mIndex;                               // 0x008
-    u8 _9[0x10 - 0x9];                       // 0x009
-    agl::RenderBuffer* mRenderBuffer;        // 0x010
-    u8 _18[0x9f0 - 0x18];                    // 0x018
+    void resetFrameBufferSize_(const sead::Vector2f& size);
+
+    u8 mIndex;  // 0x008
+    /// Selects how the frame's display lists are submitted; see callDisplayList().
+    u8 mDrawMode;         // 0x009
+    u8 _0a[0x10 - 0x0a];  // 0x00a
+    /// The render buffer that this display renders into.
+    agl::RenderBuffer* mRenderBuffer;  // 0x010
+    /// The multisampled color texture that the render buffer renders into, or null when no frame
+    /// buffer was allocated.
+    TextureData* mColorTexture;  // 0x018
+    /// The depth texture that the render buffer renders into, or null when no frame buffer was
+    /// allocated.
+    TextureData* mDepthTexture;  // 0x020
+    /// The color texture descriptor used when the frame buffer is shared with another display.
+    TextureData mColorTextureData;  // 0x028
+    /// The depth texture descriptor used when the frame buffer is shared with another display.
+    TextureData mDepthTextureData;   // 0x150
+    RenderTargetColor mColorTarget;  // 0x278
+    RenderTargetDepth mDepthTarget;  // 0x3f0
+    /// The color target that the scan out buffer renders into.
+    mutable RenderTargetColor mScanOutTarget;  // 0x568
+    /// The buffer that copies the resolved image to the display buffer.
+    mutable RenderBuffer mScanOutBuffer;  // 0x6e0
+    /// The texture the multisampled color texture is resolved into, or null when there is none.
+    TextureData* mResolvedTexture;  // 0x748
+    /// The resolve texture descriptor used when the frame buffer is shared with another display.
+    TextureData mResolvedTextureData;  // 0x750
+    /// The render target the resolve pass draws into.
+    RenderTargetColor mResolvedTarget;  // 0x878
+    /// The size of the frame buffer; set by resetFrameBufferSize_().
     sead::Vector2f mFrameBufferSize;         // 0x9f0
     RenderDLBuffer* mRenderDLBuffer;         // 0x9f8
     sead::LogicalFrameBuffer* mFrameBuffer;  // 0xa00
     sead::Viewport mFrameBufferViewport;     // 0xa08
     sead::Viewport mViewport;                // 0xa30
-    u32 mFlags;                              // 0xa58
-    u8 _a5c[0xa80 - 0xa5c];                  // 0xa5c
+    /// Rendering flags; bit 1 enables the shuffled layer order, bit 2 marks an allocated frame
+    /// buffer, bit 8 requests a clear after a frame buffer resize, bit 9 requests the frame
+    /// buffer size to be recalculated and bit 10 marks that the scan out buffer was filled.
+    mutable u32 mFlags;  // 0xa58
+    u8 _a5c[4];          // 0xa5c
+    /// The layers that are drawn in this display, in draw order.
+    sead::PtrArray<Layer> mLayerArray;  // 0xa60
+    /// The begin and end layer jobs of this display.
+    sead::Buffer<LayerJob> mLayerJobs;  // 0xa70
     /// The buffers the display clears before drawing; see sead::FrameBuffer::ClearFlag.
-    u32 mClearFlag;          // 0xa80
-    u8 _a84[0xfa0 - 0xa84];  // 0xa84
+    u32 mClearFlag;             // 0xa80
+    sead::Color4f mClearColor;  // 0xa84
+    f32 mClearDepth;            // 0xa94
+    u32 mClearStencil;          // 0xa98
+    /// Set when the frame buffer geometry was copied to the render buffer; the next draw clears
+    /// the frame buffer and resets the flag.
+    bool mFrameBufferResized;  // 0xa9c
+    u8 _a9d[0xaa0 - 0xa9d];    // 0xa9d
+    /// The total size of the display lists that were submitted for the last frame.
+    u64 mDisplayListSize;  // 0xaa0
+    /// The largest total display list size observed.
+    u64 mDisplayListSizeMax;  // 0xaa8
+    /// The display lists that the begin/end jobs record into.
+    DisplayList mDisplayLists[2];  // 0xab0
+    /// The display lists that the layers recorded this frame.
+    utl::AtomicPtrArray<RenderDL> mRenderDLArray;  // 0xf70
+    /// The storage for the display list copies that callDisplayList() keeps.
+    sead::Buffer<RenderDL> mRenderDLPool;  // 0xf80
+    /// The display list copies that callDisplayList() submitted.
+    utl::AtomicPtrArray<RenderDL> mCalledRenderDLArray;  // 0xf90
     /// The draw method that is invoked before this display is drawn.
     DrawMethod* mBeginDrawMethod;  // 0xfa0
     /// The draw method that is invoked after this display was drawn.

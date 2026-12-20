@@ -131,6 +131,9 @@ public:
     /// The depth of an array texture, or the number of slices of an array or cube map.
     u16 getDepth() const { return mSurface.mDepth; }
     u8 getMipLevelNum() const { return mSurface.mMipLevelNum; }
+    MultiSampleType getMultiSampleType() const {
+        return static_cast<MultiSampleType>(mSurface.mMultiSampleType);
+    }
     /// The alignment the image has to be placed at when a GPU address is derived from its size.
     u32 getAlignment() const { return mSurface.mAlignment; }
     /// The byte size of the storage the image occupies.

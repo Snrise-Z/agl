@@ -14,8 +14,13 @@ namespace agl {
 class DrawContext;
 class ExecuteDisplayList;
 
+namespace lyr {
+class RenderDisplay;
+}  // namespace lyr
+
 class DisplayList {
     friend class DrawContext;
+    friend class lyr::RenderDisplay;
 
 public:
     DisplayList();

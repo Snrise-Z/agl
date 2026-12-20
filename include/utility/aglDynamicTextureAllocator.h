@@ -73,6 +73,14 @@ public:
                                          TextureFormat format, u32 size, u32 mip_level_num,
                                          GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type,
                                          bool, bool compress);
+    /// Allocates a render target texture with the given number of samples. Multisampled render
+    /// targets cannot be owned by a DrawContext, so they are always allocated without one.
+    TextureData* allocMultiSampleWithoutContext(DrawContext* draw_context,
+                                                const sead::SafeString& name, TextureFormat format,
+                                                u32 width, u32 height,
+                                                MultiSampleType multi_sample_type,
+                                                GPUMemVoidAddr* gpu_mem_addr,
+                                                AllocateType allocate_type, bool, bool compress);
     TextureData* allocWithoutContext(DrawContext* draw_context, const sead::SafeString& name,
                                      TextureFormat format, u32 width, u32 height, u32 depth,
                                      GPUMemVoidAddr* gpu_mem_addr, AllocateType allocate_type, bool,

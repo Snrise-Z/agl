@@ -15,6 +15,10 @@ namespace agl {
 class DrawContext;
 class RenderBuffer;
 
+namespace lyr {
+class RenderDisplay;
+}  // namespace lyr
+
 /// A texture that is rendered into, together with the array slice and mip level the GPU reads it
 /// at. Color and depth render targets share the registers and the pending texture view state, so
 /// the common part lives in this base of the target class Derived.
@@ -114,6 +118,7 @@ public:
 
 protected:
     friend class RenderBuffer;
+    friend class lyr::RenderDisplay;
 
     RenderTarget()
         : mFlags(0xff), mArraySlice(0), mMipLevel(0), mFlags2(0), mZCullStorageSize(0),

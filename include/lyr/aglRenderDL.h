@@ -20,6 +20,8 @@ public:
     static s32 compare(const RenderDL* a, const RenderDL* b);
 
 private:
+    friend class RenderDisplay;
+
     s32 mSortKey;             // 0x260
     const Layer* mLayer;      // 0x268
     nn::os::Tick mBeginTime;  // 0x270

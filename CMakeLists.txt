@@ -300,6 +300,7 @@ add_library(agl OBJECT
   src/lyr/aglDrawMethod.cpp
   src/lyr/aglLayer.cpp
   src/lyr/aglLayerJob.cpp
+  src/lyr/aglRenderDisplay.cpp
   src/lyr/aglRenderDL.cpp
   src/lyr/aglRenderer.cpp
   src/lyr/aglRenderInfo.cpp
