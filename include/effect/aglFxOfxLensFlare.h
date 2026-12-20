@@ -161,6 +161,13 @@ public:
         static const env::TypeInfo* sTypeInfo;
     };
 
+    /// Applies one lens flare placement to the preset this effect uses. The preset is reloaded from
+    /// the parent preset whenever parent_index changes from the previous placement; the flare
+    /// position and the preset's size base scale (the horizontal component of the placement's size)
+    /// are then set. The intensity, colour and enable arguments are unused by the original.
+    void setParam(s32 parent_index, f32 intensity, const sead::Vector3f& position,
+                  const sead::Vector2f& size, const sead::Color4f& color, bool enable);
+
     SEAD_RTTI_OVERRIDE(OfxLensFlareDynamic, OfxLensFlare)
 
     static const env::TypeInfo* sTypeInfo;
