@@ -68,12 +68,15 @@ public:
         /// context's history buffer and the result is copied back into it. Not read by the FXAA
         /// pass itself.
         bool mEnableTemporalAA;  // 0x30
-        /// A luminance map to use instead of rendering one; when null the FXAA pass renders it.
+        /// A luminance map to use instead of rendering one; when null the pass renders it.
         const TextureData* mLuminanceTextureData;  // 0x38
-        /// Not read by the FXAA pass.
-        const TextureData* mReservedTextureData;  // 0x40
-        /// Not read by the FXAA pass.
-        f32 mReservedValue;  // 0x48
+        /// The texture the SMAA resolve samples to reproject the previous frame. Whether it is
+        /// set selects the reprojection variation of the resolve program. Not read by the FXAA
+        /// pass.
+        const TextureData* mSmaaReprojectionTextureData;  // 0x40
+        /// The reprojection value the SMAA resolve reads through its uniform block together with
+        /// its reciprocal. Not read by the FXAA pass.
+        f32 mSmaaReprojectionValue;  // 0x48
     };
     KSYS_CHECK_SIZE_NX150(DrawArg, 0x50);
 

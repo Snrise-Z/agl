@@ -9,8 +9,9 @@ public:
     ShaderStorageBlock();
     virtual ~ShaderStorageBlock();
 
-protected:
     void invalidateGPUCache(DrawContext*, s32) const override;
+
+protected:
     u32 getStrideArray_(u8 type) const override;
     u32 getBlockAlignment_() const override;
     u32 getBlockSizeMax_() const override;

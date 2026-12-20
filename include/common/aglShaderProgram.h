@@ -136,6 +136,12 @@ public:
     }
     /// The location a sampler of the program reads its texture from.
     const SamplerLocation& getSamplerLocation(s32 index) const { return mSamplerLocations[index]; }
+    /// The location an image of the program is bound to.
+    const ImageLocation& getImageLocation(s32 index) const { return mImageLocations[index]; }
+    /// The location a shader storage block of the program is bound to.
+    const ShaderStorageBlockLocation& getShaderStorageBlockLocation(s32 index) const {
+        return mShaderStorageBlockLocations[index];
+    }
     /// The macros that select the variation of the program. The variation index is the sum of the
     /// value index chosen for every macro multiplied by the macro's mVariationNum stride.
     const sead::Buffer<VariationBuffer::Macro>& getVariationMacros() const {

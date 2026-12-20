@@ -13,6 +13,7 @@
 #include "common/aglGPUMemAddr.h"
 #include "common/aglShaderProgram.h"
 #include "common/aglTextureEnum.h"
+#include "common/aglTextureImage.h"
 #include "detail/aglRootNode.h"
 #include "detail/aglSMAAResTextureGenerator.h"
 #include "detail/aglShaderHolder.h"
@@ -34,6 +35,14 @@ const char* const cMacroValues[] = {"0", "1", "2", "3", "4", "5", "6"};
 const f32 cFxaaEdgeScale[3] = {0.2f, 0.125f, 0.1f};
 const f32 cFxaaSubpixScale[3] = {0.1f, 0.0625f, 0.05f};
 
+/// The local contrast adaptations and the line detection thresholds the smaa_line_detect_qa value
+/// selects, in the order of the value index.
+const f32 cSmaaLineDetectLocalAdopt[3] = {2.5f, 2.25f, 2.0f};
+const f32 cSmaaLineDetectThreshold[3] = {0.15f, 0.1f, 0.075f};
+
+/// The number of texels a thread group of the SMAA compute passes covers.
+const sead::Vector2f cSmaaThreadGroupSize(16.0f, 16.0f);
+
 /// The gamma the reprojected colour is written with on an sRGB output.
 constexpr f32 cSRGBGamma = 0.45454544f;
 
@@ -45,10 +54,26 @@ constexpr f32 cSqrt2 = 1.4142135f;
 const sead::Matrix44f cClipToTextureMatrix(0.5f, 0.0f, 0.0f, 0.5f, 0.0f, -0.5f, 0.0f, 0.5f, 0.0f,
                                            0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
 
-/// The index stream of the quad triangle the FXAA passes are drawn over.
+/// The index stream of the quad triangle the passes of the effect are drawn over.
 const IndexStream& getQuadTriangleIndexStream() {
     return utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
         utl::PrimitiveShape::DrawType::Solid);
+}
+
+/// The size a texture of the effect is rendered with: at least one texel in each direction.
+sead::Vector2f calcTextureSize(const TextureData& texture) {
+    const u32 width = sead::Mathu::max(static_cast<u32>(texture.getWidth()), 1u);
+    const u32 height = static_cast<u32>(
+        sead::Mathi::max(texture.getMinHeight_(), static_cast<s32>(texture.getHeight())));
+    return sead::Vector2f(static_cast<f32>(width), static_cast<f32>(height));
+}
+
+/// Binds the view of a uniform block the pass of a draw runs with.
+void bindUniformBlock(DrawContext* draw_context, const UniformBlock& block,
+                      const ShaderLocation& location) {
+    const u64 addr = nvnBufferGetAddress(block.getBufferObj()) +
+                     block.mViewStride * block.mViewIndex * block.mStride;
+    block.setUniform(draw_context, reinterpret_cast<u64>(&addr), location, 0, block.mSize);
 }
 
 /// Draws the indices of an index stream with the vertex attribute and shader that are active.
@@ -467,8 +492,8 @@ void FilterAA::draw(DrawContext* draw_context, u32 context_index, const RenderBu
     arg.mNormalSampler = normal_sampler;
     arg.mEnableTemporalAA = false;
     arg.mLuminanceTextureData = nullptr;
-    arg.mReservedTextureData = nullptr;
-    arg.mReservedValue = 1.0f;
+    arg.mSmaaReprojectionTextureData = nullptr;
+    arg.mSmaaReprojectionValue = 1.0f;
 
     draw(draw_context, context_index, arg);
 }
@@ -863,6 +888,640 @@ void FilterAA::FXAA(DrawContext* draw_context, u32 context_index, const DrawArg&
         utl::ImageFilter2D::drawTextureQuadTriangle(draw_context, sampler);
         allocator->free(temp_target_texture);
     }
+}
+
+// NON_MATCHING: code generation only. The same textures are allocated with the same names and
+// formats, cleared and freed in the same order and every pass reads the same program, samplers,
+// images and uniform values and dispatches the same group counts. Only the register allocation and
+// the stack layout differ: the callee-saved registers hold other values, the variation, the context
+// index (as a 32-bit value here instead of a 64-bit one) and the pass flags are spilled to other
+// slots, which leaves the frame 0x30 bytes smaller, the components of the colour size are stored
+// into their vector after the height is measured instead of before it, the format of the colour
+// target is loaded at the temporary screen instead of before the variation branch, and the width
+// argument of drawLuminanceMap_ is materialized here (the pass never reads it, but the original
+// build had drawLuminanceMap_ in the same translation unit and dropped the move).
+void FilterAA::SMAA(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const {
+    if (mAlphaRatio <= 0.0f) {
+        utl::ImageFilter2D::drawTexture(draw_context, *arg.mColorSampler, *arg.mViewport,
+                                        sead::Vector2f::ones, sead::Vector2f::zero);
+        return;
+    }
+
+    Context& context = mContexts[context_index];
+
+    const TextureData& color_texture = arg.mColorSampler->getTextureData();
+    const u32 src_width = sead::Mathu::max(static_cast<u32>(color_texture.getWidth()), 1u);
+    const u32 src_height = static_cast<u32>(sead::Mathi::max(
+        color_texture.getMinHeight_(), static_cast<s32>(color_texture.getHeight())));
+    const f32 src_width_f = static_cast<f32>(src_width);
+    const f32 src_height_f = static_cast<f32>(src_height);
+    const sead::Vector2f src_size(src_width_f, src_height_f);
+
+    sead::Vector2f output_size;
+    arg.mViewport->getOnFrameBufferSize(&output_size, *arg.mRenderBuffer);
+    output_size.x = static_cast<f32>(static_cast<u32>(output_size.x));
+    output_size.y = static_cast<f32>(static_cast<u32>(output_size.y));
+
+    // Every pass that works on an intermediate texture renders at the resolution of the colour.
+    // The viewport of the output resolution is built as well but not read: the temporary screen
+    // and the history buffer both keep the resolution of the colour.
+    const sead::Viewport src_viewport(0.0f, 0.0f, src_width_f, src_height_f);
+    const sead::Viewport output_viewport(0.0f, 0.0f, output_size.x, output_size.y);
+
+    const s32 variation = mSmaaVariation.ref();
+
+    // The passes either use the compute storage block, the compute utility pass, or neither.
+    const bool use_compute_storage = mSmaaUseComputeStorage;
+    const bool use_compute_utility = mSmaaUseComputeUtility;
+
+    // The depth based edge detection renders into the depth target of the context, so it can only
+    // run while the compute storage block of the passes is not in use.
+    const bool use_depth_edge = !use_compute_storage && mSmaaEnableDepthEdge;
+    const bool discardable_edge = use_depth_edge && mSmaaDiscardableEdge;
+
+    // The values the passes read from the context's SMAA uniform block, in the order
+    // initialize() declares the block with.
+
+    // The size of the colour and its reciprocal.
+    const sead::Vector4f texel_size(src_width_f, src_height_f, 1.0f / src_width_f,
+                                    1.0f / src_height_f);
+
+    // The line detection threshold and the local contrast adaptation.
+    f32 line_detect_threshold = mSmaaLineDetectThreshold.ref();
+    f32 line_detect_local_adopt = mSmaaLineDetectLocalAdopt.ref();
+    const u32 line_detect_quality = static_cast<u32>(mSmaaLineDetectQuality.ref());
+    if (line_detect_quality < 3) {
+        line_detect_threshold = cSmaaLineDetectThreshold[line_detect_quality];
+        line_detect_local_adopt = cSmaaLineDetectLocalAdopt[line_detect_quality];
+    }
+    const sead::Vector4f line_detect(line_detect_threshold, line_detect_local_adopt, 0.0f, 0.0f);
+
+    // Read by the weight calculation.
+    const sead::Vector4f area_param(0.75f, 0.0f, 0.0f, 0.0f);
+
+    // Read by the weight calculation; the variation selects the scale of the subsample offsets,
+    // which is 1.0f or, when the context flag is set, 2.0f.
+    sead::Vector4f offset_param(0.0f, 0.0f, 0.0f, 0.0f);
+    if (variation == 1) {
+        const f32 scale = (context.mFlags & 1) ? 2.0f : 1.0f;
+        offset_param = sead::Vector4f(scale, scale, scale, 0.0f);
+    }
+
+    // Read by the resolve: the reprojection value of the draw arguments and its reciprocal.
+    const sead::Vector4f reprojection_param(arg.mSmaaReprojectionValue,
+                                            1.0f / arg.mSmaaReprojectionValue, 0.0f, 0.0f);
+
+    // Read by the compose and the resolve; the third value is the velocity penalty scale.
+    const sead::Vector4f blend_param(0.001f, 0.0f, mSmaaVelocityPenaltyScale.ref(), 0.0f);
+
+    // Every compute pass writes its uniform values into the next view of the context's block.
+    if (use_compute_storage || use_compute_utility) {
+        UniformBlock& block = context.mUniformBlock;
+        // A block always has at least one view, so the modulo cannot divide by zero.
+        block.mViewIndex = static_cast<u8>((block.mViewIndex + 1) % block.mNumViews);
+        block.mGpuAddr = block.mMemAddr.getAlignmentAddress() +
+                         block.mViewStride * block.mViewIndex * block.mStride;
+
+        block.setData_(block.mGpuAddr, 0, &texel_size, 0, 1);
+        block.setData_(block.mGpuAddr, 1, &line_detect, 0, 1);
+        block.setData_(block.mGpuAddr, 2, &area_param, 0, 1);
+        block.setData_(block.mGpuAddr, 3, &offset_param, 0, 1);
+        block.setData_(block.mGpuAddr, 4, &reprojection_param, 0, 1);
+        block.setData_(block.mGpuAddr, 5, &blend_param, 0, 1);
+
+        const GPUMemAddrBase addr(block.mMemAddr,
+                                  block.mViewIndex * block.mViewStride * block.mStride);
+        addr.flushCPUCache(block.mSize);
+    }
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+
+    utl::DynamicTextureAllocator* allocator = utl::DynamicTextureAllocator::instance();
+
+    // The luminance map is either given by the caller or rendered from the colour first.
+    TextureData* allocated_luminance = nullptr;
+    const TextureData* luminance_texture = arg.mLuminanceTextureData;
+    if (luminance_texture == nullptr) {
+        allocated_luminance = allocator->alloc(
+            draw_context, sead::SafeString("luma"), TextureFormat::cTextureFormat_R8_uNorm,
+            src_width, src_height, 1, nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(mAllocateType), true, false);
+        luminance_texture = allocated_luminance;
+
+        context.mTextureSampler0.applyTextureData(color_texture);
+        context.mRenderTargetColor.applyTextureData(*allocated_luminance);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setVirtualSize(src_size);
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        context.mRenderBuffer.setPhysicalArea(
+            sead::BoundBox2f(0.0f, 0.0f, src_width_f, src_height_f));
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        viewport.apply(draw_context, context.mRenderBuffer);
+        graphics_context.apply(draw_context);
+
+        f32 edge_scale = 1.0f;
+        f32 subpix_scale = 1.0f;
+        const u32 detect_quality = static_cast<u32>(mSmaaDetectEdgeQuality.ref());
+        if (detect_quality < 3) {
+            edge_scale = cFxaaEdgeScale[detect_quality];
+            subpix_scale = cFxaaSubpixScale[detect_quality];
+        }
+        const sead::Vector4f edge_params(edge_scale * 1.5f, subpix_scale * 1.5f, 1.0f, 1.0f);
+        const sead::Vector4f span_params(mSubpixParam.ref(), mMaxSpan.ref(),
+                                         1.0f / (mSpanMultiply.ref() * 8.0f),
+                                         mSpanMinimum.ref() * 0.1f);
+        drawLuminanceMap_(draw_context, &context.mTextureSampler0, src_size, src_width, 5, true,
+                          edge_params, span_params);
+    }
+
+    // The depth based edge detection renders the depth into the depth target of the context and,
+    // when the edges can be discarded, the lines into a texture of their own.
+    TextureData* stencil_depth = nullptr;
+    TextureData* line_map = nullptr;
+    if (use_depth_edge) {
+        stencil_depth = allocator->alloc(
+            draw_context, sead::SafeString("stencilDepth"), TextureFormat::cTextureFormat_Depth_32,
+            src_width, src_height, 1, nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+        context.mRenderTargetDepth.applyTextureData(*stencil_depth);
+
+        if (discardable_edge) {
+            line_map = allocator->alloc(
+                draw_context, sead::SafeString("lineMap"),
+                TextureFormat::cTextureFormat_R8_G8_B8_A8_uNorm, src_width, src_height, 1, nullptr,
+                static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+            context.mRenderBuffer.setRenderTargetColorNullAll();
+            context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+            context.mRenderBuffer.setRenderTargetDepth(&context.mRenderTargetDepth);
+            context.mRenderBuffer.setPhysicalArea(src_viewport);
+            context.mRenderBuffer.setVirtualSize(
+                sead::Vector2f(src_viewport.getSizeX(), src_viewport.getSizeY()));
+            context.mRenderTargetColor.applyTextureData(*line_map);
+            context.mRenderBuffer.bind(draw_context);
+
+            sead::Viewport viewport(context.mRenderBuffer);
+            context.mRenderBuffer.fastClear(
+                draw_context, 0, sead::FrameBuffer::cColor | sead::FrameBuffer::cDepth,
+                sead::Color4f(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0, viewport, true);
+            context.mRenderBuffer.invalidateGPUCache(draw_context);
+            context.mRenderTargetColor.invalidateGPUCache(draw_context);
+            context.mRenderTargetDepth.invalidateGPUCache(draw_context);
+            context.mRenderBuffer.setRenderTargetColorNullAll();
+            context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        }
+    }
+
+    // The compute passes keep the lines and the positions of their edges in two storage textures.
+    TextureData* edge_storage = nullptr;
+    if (use_compute_storage) {
+        // The edge storage is 1024 texels wide and holds one texel per pixel of the colour, so its
+        // height is the number of rows that takes, rounded up to 64.
+        const u32 num_pixels = src_width * src_height;
+        const u32 edge_storage_height = sead::Mathu::roundUpPow2((num_pixels + 1023) / 1024, 64);
+
+        line_map = allocator->alloc(
+            draw_context, sead::SafeString("lineMap"),
+            TextureFormat::cTextureFormat_R8_G8_B8_A8_uNorm, src_width, src_height, 1, nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+        edge_storage = allocator->alloc(
+            draw_context, sead::SafeString("edgeStorage"),
+            mSmaaEncodePosStorage ? TextureFormat::cTextureFormat_R16_G16_uNorm :
+                                    TextureFormat::cTextureFormat_R16_G16_sInt,
+            1024, edge_storage_height, 1, nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+        // The dummy image is the target that is cleared, so the render buffer takes its size. The
+        // edge storage has no pass that renders into it, so its box is only built next to it.
+        const sead::Vector2f dummy_size = calcTextureSize(context.mDummyTextureData);
+        const sead::Viewport dummy_viewport(0.0f, 0.0f, dummy_size.x, dummy_size.y);
+        const sead::Vector2f edge_storage_size = calcTextureSize(*edge_storage);
+        const sead::Viewport edge_storage_viewport(0.0f, 0.0f, edge_storage_size.x,
+                                                   edge_storage_size.y);
+
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setPhysicalArea(dummy_viewport);
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(dummy_viewport.getSizeX(), dummy_viewport.getSizeY()));
+        context.mRenderTargetColor.applyTextureData(context.mDummyTextureData);
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        context.mRenderBuffer.fastClear(draw_context, 0, sead::FrameBuffer::cColor,
+                                        sead::Color4f(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0, viewport,
+                                        true);
+        context.mRenderBuffer.invalidateGPUCache(draw_context);
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
+
+    if (line_map == nullptr) {
+        line_map = allocator->alloc(
+            draw_context, sead::SafeString("lineMap"), TextureFormat::cTextureFormat_R8_G8_uNorm,
+            src_width, src_height, 1, nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+    }
+
+    // The line detection: the compute variation writes the line map and the edge storage with
+    // images, the fragment variation draws the lines with a full screen pass.
+    if (use_compute_storage) {
+        TextureImage line_map_image(0, 0);
+        TextureImage dummy_image(0, 0);
+        TextureImage edge_storage_image(0, 0);
+
+        context.mRenderTargetColor.applyTextureData(*line_map);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setPhysicalArea(src_viewport);
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(src_viewport.getSizeX(), src_viewport.getSizeY()));
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport line_map_viewport(context.mRenderBuffer);
+        context.mRenderBuffer.fastClear(draw_context, 0, sead::FrameBuffer::cColor,
+                                        sead::Color4f(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0,
+                                        line_map_viewport, true);
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+
+        context.mTextureSampler0.applyTextureData(*luminance_texture);
+
+        ShaderProgram* program = mSmaaCLineDetectionPrograms[mSmaaEncodePosStorage ? 1 : 0];
+        program->activate(draw_context, true);
+
+        line_map_image.applyTextureData(*line_map);
+        dummy_image.applyTextureData(context.mDummyTextureData);
+        edge_storage_image.applyTextureData(*edge_storage);
+        line_map_image.activate(draw_context, program->getImageLocation(0));
+        dummy_image.activate(draw_context, program->getImageLocation(1));
+        edge_storage_image.activate(draw_context, program->getImageLocation(2));
+
+        bindUniformBlock(draw_context, context.mUniformBlock, program->getUniformBlockLocation(0));
+
+        context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(3), -1, false);
+        program->dispatchCompute(draw_context,
+                                 sead::Mathf::ceil(src_width_f / cSmaaThreadGroupSize.x),
+                                 sead::Mathf::ceil(src_height_f / cSmaaThreadGroupSize.y), 1);
+
+        line_map_image.invalidateGPUWriteCache(draw_context);
+        dummy_image.invalidateGPUWriteCache(draw_context);
+        edge_storage_image.invalidateGPUWriteCache(draw_context);
+
+        // The second utility pass reads the storage block the line detection filled.
+        if (mSmaaUseCompute) {
+            program = mSmaaCUtilityPrograms[1];
+            program->activate(draw_context, true);
+
+            dummy_image.applyTextureData(context.mDummyTextureData);
+            dummy_image.activate(draw_context, program->getImageLocation(1));
+
+            bindUniformBlock(draw_context, context.mShaderStorageBlock,
+                             program->getShaderStorageBlockLocation(0));
+
+            program->dispatchCompute(draw_context, 1, 1, 1);
+            context.mShaderStorageBlock.invalidateGPUCache(draw_context, 0);
+        }
+    } else {
+        context.mTextureSampler0.applyTextureData(*luminance_texture);
+
+        context.mRenderTargetColor.applyTextureData(*line_map);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setPhysicalArea(src_viewport);
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(src_viewport.getSizeX(), src_viewport.getSizeY()));
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        if (use_depth_edge)
+            context.mRenderBuffer.setRenderTargetDepth(&context.mRenderTargetDepth);
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        viewport.apply(draw_context, context.mRenderBuffer);
+
+        ShaderProgram* program =
+            mSmaaLineDetectionPrograms[discardable_edge ? 1 : 0]
+                                      [use_depth_edge && !discardable_edge ? 1 : 0];
+        program->activate(draw_context, true);
+
+        UniformLocation* uniform = program->getUniform(0);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &texel_size);
+        uniform = program->getUniform(1);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &line_detect);
+
+        context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(3), -1, false);
+
+        sead::GraphicsContext edge_context;
+        edge_context.setDepthTestEnable(use_depth_edge);
+        edge_context.setDepthWriteEnable(use_depth_edge);
+        edge_context.setBlendEnable(0, false);
+        edge_context.setDepthFunc(static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_ALWAYS));
+        edge_context.apply(draw_context);
+
+        utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+        drawIndexStream(draw_context, getQuadTriangleIndexStream());
+
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+        if (use_depth_edge)
+            context.mRenderTargetDepth.invalidateGPUCache(draw_context);
+    }
+
+    if (allocated_luminance != nullptr)
+        allocator->free(allocated_luminance);
+
+    // The weight calculation reads the line map together with the area and search textures.
+    TextureData* weight_map = allocator->alloc(
+        draw_context, sead::SafeString("weightMap"),
+        TextureFormat::cTextureFormat_R8_G8_B8_A8_uNorm, src_width, src_height, 1, nullptr,
+        static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+    if (use_compute_storage) {
+        TextureImage weight_map_image(0, 0);
+        TextureImage dummy_image(0, 0);
+        TextureImage edge_storage_image(0, 0);
+
+        context.mTextureSampler0.applyTextureData(*line_map);
+        context.mRenderTargetColor.applyTextureData(*weight_map);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setPhysicalArea(src_viewport);
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(src_viewport.getSizeX(), src_viewport.getSizeY()));
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        context.mRenderBuffer.fastClear(draw_context, 0, sead::FrameBuffer::cColor,
+                                        sead::Color4f(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0, viewport,
+                                        true);
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+
+        u32 quality = static_cast<u32>(mSmaaWeightCalcQuality.ref());
+        if (quality >= 4)
+            quality = 0;
+        ShaderProgram* program = mSmaaCWeightCalculationPrograms[0][quality][mSmaaEncodePosStorage];
+        program->activate(draw_context, true);
+
+        weight_map_image.applyTextureData(*weight_map);
+        dummy_image.applyTextureData(context.mDummyTextureData);
+        edge_storage_image.applyTextureData(*edge_storage);
+        weight_map_image.activate(draw_context, program->getImageLocation(0));
+        dummy_image.activate(draw_context, program->getImageLocation(1));
+        edge_storage_image.activate(draw_context, program->getImageLocation(2));
+
+        bindUniformBlock(draw_context, context.mUniformBlock, program->getUniformBlockLocation(0));
+
+        context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(4), -1, false);
+        mSmaaSearchTextureSampler.activate(draw_context, program->getSamplerLocation(7), -1, false);
+        mSmaaAreaTextureSampler.activate(draw_context, program->getSamplerLocation(6), -1, false);
+
+        if (mSmaaUseCompute)
+            program->dispatchComputeIndirect(draw_context, context.mShaderStorageBlock, 0, 0);
+        else
+            program->dispatchCompute(
+                draw_context, sead::Mathf::ceil(static_cast<f32>(src_width * src_height) / 64.0f),
+                1, 1);
+
+        weight_map_image.invalidateGPUWriteCache(draw_context);
+        dummy_image.invalidateGPUWriteCache(draw_context);
+        edge_storage_image.invalidateGPUWriteCache(draw_context);
+    } else {
+        context.mTextureSampler0.applyTextureData(*line_map);
+        context.mRenderTargetColor.applyTextureData(*weight_map);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setPhysicalArea(src_viewport);
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(src_viewport.getSizeX(), src_viewport.getSizeY()));
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        if (use_depth_edge)
+            context.mRenderBuffer.setRenderTargetDepth(&context.mRenderTargetDepth);
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        viewport.apply(draw_context, context.mRenderBuffer);
+        if (use_depth_edge) {
+            sead::Viewport clear_viewport(context.mRenderBuffer);
+            context.mRenderBuffer.fastClear(draw_context, 0, sead::FrameBuffer::cColor,
+                                            sead::Color4f(0.0f, 0.0f, 0.0f, 0.0f), 1.0f, 0,
+                                            clear_viewport, true);
+            context.mRenderTargetColor.invalidateGPUCache(draw_context);
+            viewport.apply(draw_context, context.mRenderBuffer);
+        }
+
+        u32 quality = static_cast<u32>(mSmaaWeightCalcQuality.ref());
+        if (quality >= 4)
+            quality = 0;
+        ShaderProgram* program = mSmaaWeightCalculationPrograms[0][quality];
+        program->activate(draw_context, true);
+
+        UniformLocation* uniform = program->getUniform(0);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &texel_size);
+        uniform = program->getUniform(2);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &area_param);
+        uniform = program->getUniform(3);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &offset_param);
+
+        context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(4), -1, false);
+        mSmaaSearchTextureSampler.activate(draw_context, program->getSamplerLocation(7), -1, false);
+        mSmaaAreaTextureSampler.activate(draw_context, program->getSamplerLocation(6), -1, false);
+
+        sead::GraphicsContext weight_context;
+        weight_context.setDepthTestEnable(use_depth_edge);
+        weight_context.setDepthWriteEnable(false);
+        weight_context.setBlendEnable(0, false);
+        weight_context.setDepthFunc(static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_EQUAL));
+        weight_context.apply(draw_context);
+
+        utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+        drawIndexStream(draw_context, getQuadTriangleIndexStream());
+
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
+
+    if (line_map != nullptr)
+        allocator->free(line_map);
+    if (stencil_depth != nullptr)
+        allocator->free(stencil_depth);
+    if (edge_storage != nullptr)
+        allocator->free(edge_storage);
+
+    // The result is rendered at the resolution of the colour, either into a temporary screen or,
+    // with temporal anti-aliasing, into the history buffer of the context. Without temporal
+    // anti-aliasing the temporary screen is scaled into the render buffer of the caller, or the
+    // result is drawn into it directly when no temporary screen is used.
+    Context::History* history = nullptr;
+    TextureData* temporary_screen = nullptr;
+    bool render_to_output = false;
+
+    if (variation == 0) {
+        if (mAllowTemporaryTarget) {
+            // The temporary screen takes the format of the colour target that is drawn to.
+            temporary_screen = allocator->alloc(
+                draw_context, sead::SafeString("temporaryScreen"),
+                arg.mRenderBuffer->getRenderTargetColor(0)->getTextureFormat(), src_width,
+                src_height, 1, nullptr, static_cast<utl::DynamicTextureAllocator::AllocateType>(0),
+                true, false);
+
+            context.mRenderTargetColor.applyTextureData(*temporary_screen);
+            context.mRenderBuffer.setRenderTargetColorNullAll();
+            context.mRenderBuffer.setRenderTargetDepth(nullptr);
+            context.mRenderBuffer.setPhysicalArea(src_viewport);
+            context.mRenderBuffer.setVirtualSize(
+                sead::Vector2f(src_viewport.getSizeX(), src_viewport.getSizeY()));
+            context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+            context.mRenderBuffer.bind(draw_context);
+        } else {
+            render_to_output = true;
+            if (mBindAllTargets)
+                arg.mRenderBuffer->bind_(draw_context, 0xff);
+            else
+                arg.mRenderBuffer->bind(draw_context);
+            arg.mViewport->apply(draw_context, *arg.mRenderBuffer);
+        }
+    } else {
+        history = prepareHistoryBuffer_(
+            context_index, context.mHistoryIndex,
+            arg.mRenderBuffer->getRenderTargetColor(0)->getTextureFormat(), src_size);
+
+        context.mRenderTargetColor.applyTextureData(history->mTextureData);
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setPhysicalArea(src_viewport);
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(src_viewport.getSizeX(), src_viewport.getSizeY()));
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+        context.mRenderBuffer.bind(draw_context);
+    }
+
+    if (use_compute_utility) {
+        // The utility pass blends the weights into the colour as a compute shader.
+        TextureImage image(0, 0);
+
+        context.mTextureSampler0.applyTextureData(*weight_map);
+
+        ShaderProgram* program = mSmaaCUtilityPrograms[0];
+        program->activate(draw_context, true);
+
+        const TextureData* target = render_to_output ? arg.mRenderBuffer->getRenderTargetColor(0) :
+                                                       &context.mRenderTargetColor;
+        image.applyTextureData(*target);
+        image.activate(draw_context, program->getImageLocation(0));
+
+        bindUniformBlock(draw_context, context.mUniformBlock, program->getUniformBlockLocation(0));
+
+        arg.mColorSampler->activate(draw_context, program->getSamplerLocation(0), -1, false);
+        context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(5), -1, false);
+
+        const sead::Vector2f& size = render_to_output ? output_size : src_size;
+        program->dispatchCompute(draw_context, sead::Mathf::ceil(size.x / cSmaaThreadGroupSize.x),
+                                 sead::Mathf::ceil(size.y / cSmaaThreadGroupSize.y), 1);
+
+        image.invalidateGPUWriteCache(draw_context);
+    } else {
+        context.mTextureSampler0.applyTextureData(*weight_map);
+
+        ShaderProgram* program = mSmaaComposeProgram;
+        program->activate(draw_context, true);
+
+        UniformLocation* uniform = program->getUniform(0);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &texel_size);
+        uniform = program->getUniform(5);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &blend_param);
+
+        arg.mColorSampler->activate(draw_context, program->getSamplerLocation(0), -1, false);
+        context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(5), -1, false);
+
+        graphics_context.apply(draw_context);
+
+        utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+        drawIndexStream(draw_context, getQuadTriangleIndexStream());
+    }
+
+    allocator->free(weight_map);
+
+    if (variation == 0) {
+        // The temporary screen covers the colour and is scaled into the render buffer of the
+        // caller, which keeps the resolution of the output.
+        if (temporary_screen != nullptr) {
+            context.mRenderBuffer.invalidateGPUCache(draw_context);
+            if (mBindAllTargets)
+                arg.mRenderBuffer->bind_(draw_context, 0xff);
+            else
+                arg.mRenderBuffer->bind(draw_context);
+            arg.mViewport->apply(draw_context, *arg.mRenderBuffer);
+
+            TextureSampler sampler;
+            sampler.applyTextureData(*temporary_screen);
+            utl::ImageFilter2D::drawTextureQuadTriangle(draw_context, sampler);
+        }
+    } else {
+        // The resolve writes the result into the render buffer of the caller and, when there is a
+        // valid history, blends it with the previous frame.
+        context.mRenderBuffer.invalidateGPUCache(draw_context);
+        // A context always has at least one history buffer, so the modulo cannot divide by zero.
+        const s32 history_index =
+            (context.mHistoryIndex + context.mHistoryNum - 1) % context.mHistoryNum;
+        const Context::History& prev_history = context.getHistory_(history_index);
+
+        if (mBindAllTargets)
+            arg.mRenderBuffer->bind_(draw_context, 0xff);
+        else
+            arg.mRenderBuffer->bind(draw_context);
+        arg.mViewport->apply(draw_context, *arg.mRenderBuffer);
+        graphics_context.apply(draw_context);
+
+        if (!prev_history.mIsValid) {
+            utl::ImageFilter2D::drawTextureQuadTriangle(draw_context, history->mTextureSampler);
+        } else {
+            TextureSampler reprojection_sampler;
+
+            const bool reprojection = arg.mSmaaReprojectionTextureData != nullptr;
+            ShaderProgram* program = mSmaaResolvePrograms[reprojection ? 1 : 0];
+            program->activate(draw_context, true);
+
+            UniformLocation* uniform = program->getUniform(0);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 4, &texel_size);
+            uniform = program->getUniform(4);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 4, &reprojection_param);
+            uniform = program->getUniform(5);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 4, &blend_param);
+
+            history->mTextureSampler.activate(draw_context, program->getSamplerLocation(0), -1,
+                                              false);
+            prev_history.mTextureSampler.activate(draw_context, program->getSamplerLocation(1), -1,
+                                                  false);
+
+            if (reprojection) {
+                reprojection_sampler.applyTextureData(*arg.mSmaaReprojectionTextureData);
+                reprojection_sampler.activate(draw_context, program->getSamplerLocation(2), -1,
+                                              false);
+            }
+
+            utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(
+                draw_context);
+            drawIndexStream(draw_context, getQuadTriangleIndexStream());
+        }
+    }
+
+    if (temporary_screen != nullptr)
+        allocator->free(temporary_screen);
 }
 
 }  // namespace agl::pfx
