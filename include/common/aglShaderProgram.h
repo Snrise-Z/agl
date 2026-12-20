@@ -122,6 +122,7 @@ public:
     void setShaderStorageBlockName(s32, const sead::SafeString&);
 
     void activate(DrawContext*, bool) const;
+    bool validate_() const;
     s32 setUpAllVariation(bool);
     void reserveSetUpAllVariation();
     void dispatchCompute(DrawContext*, s32, s32, s32) const;
@@ -162,7 +163,6 @@ private:
     friend class pfx::AutoExposure;
 
     void setUpForVariation_() const;
-    bool validate_() const;
     bool forceValidate_(bool) const;
     void updateLocation() const;
 
