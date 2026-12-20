@@ -138,6 +138,7 @@ public:
     /// The GPU address of the image, used to read small buffers back to the CPU.
     GPUMemVoidAddr getImageAddr() const { return mImageAddr; }
     TextureFormat getTextureFormat() const { return static_cast<TextureFormat>(mTextureFormat); }
+    TextureType getTextureType() const { return static_cast<TextureType>(mSurface.mTextureType); }
     void getTextureFormatName() const;
     u32 calcMipByteSize(u32) const;
     bool isCompressedFormat() const;

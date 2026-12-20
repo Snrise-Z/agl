@@ -1,11 +1,15 @@
 #include "KingSystem/Graphics/aglShadowMap.h"
 
+#include <nvn/nvn_FuncPtrInline.h>
+#include <gfx/seadGraphicsContext.h>
 #include <gfx/seadViewport.h>
 #include <math/seadMathCalcCommon.h>
 
 #include "common/aglDrawContext.h"
 #include "common/aglGPUMemAddr.h"
+#include "common/aglTextureFormatInfo.h"
 #include "utility/aglDynamicTextureAllocator.h"
+#include "utility/aglImageFilter2D.h"
 
 namespace agl::sdw {
 
@@ -271,6 +275,268 @@ void ShadowMap::beginDepthBuffer(DrawContext* draw_context, s32 cascade_index,
             static_cast<f32>(mSizeH.ref()));
         sead::Viewport scissor_viewport(left, top, width, height);
         scissor_viewport.applyScissor(draw_context, mRenderBuffer);
+    }
+}
+
+void ShadowMap::endDepthBuffer(DrawContext* draw_context, s32 cascade_index) {
+    // The HiZ buffer is expanded as each cascade ends unless the whole array is expanded at once or
+    // the expanded buffer lives in mem2.
+    if (!mExpandAllSlice.ref() && mEnableHiZ.ref() && !mExpandToMem2.ref())
+        mDepthTarget.expandHiZBuffer(draw_context);
+
+    mDepthTarget.invalidateGPUCache(draw_context);
+
+    // The HiZ buffer of the whole array is only expanded once the last cascade is done.
+    const s32 last_slice =
+        sead::Mathi::max(mDepthSampler.getTextureData().getMinSlice_(),
+                         static_cast<s32>(mDepthSampler.getTextureData().getDepth())) -
+        1;
+    if (cascade_index != last_slice)
+        return;
+
+    if (mExpandAllSlice.ref()) {
+        if (mEnableHiZ.ref()) {
+            // When the HiZ buffer lives in mem2 the depth sampler reads the expanded buffer, so the
+            // depth buffer and the buffers of the reduce levels are released here.
+            if (mExpandToMem2.ref()) {
+                if (mDepthBuffer != nullptr) {
+                    utl::DynamicTextureAllocator::instance()->free(mDepthBuffer);
+                    mDepthBuffer = nullptr;
+                }
+                if (mReduceBuffer != nullptr) {
+                    utl::DynamicTextureAllocator::instance()->free(mReduceBuffer);
+                    mReduceBuffer = nullptr;
+                }
+                if (mHalfBuffer != nullptr) {
+                    utl::DynamicTextureAllocator::instance()->free(mHalfBuffer);
+                    mHalfBuffer = nullptr;
+                }
+            } else if (cascade_index == 0) {
+                mDepthTarget.expandHiZBuffer(draw_context);
+            } else {
+                mDepthTarget.expandHiZBufferAllSlice(draw_context);
+            }
+        }
+    } else if (mExpandToMem2.ref() && mEnableHiZ.ref()) {
+        // When the HiZ buffer lives in mem2 the depth sampler reads the expanded buffer, so the
+        // depth buffer and the buffers of the reduce levels are released here.
+        if (mDepthBuffer != nullptr) {
+            utl::DynamicTextureAllocator::instance()->free(mDepthBuffer);
+            mDepthBuffer = nullptr;
+        }
+        if (mReduceBuffer != nullptr) {
+            utl::DynamicTextureAllocator::instance()->free(mReduceBuffer);
+            mReduceBuffer = nullptr;
+        }
+        if (mHalfBuffer != nullptr) {
+            utl::DynamicTextureAllocator::instance()->free(mHalfBuffer);
+            mHalfBuffer = nullptr;
+        }
+    }
+
+    mpCurrentSampler = &mDepthSampler;
+}
+
+// NON_MATCHING: the same formats, graphics state, texture allocations, render target applications,
+// draws and sampler updates are performed in the same order with the same values; only the register
+// allocation and the spill slots of the loop counter and of the reduced size differ, which also
+// changes the pairing of two of the stack loads and stores.
+void ShadowMap::drawReduce(DrawContext* draw_context) const {
+    if (!mCreateHalf.ref() && !mCreateQuarter.ref())
+        return;
+
+    // The reduced shadow map holds color values, so the depth format of the depth buffer is
+    // replaced by the color format of the same size.
+    TextureFormat format =
+        static_cast<TextureFormat>(mDepthSampler.getTextureData().getTextureFormat());
+    if (format == TextureFormat::cTextureFormat_Depth_32)
+        format = TextureFormat::cTextureFormat_R32_float;
+    else if (format == TextureFormat::cTextureFormat_Depth_16)
+        format = TextureFormat::cTextureFormat_R16_uNorm;
+
+    // A depth format the GPU can render into is reduced through the depth target, any other
+    // format through the color target.
+    const bool is_depth_target = TextureFormatInfo::isUsableAsRenderTargetDepth(format);
+    const auto allocate_type =
+        static_cast<utl::DynamicTextureAllocator::AllocateType>(mReduceMem1.ref() ? 0 : 1);
+    // An array depth buffer is reduced slice by slice, a single one in a single pass. The agl
+    // texture type of an array texture is the NVN texture target, which is cTextureType_1D_Array
+    // for a 2D array.
+    const bool is_array =
+        mDepthSampler.getTextureData().getTextureType() == TextureType::cTextureType_1D_Array;
+
+    if (is_depth_target) {
+        sead::GraphicsContext graphics_context;
+        graphics_context.setColorMask(graphics_context.getColorMask() & ~0xF);
+        graphics_context.setDepthTestEnable(true);
+        graphics_context.setDepthWriteEnable(true);
+        graphics_context.setDepthFunc(
+            static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_ALWAYS));
+        graphics_context.setBlendEnable(0, false);
+        graphics_context.apply(draw_context);
+
+        mRenderBuffer.setRenderTargetColorNullAll();
+        mRenderBuffer.setRenderTargetDepth(&mReduceTarget);
+    } else {
+        sead::GraphicsContext graphics_context;
+        graphics_context.setColorMask((graphics_context.getColorMask() & ~0xF) | 0x1);
+        graphics_context.setDepthTestEnable(false);
+        graphics_context.setDepthWriteEnable(false);
+        graphics_context.setBlendEnable(0, false);
+        graphics_context.apply(draw_context);
+
+        mRenderBuffer.setRenderTargetColor(0, &mColorTarget);
+        mRenderBuffer.setRenderTargetDepth(nullptr);
+    }
+
+    // The reduce pass reads the depth buffer without writing to it, and the minimum/maximum
+    // reduce reads the samples point wise while the other reduce types average them.
+    mTempSampler.applyTextureData(mDepthSampler.getTextureData());
+    if (mReduceType.ref() == 3) {
+        mTempSampler.mSamplerObject.mMagFilter = 0;
+        mTempSampler.mSamplerObject.mMinFilter = 0;
+        mTempSampler.mSamplerObject.mMipFilter = 0;
+        mTempSampler.setDirtyFlag(4);
+    } else {
+        mTempSampler.mSamplerObject.mMagFilter = 1;
+        mTempSampler.mSamplerObject.mMinFilter = 1;
+        mTempSampler.mSamplerObject.mMipFilter = 0;
+        mTempSampler.setDirtyFlag(4);
+    }
+
+    // Level 0 is the half resolution map, level 1 the quarter resolution map.
+    s32 width = mSizeW.ref();
+    s32 height = mSizeH.ref();
+    for (s32 i = 0; i < 2; i++) {
+        width /= 2;
+        height /= 2;
+
+        const f32 reduced_w = static_cast<f32>(width);
+        const f32 reduced_h = static_cast<f32>(height);
+        mRenderBuffer.setVirtualSize(sead::Vector2f(reduced_w, reduced_h));
+        mRenderBuffer.setPhysicalArea(sead::BoundBox2f(0.0f, 0.0f, reduced_w, reduced_h));
+        sead::Viewport viewport(mRenderBuffer);
+        viewport.apply(draw_context, mRenderBuffer);
+
+        // The cascade count parameter of the level can lower the number of slices, which never
+        // exceeds the number of slices of the depth buffer.
+        s32 slice_num =
+            sead::Mathi::max(mDepthSampler.getTextureData().getMinSlice_(),
+                             static_cast<s32>(mDepthSampler.getTextureData().getDepth()));
+        if (i == 0) {
+            if (mHalfSizeCascadeNum.ref() != -1)
+                slice_num = mHalfSizeCascadeNum.ref();
+        } else if (i == 1) {
+            if (mQuarterSizeCascadeNum.ref() != -1)
+                slice_num = mQuarterSizeCascadeNum.ref();
+        }
+        slice_num = sead::Mathi::min(
+            slice_num,
+            sead::Mathi::max(mDepthSampler.getTextureData().getMinSlice_(),
+                             static_cast<s32>(mDepthSampler.getTextureData().getDepth())));
+
+        utl::DynamicTextureAllocator* allocator = utl::DynamicTextureAllocator::instance();
+
+        TextureData* buffer;
+        if (is_array) {
+            if (mAllocWithoutContext.ref()) {
+                buffer = allocator->allocArrayWithoutContext(
+                    draw_context, "shadow_map_reduce_depth", format, width, height, slice_num, 1,
+                    nullptr, allocate_type, true, false);
+            } else {
+                buffer = allocator->allocArray(draw_context, "shadow_map_reduce_depth", format,
+                                               width, height, slice_num, 1, nullptr, allocate_type,
+                                               true, false);
+            }
+        } else {
+            if (mAllocWithoutContext.ref()) {
+                buffer = allocator->allocWithoutContext(draw_context, "shadow_map_reduce_depth",
+                                                        format, width, height, 1, nullptr,
+                                                        allocate_type, true, false);
+            } else {
+                buffer = allocator->alloc(draw_context, "shadow_map_reduce_depth", format, width,
+                                          height, 1, nullptr, allocate_type, true, false);
+            }
+        }
+
+        if (is_array) {
+            for (s32 slice = 0; slice < slice_num; slice++) {
+                if (is_depth_target)
+                    mReduceTarget.applyTextureData(*buffer, 0, slice);
+                else
+                    mColorTarget.applyTextureData(*buffer, 0, slice);
+
+                mRenderBuffer.bind(draw_context);
+
+                switch (mReduceType.ref()) {
+                case 1:
+                    utl::ImageFilter2D::draw2DArrayMinMaxQuadTriangle(draw_context, mTempSampler,
+                                                                      true, is_depth_target, slice);
+                    break;
+                case 0:
+                    utl::ImageFilter2D::draw2DArrayMinMaxQuadTriangle(
+                        draw_context, mTempSampler, false, is_depth_target, slice);
+                    break;
+                case 2:
+                case 3:
+                    if (is_depth_target) {
+                        utl::ImageFilter2D::draw2DArrayDepthQuadTriangle(draw_context, mTempSampler,
+                                                                         slice);
+                    } else {
+                        utl::ImageFilter2D::draw2DArrayColorQuadTriangle(draw_context, mTempSampler,
+                                                                         slice);
+                    }
+                    break;
+                }
+            }
+        } else {
+            if (is_depth_target)
+                mReduceTarget.applyTextureData(*buffer, 0, 0);
+            else
+                mColorTarget.applyTextureData(*buffer, 0, 0);
+
+            mRenderBuffer.bind(draw_context);
+
+            switch (mReduceType.ref()) {
+            case 1:
+                utl::ImageFilter2D::draw2DMinMaxQuadTriangle(draw_context, mTempSampler, true,
+                                                             is_depth_target);
+                break;
+            case 0:
+                utl::ImageFilter2D::draw2DMinMaxQuadTriangle(draw_context, mTempSampler, false,
+                                                             is_depth_target);
+                break;
+            case 2:
+            case 3:
+                if (is_depth_target)
+                    utl::ImageFilter2D::drawDepthQuadTriangle(draw_context, mTempSampler);
+                else
+                    utl::ImageFilter2D::drawTextureQuadTriangle(draw_context, mTempSampler);
+                break;
+            }
+        }
+
+        // The first level is the half resolution map, which feeds the half resolution shadow
+        // sampler the scene reads; the second one is the quarter resolution map, which feeds the
+        // reduce sampler.
+        if (i == 0) {
+            mReduceBuffer = buffer;
+            mHalfSampler.applyTextureData(*buffer);
+        } else {
+            mHalfBuffer = buffer;
+            mReduceSampler.applyTextureData(*buffer);
+        }
+        mTempSampler.applyTextureData(*buffer);
+
+        if (!mCreateQuarter.ref())
+            break;
+    }
+
+    // Without a half resolution shadow map the half resolution level is only the source of the
+    // quarter resolution level.
+    if (!mCreateHalf.ref()) {
+        utl::DynamicTextureAllocator::instance()->free(mReduceBuffer);
+        mReduceBuffer = nullptr;
     }
 }
 
