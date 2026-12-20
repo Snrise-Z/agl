@@ -579,6 +579,91 @@ void CubeMapMgr::ReservedUnit::initialize(sead::Heap* heap, CubeMapMgr* mgr, Cub
     clearIlluminantInfo_();
 }
 
+// NON_MATCHING: the logic is identical, including every call, allocation and parameter
+// registration; only the stack slots the string temporaries are given and the order in which
+// independent members are loaded and stored differ.
+bool CubeMapMgr::ReservedUnit::preWrite_() const {
+    const sead::SafeString empty_str = sead::SafeString::cEmptyString;
+    sead::Heap* heap = detail::PrivateResource::instance()->getDebugHeap();
+    if (heap == nullptr)
+        return false;
+
+    // The parameter objects are filled in from the state of the unit, so the parameters have to be
+    // written even though preWrite_() is const.
+    ReservedUnit* unit = const_cast<ReservedUnit*>(this);
+
+    unit->mIlluminantDist = -1.0f;
+    unit->mIlluminantSave.tryAllocBuffer(8, heap);
+
+    for (s32 i = 0; i < 8; i++) {
+        IlluminantSave& save = unit->mIlluminantSave[i];
+        const IlluminantInfo& info = unit->mIlluminantInfo[i];
+        // Illuminants that have not been bound to an entity of the scene are left out.
+        if (info.mEntity == nullptr)
+            continue;
+
+        sead::FormatFixedSafeString<32> name("illuminantinfo_%d", i);
+        unit->addObj(&save, name);
+
+        save.mEnable.initializeParameter(info.mEnable, "enable", "", &save);
+        save.mReferEntity.initializeParameter(info.mEntity->mName, "refer_entity", "", &save);
+        save.mReferTex.initializeParameter(
+            info.mTexture != nullptr ? info.mTexture->mName : empty_str, "refer_tex", "", &save);
+        save.mIntensity.initializeParameter(info.mIntensity, "intensity", "", &save);
+        save.mScale.initializeParameter(info.mScale, "scale", "", &save);
+        save.mColor.initializeParameter(info.mColor, "color", "", &save);
+        save.mDistance.initializeParameter(info.mDistance, "distance", "", &save);
+        save.mBlendType.initializeParameter(static_cast<s32>(info.mBlendType), "blend_type", "",
+                                            &save);
+    }
+
+    unit->mEnable = unit->mReservedNode.isLinked();
+    return true;
+}
+
+// NON_MATCHING: the logic is identical; the buffer pointer of the save objects is read before the
+// entity check instead of after it.
+void CubeMapMgr::ReservedUnit::postWrite_() const {
+    ReservedUnit* unit = const_cast<ReservedUnit*>(this);
+
+    for (s32 i = 0; i < 8; i++) {
+        if (unit->mIlluminantInfo[i].mEntity == nullptr)
+            continue;
+        unit->removeObj(&unit->mIlluminantSave[i]);
+    }
+
+    unit->mIlluminantSave.freeBuffer();
+}
+
+// NON_MATCHING: the logic is identical, including every call, allocation and parameter
+// registration; only the stack slots the string temporaries are given and the order in which
+// independent members are loaded and stored differ.
+bool CubeMapMgr::ReservedUnit::preRead_() {
+    const sead::SafeString empty_str = sead::SafeString::cEmptyString;
+    const sead::Color4f color = sead::Color4f::cWhite;
+    sead::Heap* heap = detail::PrivateResource::instance()->getWorkHeap();
+
+    mIlluminantDist = -1.0f;
+    mIlluminantSave.tryAllocBuffer(8, heap);
+
+    for (s32 i = 0; i < 8; i++) {
+        IlluminantSave& save = mIlluminantSave[i];
+        sead::FormatFixedSafeString<32> name("illuminantinfo_%d", i);
+        addObj(&save, name);
+
+        save.mEnable.initializeParameter(true, "enable", "", &save);
+        save.mReferEntity.initializeParameter(empty_str, "refer_entity", "", &save);
+        save.mReferTex.initializeParameter(empty_str, "refer_tex", "", &save);
+        save.mIntensity.initializeParameter(0.0f, "intensity", "", &save);
+        save.mScale.initializeParameter(0.0f, "scale", "", &save);
+        save.mColor.initializeParameter(color, "color", "", &save);
+        save.mBlendType.initializeParameter(0, "blend_type", "", &save);
+        save.mDistance.initializeParameter(3000.0f, "distance", "", &save);
+    }
+
+    return true;
+}
+
 namespace {
 
 /// The up vector and look direction of one cube map face.
