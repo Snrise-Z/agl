@@ -30,6 +30,10 @@ public:
     /// The attribute of the circle primitive, the disc the radial blur pass is drawn with.
     const VertexAttribute& getCircleAttribute() const { return mCircleAttribute; }
 
+    /// The attribute of the cylinder primitive, the mesh the cylinder occlusion queries and the
+    /// shadow mask cylinders are drawn with.
+    const VertexAttribute& getCylinderAttribute() const { return mCylinderAttribute; }
+
     /// The attribute of the sphere primitive without normals, the sphere the glare seed pass
     /// draws its round seeds with.
     const VertexAttribute& getSpherePositionAttribute() const { return mSpherePositionAttribute; }

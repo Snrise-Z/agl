@@ -1,6 +1,7 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <container/seadSafeArray.h>
 #include <heap/seadDisposer.h>
 #include <hostio/seadHostIONode.h>
 #include <math/seadVector.h>
@@ -168,60 +169,60 @@ private:
     // [drawType][quality]. The primitives that are not tessellated (quad, quad triangle, cube and
     // pyramid) have no quality level and are only generated solid or wired.
 
-    GPUMemBlock<Vertex> mQuadVtxMemBlock;  // 0x28
-    GPUMemBlock<u16> mQuadIdxMemBlock[2];  // 0x60
-    VertexBuffer mQuadVtxBuffer;           // 0xd0
-    IndexStream mQuadIdxStream[2];         // 0x1f0
+    GPUMemBlock<Vertex> mQuadVtxMemBlock;            // 0x28
+    GPUMemBlock<u16> mQuadIdxMemBlock[2];            // 0x60
+    VertexBuffer mQuadVtxBuffer;                     // 0xd0
+    sead::SafeArray<IndexStream, 2> mQuadIdxStream;  // 0x1f0
 
-    GPUMemBlock<Vertex> mQuadTriangleVtxMemBlock;  // 0x2b0
-    GPUMemBlock<u16> mQuadTriangleIdxMemBlock[2];  // 0x2e8
-    VertexBuffer mQuadTriangleVtxBuffer;           // 0x358
-    IndexStream mQuadTriangleIdxStream[2];         // 0x478
+    GPUMemBlock<Vertex> mQuadTriangleVtxMemBlock;            // 0x2b0
+    GPUMemBlock<u16> mQuadTriangleIdxMemBlock[2];            // 0x2e8
+    VertexBuffer mQuadTriangleVtxBuffer;                     // 0x358
+    sead::SafeArray<IndexStream, 2> mQuadTriangleIdxStream;  // 0x478
 
-    GPUMemBlock<Vertex> mCubeVtxMemBlock;  // 0x538
-    GPUMemBlock<u16> mCubeIdxMemBlock[2];  // 0x570
-    VertexBuffer mCubeVtxBuffer;           // 0x5e0
-    IndexStream mCubeIdxStream[2];         // 0x700
+    GPUMemBlock<Vertex> mCubeVtxMemBlock;            // 0x538
+    GPUMemBlock<u16> mCubeIdxMemBlock[2];            // 0x570
+    VertexBuffer mCubeVtxBuffer;                     // 0x5e0
+    sead::SafeArray<IndexStream, 2> mCubeIdxStream;  // 0x700
 
-    GPUMemBlock<Vertex> mPyramidVtxMemBlock;  // 0x7c0
-    GPUMemBlock<u16> mPyramidIdxMemBlock[2];  // 0x7f8
-    VertexBuffer mPyramidVtxBuffer;           // 0x868
-    IndexStream mPyramidIdxStream[2];         // 0x988
+    GPUMemBlock<Vertex> mPyramidVtxMemBlock;            // 0x7c0
+    GPUMemBlock<u16> mPyramidIdxMemBlock[2];            // 0x7f8
+    VertexBuffer mPyramidVtxBuffer;                     // 0x868
+    sead::SafeArray<IndexStream, 2> mPyramidIdxStream;  // 0x988
 
-    GPUMemBlock<Vertex> mCircleVtxMemBlock;     // 0xa48
-    GPUMemBlock<u16> mCircleIdxMemBlock[3][3];  // 0xa80
-    VertexBuffer mCircleVtxBuffer;              // 0xc78
-    IndexStream mCircleIdxStream[3][3];         // 0xd98
+    GPUMemBlock<Vertex> mCircleVtxMemBlock;                                // 0xa48
+    GPUMemBlock<u16> mCircleIdxMemBlock[3][3];                             // 0xa80
+    VertexBuffer mCircleVtxBuffer;                                         // 0xc78
+    sead::SafeArray<sead::SafeArray<IndexStream, 3>, 3> mCircleIdxStream;  // 0xd98
 
-    GPUMemBlock<Vertex> mSphereVtxMemBlock;     // 0x10f8
-    GPUMemBlock<u16> mSphereIdxMemBlock[3][3];  // 0x1130
-    VertexBuffer mSphereVtxBuffer;              // 0x1328
-    IndexStream mSphereIdxStream[3][3];         // 0x1448
+    GPUMemBlock<Vertex> mSphereVtxMemBlock;                                // 0x10f8
+    GPUMemBlock<u16> mSphereIdxMemBlock[3][3];                             // 0x1130
+    VertexBuffer mSphereVtxBuffer;                                         // 0x1328
+    sead::SafeArray<sead::SafeArray<IndexStream, 3>, 3> mSphereIdxStream;  // 0x1448
 
-    GPUMemBlock<Vertex> mHemisphereVtxMemBlock;     // 0x17a8
-    GPUMemBlock<u16> mHemisphereIdxMemBlock[3][3];  // 0x17e0
-    VertexBuffer mHemisphereVtxBuffer;              // 0x19d8
-    IndexStream mHemisphereIdxStream[3][3];         // 0x1af8
+    GPUMemBlock<Vertex> mHemisphereVtxMemBlock;                                // 0x17a8
+    GPUMemBlock<u16> mHemisphereIdxMemBlock[3][3];                             // 0x17e0
+    VertexBuffer mHemisphereVtxBuffer;                                         // 0x19d8
+    sead::SafeArray<sead::SafeArray<IndexStream, 3>, 3> mHemisphereIdxStream;  // 0x1af8
 
-    GPUMemBlock<Vertex> mCylinderVtxMemBlock;     // 0x1e58
-    GPUMemBlock<u16> mCylinderIdxMemBlock[2][3];  // 0x1e90
-    VertexBuffer mCylinderVtxBuffer;              // 0x1fe0
-    IndexStream mCylinderIdxStream[2][3];         // 0x2100
+    GPUMemBlock<Vertex> mCylinderVtxMemBlock;                                // 0x1e58
+    GPUMemBlock<u16> mCylinderIdxMemBlock[2][3];                             // 0x1e90
+    VertexBuffer mCylinderVtxBuffer;                                         // 0x1fe0
+    sead::SafeArray<sead::SafeArray<IndexStream, 3>, 2> mCylinderIdxStream;  // 0x2100
 
-    GPUMemBlock<Vertex> mCapsuleVtxMemBlock;     // 0x2340
-    GPUMemBlock<u16> mCapsuleIdxMemBlock[2][3];  // 0x2378
-    VertexBuffer mCapsuleVtxBuffer;              // 0x24c8
-    IndexStream mCapsuleIdxStream[2][3];         // 0x25e8
+    GPUMemBlock<Vertex> mCapsuleVtxMemBlock;                                // 0x2340
+    GPUMemBlock<u16> mCapsuleIdxMemBlock[2][3];                             // 0x2378
+    VertexBuffer mCapsuleVtxBuffer;                                         // 0x24c8
+    sead::SafeArray<sead::SafeArray<IndexStream, 3>, 2> mCapsuleIdxStream;  // 0x25e8
 
-    GPUMemBlock<Vertex> mConeVtxMemBlock;     // 0x2828
-    GPUMemBlock<u16> mConeIdxMemBlock[2][3];  // 0x2860
-    VertexBuffer mConeVtxBuffer;              // 0x29b0
-    IndexStream mConeIdxStream[2][3];         // 0x2ad0
+    GPUMemBlock<Vertex> mConeVtxMemBlock;                                // 0x2828
+    GPUMemBlock<u16> mConeIdxMemBlock[2][3];                             // 0x2860
+    VertexBuffer mConeVtxBuffer;                                         // 0x29b0
+    sead::SafeArray<sead::SafeArray<IndexStream, 3>, 2> mConeIdxStream;  // 0x2ad0
 
-    GPUMemBlock<Vertex> mTorusVtxMemBlock;     // 0x2d10
-    GPUMemBlock<u16> mTorusIdxMemBlock[2][3];  // 0x2d48
-    VertexBuffer mTorusVtxBuffer;              // 0x2e98
-    IndexStream mTorusIdxStream[2][3];         // 0x2fb8
+    GPUMemBlock<Vertex> mTorusVtxMemBlock;                                // 0x2d10
+    GPUMemBlock<u16> mTorusIdxMemBlock[2][3];                             // 0x2d48
+    VertexBuffer mTorusVtxBuffer;                                         // 0x2e98
+    sead::SafeArray<sead::SafeArray<IndexStream, 3>, 2> mTorusIdxStream;  // 0x2fb8
 };
 static_assert(sizeof(PrimitiveShape) == 0x31f8);
 
