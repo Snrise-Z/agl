@@ -82,10 +82,6 @@ public:
     };
 
     KSYS_CHECK_SIZE_NX150(Context, 0xc98);
-
-    sead::Buffer<Context> mContexts;                   // 0x580
-    sead::Buffer<BloomParameter*> mContextParameters;  // 0x590
-    sead::Buffer<BloomParameter> mParameterBuffer;     // 0x5a0
 };
 
 /// The environment object that owns a bloom effect. Its definition is not needed yet.

@@ -80,7 +80,7 @@ void GlareFilter::calcView(s32 view_index, const cull::ViewFrustumCulling& frust
     if (!isViewEnabled(view_index))
         return;
 
-    Context& context = mContexts[view_index];
+    Context& context = mContexts.getBuffer<Context>()[view_index];
     static_cast<cull::ViewFrustumCulling&>(context) = frustum;
     context.mIsDirty = false;
 }
@@ -183,7 +183,7 @@ void GlareFilter::drawToGlareBuffer(DrawContext* draw_context, s32 view_index,
         return;
 
     const GlareFilterParameter* param = mContextParameters[view_index & mMask];
-    const Context& context = mContexts[view_index];
+    const Context& context = mContexts.getBuffer<Context>()[view_index];
     utl::DynamicTextureAllocator* allocator = utl::DynamicTextureAllocator::instance();
 
     // The glare buffers are sized after the mip level the color target that was drawn is read at.
@@ -402,7 +402,7 @@ void GlareFilter::drawBlur_(DrawContext* draw_context, const Tex& dst, const Tex
 }
 
 void GlareFilter::releaseGlareBuffer(s32 view_index) const {
-    const Tex& glare = mContexts[view_index].mTexGlare;
+    const Tex& glare = mContexts.getBuffer<Context>()[view_index].mTexGlare;
 
     if (glare.mIsValid)
         utl::DynamicTextureAllocator::instance()->free(glare.mTextureData);
@@ -649,7 +649,7 @@ void GlareFilter::drawDebug(DrawContext* draw_context, s32 view_index) const {
     if (!mIsDebugDraw)
         return;
 
-    const Context& context = mContexts[view_index];
+    const Context& context = mContexts.getBuffer<Context>()[view_index];
 
     sead::GraphicsContext graphics_context;
     graphics_context.setBlendEnable(0, false);

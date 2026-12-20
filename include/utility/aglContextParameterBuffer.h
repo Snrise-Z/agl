@@ -1,7 +1,9 @@
 #pragma once
 
+#include <basis/seadNew.h>
 #include <basis/seadTypes.h>
 
+#include "utility/aglContextBuffer.h"
 #include "utility/aglContextParameterBufferImpl.h"
 
 namespace sead {
@@ -13,21 +15,26 @@ namespace agl::utl {
 /// Owns the parameter objects and the context data of one post effect.
 ///
 /// P is the parameter object type of the effect T and is inherited so that the effect itself is
-/// a parameter object. T declares its buffers itself (the context type is nested in T), this base
-/// allocates and frees them for every post effect.
+/// a parameter object. This base allocates and frees the effect's buffers for every post effect.
 template <typename T, typename P>
 class ContextParameterBuffer : public ContextParameterBufferImpl, public P {
 public:
     virtual ~ContextParameterBuffer();
 
     void initializeContextParameterBuffer(s32 context_num, bool is_single, sead::Heap* heap);
+
+    // These three buffers sit at the end of the effect's layout; their absolute offsets depend on
+    // the effect (0x1e0/0x1f0/0x200 for FlareFilter).
+    ContextBuffer mContexts;
+    sead::Buffer<P*> mContextParameters;
+    sead::Buffer<P> mParameterBuffer;
 };
 
 template <typename T, typename P>
 ContextParameterBuffer<T, P>::~ContextParameterBuffer() {
     T* const effect = static_cast<T*>(this);
 
-    effect->mContexts.freeBuffer();
+    effect->mContexts.template freeBuffer<typename T::Context>();
     effect->mContextParameters.freeBuffer();
     effect->mParameterBuffer.freeBuffer();
 }
@@ -47,11 +54,10 @@ void ContextParameterBuffer<T, P>::initializeContextParameterBuffer(s32 context_
     ContextParameterBufferImpl::initialize(context_num, single, heap);
 
     if (mContextNum > 0)
-        effect->mContexts.tryAllocBuffer(mContextNum, heap);
+        mContexts.template tryAllocBuffer<typename T::Context>(mContextNum, heap);
 
-    // Every effect allocates its own type-specific buffers per context, and needs the context
-    // themselves for that, so each context initializes itself.
-    for (auto& context : effect->mContexts)
+    // Every effect can initialise its own contexts now that they are allocated.
+    for (auto& context : mContexts.template getBuffer<typename T::Context>())
         context.initialize(heap);
 
     if (!single && mNum > 1)

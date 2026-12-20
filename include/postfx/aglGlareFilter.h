@@ -173,10 +173,6 @@ private:
                          const sead::Color4f& color, bool use_clear_graphics_context) const;
 
 public:
-    sead::Buffer<Context> mContexts;                         // 0x1a8
-    sead::Buffer<GlareFilterParameter*> mContextParameters;  // 0x1b8
-    sead::Buffer<GlareFilterParameter> mParameterBuffer;     // 0x1c8
-
     /// The parameter IO that holds the parameter object of the effect.
     utl::IParameterIO mParameterIO;  // 0x1d8
     /// The hostio node of the effect.
