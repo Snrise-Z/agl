@@ -90,6 +90,12 @@ public:
         return mQuadTriangleIdxStream[static_cast<s32>(draw_type)];
     }
 
+    /// The index stream that draws the cube primitive, the unit cube the decal primitives are
+    /// instanced with.
+    const IndexStream& getCubeIdxStream(DrawType draw_type) const {
+        return mCubeIdxStream[static_cast<s32>(draw_type)];
+    }
+
     /// The index stream that draws the circle primitive at the given level of detail.
     const IndexStream& getCircleIdxStream(Quality quality, DrawType draw_type) const {
         return mCircleIdxStream[static_cast<s32>(quality)][static_cast<s32>(draw_type)];

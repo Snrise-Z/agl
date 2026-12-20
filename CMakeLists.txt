@@ -256,6 +256,7 @@ add_library(agl OBJECT
   src/effect/aglFxDecalAoMgr.cpp
   src/effect/aglFxDecalAoObject.cpp
   src/effect/aglFxDecalDrawer.cpp
+  src/effect/aglFxDecalSimple.cpp
   src/effect/aglFxDecalTextureDrawer.cpp
   src/effect/aglFxDecalTrail.cpp
   src/effect/aglFxDecalTrailMgr.cpp
