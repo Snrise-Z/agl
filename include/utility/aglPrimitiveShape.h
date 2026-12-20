@@ -53,11 +53,30 @@ public:
     /// The vertex buffer of the quad primitive, the rectangle covering the unit quad.
     const VertexBuffer& getQuadVtxBuffer() const { return mQuadVtxBuffer; }
 
+    /// The vertex buffer of the quad triangle primitive, the two triangles covering the unit
+    /// quad.
+    const VertexBuffer& getQuadTriangleVtxBuffer() const { return mQuadTriangleVtxBuffer; }
+
+    /// The vertex buffer of the cube primitive.
+    const VertexBuffer& getCubeVtxBuffer() const { return mCubeVtxBuffer; }
+
+    /// The vertex buffer of the pyramid primitive.
+    const VertexBuffer& getPyramidVtxBuffer() const { return mPyramidVtxBuffer; }
+
+    /// The vertex buffer of the circle primitive.
+    const VertexBuffer& getCircleVtxBuffer() const { return mCircleVtxBuffer; }
+
     /// The vertex buffer of the sphere primitive.
     const VertexBuffer& getSphereVtxBuffer() const { return mSphereVtxBuffer; }
 
     /// The vertex buffer of the cylinder primitive.
     const VertexBuffer& getCylinderVtxBuffer() const { return mCylinderVtxBuffer; }
+
+    /// The vertex buffer of the capsule primitive.
+    const VertexBuffer& getCapsuleVtxBuffer() const { return mCapsuleVtxBuffer; }
+
+    /// The vertex buffer of the cone primitive.
+    const VertexBuffer& getConeVtxBuffer() const { return mConeVtxBuffer; }
 
     /// The index stream that draws the quad primitive, the rectangle covering the unit quad.
     const IndexStream& getQuadIdxStream(DrawType draw_type) const {
