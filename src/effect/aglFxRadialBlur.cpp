@@ -7,6 +7,13 @@
 #include "KingSystem/Graphics/aglTextureDataAccessor.h"
 #include "utility/aglDynamicTextureAllocator.h"
 
+namespace sead {
+// The blur contexts are allocated with sead::Buffer::tryAllocBuffer, whose instantiation for this
+// element type is emitted by sead itself; declaring it extern keeps this translation unit from
+// emitting a second, equally-named weak copy of the function.
+extern template bool Buffer<agl::fx::RadialBlur::Context>::tryAllocBuffer(s32, Heap*, s32);
+}  // namespace sead
+
 namespace agl::fx {
 
 namespace {
