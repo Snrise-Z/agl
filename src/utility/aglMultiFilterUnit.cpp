@@ -31,6 +31,9 @@ namespace agl::utl {
 
 namespace {
 
+/// The shader program the reduce filter draws with; the variation is selected by the scale.
+constexpr s32 cReduceProgramIndex = 92;
+
 /// The shader program the expand filter draws with; the variation is selected by the scale.
 constexpr s32 cExpandProgramIndex = 93;
 
@@ -450,6 +453,124 @@ void Trimming::doCalcResultInfo_(MultiFilterResultInfo* result_info) const {
 void Trimming::doGenMessage_(sead::hostio::Context* context) {
     mTrimCenter.genMessageParameter(context, "Min=-1.0, Max=1.0");
     mTrimScale.genMessageParameter(context, "Min=0.0, Max=1.0");
+}
+
+ReduceFilter::~ReduceFilter() {}
+
+void ReduceFilter::doDraw_(agl::DrawContext* draw_context, MultiFilterDrawContext* context) const {
+    // reduce_scale is the total reduction exponent. A scale of three or four is split into a
+    // first pass, which reduces by two or four, and the trailing pass, which always reduces by
+    // four.
+    const s32 reduce_scale = mReduceScale.ref();
+    FilterScale scale = static_cast<FilterScale>(reduce_scale);
+    if (reduce_scale == 3)
+        scale = FilterScale::cFilterScale_1;
+    else if (reduce_scale == 4)
+        scale = FilterScale::cFilterScale_2;
+    else {
+        drawReduce_(draw_context, context, scale);
+        return;
+    }
+    drawReduce_(draw_context, context, scale);
+    drawReduce_(draw_context, context, FilterScale::cFilterScale_2);
+}
+
+// NON_MATCHING: only the assignment of the callee-saved registers, the instruction scheduling and
+// the stack frame layout differ; the same source texture is selected, the same clamped output
+// size is computed, the same dynamic texture, render target, render buffer and sampler are set up,
+// the same shader program variation is activated, the same three uniforms are set behind the same
+// validity check and the same attribute and index stream are drawn, before the previous result
+// texture is released and the component selection is updated. The source texture is picked with a
+// branch instead of a conditional select and the previous result texture is spilled while the
+// render target color stays in a register, which makes the frame slightly larger.
+void ReduceFilter::drawReduce_(agl::DrawContext* draw_context, MultiFilterDrawContext* context,
+                               FilterScale scale) const {
+    agl::TextureData* prev_texture = context->mResultTexture;
+    agl::TextureData* src_texture = prev_texture != nullptr ? prev_texture : context->mSrcTexture;
+
+    // Reducing shrinks the texture the chain currently holds by the power of two given by the
+    // scale, but the result never gets smaller than a single texel.
+    const s32 width = sead::Mathi::max(
+        1, static_cast<s32>(sead::Mathu::max(static_cast<u32>(src_texture->getWidth()), 1u) >>
+                            static_cast<s32>(scale)));
+    const s32 height = sead::Mathi::max(
+        1, sead::Mathi::max(src_texture->getMinHeight_(), src_texture->getHeight()) >>
+               static_cast<s32>(scale));
+
+    agl::TextureData* texture =
+        context->mTextureCache.alloc(draw_context, "MultiFilterReduce", context->mFormat, width,
+                                     height, 1, nullptr, DynamicTextureCache::AllocateType(), true);
+    context->mResultTexture = texture;
+
+    context->mRenderTargetColor.applyTextureData(*texture);
+
+    const sead::Vector2f size(static_cast<f32>(width), static_cast<f32>(height));
+    context->mRenderBuffer.setVirtualSize(size);
+    context->mRenderBuffer.setPhysicalArea(sead::BoundBox2f(sead::Vector2f::zero, size));
+    context->mSampler.applyTextureData(*src_texture);
+
+    const s32 core_id = sead::CoreInfo::getCurrentCoreId();
+    if (!DynamicTextureAllocator::instance()->getContext(core_id).isOverflowed()) {
+        context->mRenderBuffer.bind(draw_context);
+        sead::Viewport viewport(context->mRenderBuffer);
+        viewport.apply(draw_context, context->mRenderBuffer);
+
+        ShaderProgram* program = detail::ShaderHolder::instance()
+                                     ->getShaderProgram(cReduceProgramIndex)
+                                     ->getVariation(static_cast<s32>(scale));
+        program->activate(draw_context, true);
+
+        const f32 offset_adjust = mOffsetAdjust.ref();
+        UniformLocation* uniform = program->getUniform(2);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 1, &offset_adjust);
+
+        // The shader is given the reciprocal of the sampled texture's width in both components.
+        const u32 src_texture_width =
+            sead::Mathu::max(static_cast<u32>(src_texture->getWidth()), 1u);
+        const sead::Vector2f texel_size(1.0f / static_cast<f32>(src_texture_width),
+                                        1.0f / static_cast<f32>(src_texture_width));
+        uniform = program->getUniform(1);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 2, &texel_size);
+
+        // The remaining parameter pairs a zero offset with a unit scale.
+        const sead::Vector4f uv_transform(0.0f, 0.0f, 1.0f, 1.0f);
+        uniform = program->getUniform(0);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &uv_transform);
+
+        program->validate_();
+        context->mSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+        VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+        drawIndexStream(draw_context, PrimitiveShape::instance()->getQuadIdxStream(
+                                          PrimitiveShape::DrawType::Solid));
+        context->mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
+
+    if (prev_texture != nullptr)
+        context->mTextureCache.free(prev_texture);
+
+    if (context->mCompSelChanged) {
+        context->mSampler.setCompSel(TextureCompSel::cTextureCompSel_R,
+                                     TextureCompSel::cTextureCompSel_G,
+                                     TextureCompSel::cTextureCompSel_B, context->mAlphaCompSel);
+        context->mCompSelChanged = false;
+    }
+}
+
+void ReduceFilter::doCalcResultInfo_(MultiFilterResultInfo* result_info) const {
+    result_info->mWidth = sead::Mathi::max(1, result_info->mWidth >> mReduceScale.ref());
+    result_info->mHeight = sead::Mathi::max(1, result_info->mHeight >> mReduceScale.ref());
+}
+
+void ReduceFilter::doResetParameters_() {
+    mReduceScale = 2;
+    mOffsetAdjust = 0.0f;
+}
+
+void ReduceFilter::doGenMessage_(sead::hostio::Context* context) {
+    mOffsetAdjust.genMessageParameter(context, "Min=-10, Max=10");
 }
 
 ExpandFilter::~ExpandFilter() {}
