@@ -43,6 +43,12 @@ public:
         void initialize(const sead::SafeString& name, const EnvObjBuffer::AllocateArg& arg, int num,
                         EnvObjMgr* env_obj_mgr, sead::Heap* heap);
 
+        /// The number of environment object sets the template holds.
+        s32 getSetNum() const { return mSets.size(); }
+        /// The environment object set at the given index.
+        EnvObjSet& getSet(s32 index) { return mSets[index]; }
+        const EnvObjSet& getSet(s32 index) const { return mSets[index]; }
+
     private:
         friend class EnvObjSetMgr;
 
@@ -71,6 +77,12 @@ public:
     const EnvObjSet* getEnvObjSet(s32 index) const { return mEnvObjSets[index]; }
     /// The environment object sets the manager holds, in template order.
     const sead::PtrArray<EnvObjSet>& getEnvObjSets() const { return mEnvObjSets; }
+
+    /// The number of templates the manager created.
+    s32 getTemplateCount() const { return mTemplateCount; }
+    /// The template at the given index.
+    Template* getTemplate(s32 index) { return &mTemplates[index]; }
+    const Template* getTemplate(s32 index) const { return &mTemplates[index]; }
 
 private:
     EnvObjMgr* mpEnvObjMgr;

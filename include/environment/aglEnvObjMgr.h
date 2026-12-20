@@ -30,7 +30,10 @@ public:
 
     private:
         u32 _20c = 0x100;
-        u32 _210 = 1;
+
+    public:
+        /// The number of views the environment objects are updated for.
+        u32 mNumViews = 1;  // 0x210
     };
 
     // Parameter list of one environment object type. It is a child of the manager's parameter IO
@@ -75,5 +78,8 @@ private:
     u8 _478[0x18];                           // 0x478
 };
 KSYS_CHECK_SIZE_NX150(EnvObjMgr, 0x490);
+
+static_assert(offsetof(EnvObjMgr::InitArg, mNumViews) == 0x210,
+              "EnvObjMgr::InitArg::mNumViews offset mismatch");
 
 }  // namespace agl::env

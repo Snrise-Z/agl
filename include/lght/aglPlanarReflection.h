@@ -64,6 +64,16 @@ public:
     PlanarReflection();
     ~PlanarReflection() override;
 
+    /// Binds the callback that draws the reflected models. The delegate is constructed inside the
+    /// reflection so the owner must outlive it.
+    template <typename T>
+    void setCallback(const T* instance, void (T::*method)(const CallbackArg&) const) {
+        // The delegate stores a pointer to a member function of the unqualified class and casts
+        // the const away when it invokes the callback.
+        mpCallback = new (mCallbackStorage) sead::Delegate1<const T, const CallbackArg&>(
+            instance, reinterpret_cast<void (T::*)(const CallbackArg&)>(method));
+    }
+
     /// Creates the context of every view and the debug texture page.
     void initialize(s32 view_num, sead::Heap* heap);
     /// Builds the mirrored camera of a view out of the view matrix of \a camera.
@@ -76,8 +86,9 @@ public:
 private:
     sead::Buffer<Context> mContexts;  // 0x1d8
     /// Bit 0 aligns the reflection buffers and gives the depth buffer a HiZ buffer.
-    u32 mFlags;     // 0x1e8
-    u8 _1ec[0x24];  // 0x1ec
+    u32 mFlags;  // 0x1e8
+    /// Uninitialized storage for the delegate setCallback binds; mpCallback points inside it.
+    u8 mCallbackStorage[0x24];  // 0x1ec
     /// Draws the reflected models; the game binds it while the reflection is rendered.
     sead::IDelegate1<CallbackArg const&>* mpCallback;  // 0x210
     agl::utl::IParameterObj mParam;                    // 0x218
