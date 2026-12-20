@@ -173,7 +173,15 @@ public:
     utl::Parameter<f32> mDepthMaskReference;         // 0x960
 
 private:
-    u8 _980[0xa38 - 0x980];  // 0x980
+    u8 _980[0x990 - 0x980];  // 0x980
+
+public:
+    /// The FXAA adjustment factor the GPU stress test drives while it measures the frame time with
+    /// different anti-aliasing settings. FXAA is only applied while it is positive.
+    f32 mFxaaStressValue;  // 0x990
+
+private:
+    u8 _994[0xa38 - 0x994];  // 0x994
 
 public:
     sead::Buffer<Context> mContexts;  // 0xa38
@@ -194,6 +202,7 @@ KSYS_CHECK_SIZE_NX150(FilterAA, 0x1228);
 static_assert(offsetof(FilterAA, mParameter) == 0x6f0);
 static_assert(offsetof(FilterAA, mAntialiasType) == 0x720);
 static_assert(offsetof(FilterAA, mDepthMaskReference) == 0x960);
+static_assert(offsetof(FilterAA, mFxaaStressValue) == 0x990);
 static_assert(offsetof(FilterAA, mContexts) == 0xa38);
 
 }  // namespace pfx
