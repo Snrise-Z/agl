@@ -11,7 +11,6 @@ class Heap;
 
 namespace agl::detail {
 
-// TODO: only the constructor and singleton disposer are decompiled.
 class RootNode : public sead::hostio::Node {
     SEAD_SINGLETON_DISPOSER(RootNode)
 
