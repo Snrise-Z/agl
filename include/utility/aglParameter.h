@@ -310,6 +310,8 @@ inline ParameterBase* Parameter<sead::FixedSafeString<32>>::clone(sead::Heap* he
 template <typename T>
 class ParameterBuffer : public Parameter<T*> {
 public:
+    /// A buffer is a parameter of a pointer; the buffer itself is allocated later.
+    using Parameter<T*>::Parameter;
     ParameterBuffer() = default;
 
     ~ParameterBuffer() override { freeBuffer(); }

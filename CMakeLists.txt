@@ -316,6 +316,7 @@ add_library(agl OBJECT
   src/postfx/aglBloomParameter.cpp
   src/postfx/aglDepthOfField.cpp
   src/postfx/aglFilterAA.cpp
+  src/sdw/aglDepthShadow.cpp
   src/sdw/aglShadowFrustum.cpp
   src/sdw/aglShadowMap.cpp
   src/sdw/aglShadowMask.cpp
