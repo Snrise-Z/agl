@@ -10,6 +10,7 @@
 #include "common/aglDrawContext.h"
 #include "common/aglShaderProgram.h"
 #include "detail/aglShaderHolder.h"
+#include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
 #include "utility/aglImageFilter2D.h"
 #include "utility/aglPrimitiveShape.h"
@@ -375,6 +376,16 @@ void StaticDepthShadow::end(DrawContext* draw_context) const {
 
     utl::DynamicTextureAllocator::instance()->free(mVarianceBuffer);
     mVarianceBuffer = nullptr;
+}
+
+void StaticDepthShadow::drawDebug(DrawContext* draw_context, const sead::Matrix34f& view_matrix,
+                                  const sead::Matrix44f& projection_matrix) const {
+    if (!mIsDrawDebug)
+        return;
+
+    utl::DevTools::drawCameraAndFrustum(draw_context, mCamera, mProjection, view_matrix,
+                                        projection_matrix, true, sead::Color4f::cWhite,
+                                        sead::Color4f::cWhite, 1.0f);
 }
 
 }  // namespace agl::sdw
