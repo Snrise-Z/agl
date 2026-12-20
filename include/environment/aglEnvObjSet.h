@@ -36,6 +36,7 @@ public:
     EnvObjSet();
     ~EnvObjSet();
 
+    void allocBuffer(const AllocateArg& arg, sead::Heap* heap) override;
     void bind(EnvObjMgr* env_obj_mgr);
 
     /// Makes the first reference of the set that does not name an environment object refer to the
@@ -45,9 +46,14 @@ public:
     const sead::SafeString& getName() const { return mName.ref(); }
 
     agl::utl::Parameter<sead::FixedSafeString<32>> mName;  // 0x90
-
-private:
-    u8 _e0[0x90];  // 0xe0
+    /// The parameters that describe the set itself.
+    agl::utl::ParameterList mEnvObjRefParamList;  // 0xe0
+    u8 _128[8];                                   // 0x128
+    /// The parameters of the set, one parameter object per set.
+    agl::utl::ParameterObj mSetting;  // 0x130
+    /// The references to the environment objects of the set.
+    sead::Buffer<Ref> mRefs;  // 0x160
 };
+KSYS_CHECK_SIZE_NX150(EnvObjSet, 0x170);
 
 }  // namespace agl::env

@@ -120,6 +120,7 @@ add_library(agl OBJECT
   include/g3d/aglTextureDataInitializerG3D.h
   include/g3d/aglTextureUtilG3D.h
   include/g3d/aglVertexFormatInfo.h
+  include/lght/aglLightMap.h
   include/lght/aglLightPrePassLightMgr.h
   include/lght/aglLightPrePassLightMgrBase.h
   include/lght/aglLocalLightMapObj.h
@@ -289,6 +290,7 @@ add_library(agl OBJECT
   src/g3d/aglTextureDataInitializerG3D.cpp
   src/g3d/aglTextureUtilG3D.cpp
   src/g3d/aglVertexFormatInfo.cpp
+  src/lght/aglLightMap.cpp
   src/lght/aglLightMapMgr.cpp
   src/lght/aglLightPrePass.cpp
   src/lght/aglLightPrePassLightMgr.cpp
