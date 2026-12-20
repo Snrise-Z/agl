@@ -23,6 +23,10 @@ namespace sead {
 class Heap;
 }
 
+namespace agl {
+class DrawContext;
+}
+
 namespace agl::fx {
 
 /// The volume mask post effect. It builds a screen-space volume the shader ray-marches and
@@ -141,6 +145,39 @@ public:
     void setViewInfo(u32 view_index, const sead::Matrix44f& projection, const sead::Matrix34f& view,
                      f32 near, f32 far);
 
+    /// Allocates the mask texture of every layer of a view and binds it to the sampler of the
+    /// layer.
+    void allocateMaskTexture(DrawContext* draw_context, u32 view_index);
+    /// Releases the mask textures of the layers of a view.
+    void releaseMaskTexture(u32 view_index);
+    /// Allocates the temporary textures a view is rendered into.
+    void allocateTempTexture(DrawContext* draw_context, u32 view_index) const;
+    /// Releases the temporary textures a view is rendered into.
+    void releaseTempTexture(u32 view_index) const;
+
+    /// Draws the volume mask of a view, reading the depth of the scene from @a depth_sampler.
+    void draw(DrawContext* draw_context, u32 view_index, const TextureSampler& depth_sampler) const;
+    /// Draws the debug representation of one layer of a view.
+    void drawDebug(DrawContext* draw_context, u32 view_index, u32 unit_index,
+                   const sead::Matrix34f& mtx) const;
+
+    /// Reduces the depth of the scene into the depth textures of the layers.
+    void drawReduceDepth(DrawContext* draw_context, u32 view_index,
+                         const TextureSampler& depth_sampler) const;
+    /// Reduces the shadow maps of the view into the shadow textures of the layers.
+    void drawReduceShadow(DrawContext* draw_context, u32 view_index) const;
+    /// Builds the mask of one layer by projecting its depth slice.
+    void drawLayer(DrawContext* draw_context, u32 view_index, u32 unit_index) const;
+    /// Builds the mask of one layer by ray marching its depth slice.
+    void drawRayMarch(DrawContext* draw_context, u32 view_index, u32 unit_index) const;
+    /// Blurs the mask of one layer.
+    void drawBlur(DrawContext* draw_context, u32 view_index, u32 unit_index) const;
+
+    /// Binds the frame buffer a draw of one layer renders into.
+    void bindRenderBuffer(DrawContext* draw_context, u32 view_index, TextureData* layer_texture,
+                          TextureData* depth_texture, GPUMemVoidAddr depth_address, u32 mode,
+                          bool is_clear) const;
+
     /// Whether the volume mask is enabled.
     bool isEnable() const { return mEnable.ref(); }
 
@@ -152,11 +189,14 @@ private:
     /* 0x238 */ sead::Buffer<View> mViews;
     /* 0x248 */ u32 mFormat;
     /* 0x24c */ u32 _24c;
-    /* 0x250 */ u8 _250;
+    /// Whether draw builds the mask by ray marching the depth of the scene instead of projecting
+    /// the layers.
+    /* 0x250 */ u8 mIsUseRayMarch;
     /* 0x251 */ u8 _251[3];
     /// Whether drawDebug draws the effect at all.
     /* 0x254 */ u8 mIsDebug;
-    /* 0x255 */ u8 _255;
+    /// Whether drawDebug draws the first, the middle and the last layer with a full weight.
+    /* 0x255 */ u8 mIsDebugHighlightLayer;
     /* 0x256 */ u16 _256;
     /* 0x258 */ utl::DebugTexturePage mDebugTexturePage;
     /// The parameter object the common parameters are mounted under.

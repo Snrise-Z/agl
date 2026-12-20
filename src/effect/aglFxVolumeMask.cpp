@@ -1,7 +1,17 @@
 #include "effect/aglFxVolumeMask.h"
 
+#include <nvn/nvn_FuncPtrInline.h>
+#include <gfx/seadGraphicsContext.h>
 #include <math/seadMathCalcCommon.h>
 #include <prim/seadSafeString.h>
+
+#include "KingSystem/Graphics/aglIndexStream.h"
+#include "common/aglDrawContext.h"
+#include "common/aglShaderProgram.h"
+#include "detail/aglShaderHolder.h"
+#include "utility/aglDynamicTextureAllocator.h"
+#include "utility/aglPrimitiveShape.h"
+#include "utility/aglVertexAttributeHolder.h"
 
 namespace agl::utl {
 
@@ -16,6 +26,16 @@ extern template class Parameter<sead::Color4f>;
 }  // namespace agl::utl
 
 namespace agl::fx {
+
+namespace {
+
+// The shader program the debug view of the layers is drawn with.
+constexpr s32 cVolumeMaskDebugProgramIndex = 187;
+
+// The distance drawDebug adds to a layer so its depth stays clear of the near plane.
+constexpr f32 cDebugLayerDepthBias = 7.6293945e-06f;
+
+}  // namespace
 
 // NON_MATCHING: the default color is materialized with immediate moves rather than being loaded
 // from read-only constants; the same color is written.
@@ -156,6 +176,218 @@ void VolumeMask::setViewInfo(u32 view_index, const sead::Matrix44f& projection,
     view.mDepthScaleY = 1.0f / (projection_scale * view.mProjection.m[1][1] / near * near);
 
     view.mInvView.setInverse(view.mView);
+}
+
+void VolumeMask::allocateMaskTexture(DrawContext* draw_context, u32 view_index) {
+    View& view = mViews[view_index];
+    if (!view.mIsEnable)
+        return;
+
+    for (s32 i = 0; i < mUnits.size(); ++i) {
+        const u8 reduce_level = mUnits[i].mLayerReduceLevel;
+        const u32 width = sead::Mathu::max(static_cast<u32>(view.mWidth) >> reduce_level, 1u);
+        const u32 height = sead::Mathu::max(static_cast<u32>(view.mHeight) >> reduce_level, 1u);
+
+        view.mMaskTextures[i] = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, sead::SafeString("volume mask - mask"),
+            static_cast<TextureFormat>(mFormat), width, height, 1, nullptr,
+            static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+        view.mMaskSamplers[i].applyTextureData(*view.mMaskTextures[i]);
+    }
+}
+
+void VolumeMask::releaseMaskTexture(u32 view_index) {
+    View& view = mViews[view_index];
+    if (!view.mIsEnable)
+        return;
+
+    for (s32 i = 0; i < mUnits.size(); ++i) {
+        if (view.mMaskTextures[i] == nullptr)
+            continue;
+
+        utl::DynamicTextureAllocator::instance()->free(view.mMaskTextures[i]);
+        view.mMaskTextures[i] = nullptr;
+    }
+}
+
+void VolumeMask::draw(DrawContext* draw_context, u32 view_index,
+                      const TextureSampler& depth_sampler) const {
+    if (!isEnable())
+        return;
+
+    const View& view = mViews[view_index];
+    if (!view.mIsEnable)
+        return;
+
+    allocateTempTexture(draw_context, view_index);
+    drawReduceDepth(draw_context, view_index, depth_sampler);
+    drawReduceShadow(draw_context, view_index);
+
+    for (s32 i = 0; i < mUnits.size(); ++i) {
+        if (!mUnits[i].mEnable)
+            continue;
+
+        if (mIsUseRayMarch != 0)
+            drawRayMarch(draw_context, view_index, i);
+        else
+            drawLayer(draw_context, view_index, i);
+
+        drawBlur(draw_context, view_index, i);
+    }
+
+    // The debug texture page entries of a layer are empty in the release build: the names of its
+    // mask, raw and depth textures are only formatted and then dropped.
+    const char* const cTextureNames[] = {"%d : mask", "%d : raw", "%d : depth"};
+    for (s32 i = 0; i < mUnits.size(); ++i) {
+        for (const char* name : cTextureNames)
+            sead::FormatFixedSafeString<32>(name, i);
+    }
+
+    releaseTempTexture(view_index);
+}
+
+// NON_MATCHING: the same program variation, sampler state, uniforms and draw calls are set up in
+// the same order with the same values. Only the code generation differs: the projection product of
+// the debug view is evaluated one row at a time instead of loading both matrices up front, the
+// size of the projection uniform of a view without shadow maps is selected inline instead of
+// branching around it, and the registers are allocated differently.
+void VolumeMask::drawDebug(DrawContext* draw_context, u32 view_index, u32 unit_index,
+                           const sead::Matrix34f& mtx) const {
+    if (!isEnable())
+        return;
+
+    const View& view = mViews[view_index];
+    if (!view.mIsEnable)
+        return;
+
+    const Unit& unit = mUnits[unit_index];
+    if (!unit.mEnable)
+        return;
+
+    if (mIsDebug == 0)
+        return;
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cVolumeMaskDebugProgramIndex);
+    program =
+        program->getVariation(program->getVariationMacros()[0].mVariationNum * view.mShadowNum);
+
+    // The debug view draws the depth slices of the layers as blended quads.
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(true);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setDepthFunc(static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_LESS));
+    graphics_context.setBlendEnable(0, true);
+    graphics_context.setBlendFactor(
+        0, static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_SRC_ALPHA),
+        static_cast<sead::Graphics::BlendFactor>(NVN_BLEND_FUNC_ONE));
+    graphics_context.setAlphaTestEnable(false);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
+    graphics_context.apply(draw_context);
+
+    sead::Matrix44f transform;
+    transform.setMul(view.mProjection, mtx);
+
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(10);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 16, &transform);
+
+    uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 12, &view.mInvView);
+
+    const s32 layer_num = unit.mLayerNumber;
+    uniform = program->getUniform(4);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &layer_num);
+
+    const TextureData& shadow_texture = view.mShadowSampler->getTextureData();
+    const u32 shadow_width = sead::Mathu::max(shadow_texture.getWidth(), 1u);
+    const u32 shadow_height =
+        sead::Mathi::max(shadow_texture.getMinHeight_(), shadow_texture.getHeight());
+    const sead::Vector2f inv_shadow_size(1.0f / static_cast<f32>(shadow_width),
+                                         1.0f / static_cast<f32>(shadow_height));
+    uniform = program->getUniform(9);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &inv_shadow_size);
+
+    const sead::Vector2f shadow_amp(unit.mShadowmapAmpHigh - unit.mShadowmapAmpLow,
+                                    unit.mShadowmapAmpLow);
+    uniform = program->getUniform(8);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &shadow_amp);
+
+    const s32 shadow_num = view.mShadowNum;
+
+    uniform = program->getUniform(6);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, shadow_num ? shadow_num * 16 : 16,
+                               view.mShadowProjections);
+
+    uniform = program->getUniform(7);
+    if (uniform->isValid() && shadow_num != 0) {
+        sead::Vector4f shadow_amps[View::cShadowNum];
+        for (s32 i = 0; i < shadow_num; ++i) {
+            shadow_amps[i].x = view.mShadowAmp[i];
+            shadow_amps[i].y = 0.0f;
+            shadow_amps[i].z = 0.0f;
+            shadow_amps[i].w = 0.0f;
+        }
+        uniform->setUniformNVN(draw_context, shadow_num == 1 ? 1 : shadow_num * 4, shadow_amps);
+    }
+
+    view.mShadowSampler->activate(draw_context, program->getSamplerLocation(1), -1, false);
+    utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+
+    // The layers are drawn from the farthest to the nearest one, starting at the distance the
+    // range begins with.
+    const f32 range_near = unit.mAutoAdjustNear && view.mNear > 0.0f ? view.mNear : unit.mRangeNear;
+    const f32 range_span =
+        sead::Mathf::max(unit.mRangeFar - range_near, (unit.mRangeFar - unit.mRangeNear) * 0.5f);
+    const f32 layer_step = 1.0f / static_cast<f32>(unit.mLayerNumber - 1);
+
+    sead::Vector4f depth_range(1.0f, view.mNear, view.mFar, 1.0f - view.mNear / view.mFar);
+
+    const bool is_linear = unit.mLayerDistNonlinear == 1.0f;
+    for (s32 i = unit.mLayerNumber - 1; i >= 0; --i) {
+        const f32 layer_index = static_cast<f32>(static_cast<u32>(i));
+        const f32 ratio = is_linear ? layer_index / static_cast<f32>(unit.mLayerNumber - 1) :
+                                      layer_index * layer_step;
+        const f32 dist =
+            range_near +
+            range_span * (is_linear ? ratio : sead::Mathf::pow(ratio, unit.mLayerDistNonlinear));
+        if (view.mNear >= dist)
+            break;
+
+        const f32 biased_dist = dist + cDebugLayerDepthBias;
+        const sead::Vector4f depth_slice(biased_dist * view.mDepthScaleX,
+                                         biased_dist * view.mDepthScaleY, biased_dist, layer_index);
+
+        depth_range.x = mIsDebugHighlightLayer != 0 && (i == 0 || i + 1 == unit.mLayerNumber ||
+                                                        i == unit.mLayerNumber / 2) ?
+                            1.0f :
+                            layer_step;
+
+        uniform = program->getUniform(3);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &depth_range);
+
+        uniform = program->getUniform(2);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 4, &depth_slice);
+
+        const IndexStream& index_stream =
+            utl::PrimitiveShape::instance()->getQuadIdxStream(utl::PrimitiveShape::DrawType::Solid);
+        if (index_stream.getNumIndices() != 0) {
+            nvnCommandBufferDrawElements(
+                draw_context->getCommandBuffer()->ToData()->pNvnCommandBuffer,
+                index_stream.getDrawPrimitive(),
+                static_cast<NVNindexType>(index_stream.getFormat()), index_stream.getNumIndices(),
+                nvnBufferGetAddress(index_stream.getBufferObj()));
+        }
+    }
 }
 
 }  // namespace agl::fx

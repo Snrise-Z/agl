@@ -99,6 +99,9 @@ public:
     /// The resolution mode of the shadow pre-pass; 1 draws it at half resolution.
     s32 getResolutionMode() const { return mResolutionMode.ref(); }
 
+    /// Whether the decal AO is drawn into the shadow buffer.
+    bool isUseDecalAo() const { return mIsUseDecalAo.ref(); }
+
     /// The data of @a cascade_index; cascades past the end use the first entry.
     const Context& getView(s32 cascade_index) const {
         return static_cast<u32>(cascade_index) < static_cast<u32>(mViews.size()) ?

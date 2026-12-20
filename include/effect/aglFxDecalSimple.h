@@ -73,7 +73,8 @@ protected:
     /* 0xd85 */ bool mIsEnableColorG;
     /* 0xd86 */ bool mIsEnableColorB;
     /* 0xd87 */ bool mIsEnableColorA;
-    /* 0xd88 */ u8 _d88[4];
+    /// Non-zero when the decal is drawn as an AO decal.
+    /* 0xd88 */ s32 mIsAo;
 };
 
 }  // namespace agl::fx
