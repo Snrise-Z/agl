@@ -157,6 +157,7 @@ add_library(agl OBJECT
   include/proc/aglLUT.h
   include/sdw/aglShadowFrustum.h
   include/sdw/aglShadowPrePass.h
+  include/sdw/aglStaticDepthShadow.h
   include/shader_text/aglShaderTextClause.h
   include/shader_text/aglShaderTextDefineLinker.h
   include/shader_text/aglShaderTextExpressionEvaluator.h
@@ -322,6 +323,7 @@ add_library(agl OBJECT
   src/sdw/aglShadowMap.cpp
   src/sdw/aglShadowMask.cpp
   src/sdw/aglShadowPrePass.cpp
+  src/sdw/aglStaticDepthShadow.cpp
   src/utility/aglAtomicPtrArray.cpp
   src/utility/aglContextParameterBufferImpl.cpp
   src/utility/aglDebugPrimitiveMgr.cpp
