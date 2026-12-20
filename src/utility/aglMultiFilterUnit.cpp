@@ -91,6 +91,115 @@ BlurFilter::BlurFilter(int index)
       mBlurNum(1, "blur_num", "ブラー反復回数", &mParamObj),
       mGaussianKernel(9, "gaussian_kernel", "ガウシアンカーネル", &mParamObj) {}
 
+BlurFilter::~BlurFilter() {}
+
+void BlurFilter::doDraw_(agl::DrawContext* draw_context, MultiFilterDrawContext* context) const {
+    // The gaussian_kernel parameter holds the kernel size. Only the odd sizes pick one of the six
+    // presets, every other value keeps the default preset.
+    ImageFilter2D::GaussianKernel kernel;
+    switch (mGaussianKernel.ref()) {
+    case 3:
+        kernel = static_cast<ImageFilter2D::GaussianKernel>(0);
+        break;
+    case 5:
+        kernel = static_cast<ImageFilter2D::GaussianKernel>(1);
+        break;
+    case 7:
+        kernel = static_cast<ImageFilter2D::GaussianKernel>(2);
+        break;
+    case 9:
+        kernel = static_cast<ImageFilter2D::GaussianKernel>(3);
+        break;
+    case 11:
+        kernel = static_cast<ImageFilter2D::GaussianKernel>(4);
+        break;
+    case 13:
+        kernel = static_cast<ImageFilter2D::GaussianKernel>(5);
+        break;
+    default:
+        kernel = static_cast<ImageFilter2D::GaussianKernel>(3);
+        break;
+    }
+
+    for (s32 i = 0; i < mBlurNum.ref(); i++)
+        drawBlur_(draw_context, context, static_cast<BlurType>(mBlurType.ref()), kernel);
+}
+
+// NON_MATCHING: register allocation and instruction scheduling only; the same source texture is
+// selected, the same output size is clamped and the same dynamic texture, render target, render
+// buffer and sampler are set up before the blur draw, and the blur-type switch and the recursive XY
+// draw call the same functions with the same arguments. The source texture is picked with a
+// separate conditional select instead of being folded into the load of the result texture.
+void BlurFilter::drawBlur_(agl::DrawContext* draw_context, MultiFilterDrawContext* context,
+                           BlurType type, ImageFilter2D::GaussianKernel kernel) const {
+    agl::TextureData* prev_texture = context->mResultTexture;
+    agl::TextureData* src_texture = prev_texture != nullptr ? prev_texture : context->mSrcTexture;
+
+    const s32 width = sead::Mathu::max(static_cast<u32>(src_texture->getWidth()), 1u);
+    const s32 height = sead::Mathi::max(src_texture->getMinHeight_(), src_texture->getHeight());
+
+    agl::TextureData* texture =
+        context->mTextureCache.alloc(draw_context, "MultiFilterBlur", context->mFormat, width,
+                                     height, 1, nullptr, DynamicTextureCache::AllocateType(), true);
+    context->mResultTexture = texture;
+
+    context->mRenderTargetColor.applyTextureData(*texture);
+
+    const sead::Vector2f size(static_cast<f32>(width), static_cast<f32>(height));
+    context->mRenderBuffer.setVirtualSize(size);
+    context->mRenderBuffer.setPhysicalArea(sead::BoundBox2f(sead::Vector2f::zero, size));
+    context->mSampler.applyTextureData(*src_texture);
+
+    const s32 core_id = sead::CoreInfo::getCurrentCoreId();
+    if (!DynamicTextureAllocator::instance()->getContext(core_id).isOverflowed()) {
+        context->mRenderBuffer.bind(draw_context);
+        sead::Viewport viewport(context->mRenderBuffer);
+        viewport.apply(draw_context, context->mRenderBuffer);
+
+        switch (type) {
+        case BlurType::cBlurType_X:
+            ImageFilter2D::drawBlur(draw_context, context->mSampler, viewport,
+                                    ImageFilter2D::BlurType::cBlurType_X, sead::Vector2f::zero,
+                                    sead::Vector2f::ones, sead::Vector2f::zero);
+            break;
+        case BlurType::cBlurType_Y:
+        case BlurType::cBlurType_All:
+            ImageFilter2D::drawGaussian(draw_context, context->mSampler, viewport, kernel, true,
+                                        true, sead::Vector2f::zero);
+            break;
+        case BlurType::cBlurType_XY:
+            ImageFilter2D::drawGaussian(draw_context, context->mSampler, viewport, kernel, false,
+                                        true, sead::Vector2f::zero);
+            break;
+        }
+
+        context->mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
+
+    if (prev_texture != nullptr)
+        context->mTextureCache.free(prev_texture);
+
+    if (context->mCompSelChanged) {
+        context->mSampler.setCompSel(TextureCompSel::cTextureCompSel_R,
+                                     TextureCompSel::cTextureCompSel_G,
+                                     TextureCompSel::cTextureCompSel_B, context->mAlphaCompSel);
+        context->mCompSelChanged = false;
+    }
+
+    if (type == BlurType::cBlurType_All)
+        drawBlur_(draw_context, context, BlurType::cBlurType_XY, kernel);
+}
+
+void BlurFilter::doResetParameters_() {
+    mBlurType = 4;
+    mBlurNum = 1;
+    mGaussianKernel = 9;
+}
+
+void BlurFilter::doGenMessage_(sead::hostio::Context* context) {
+    mBlurNum.genMessageParameter(context, "Min=-0, Max=10");
+}
+
 ChangeFormat::ChangeFormat(int index)
     : MultiFilterUnit(FilterType::cFilterType_ChangeFormat, index),
       mFormat(4, "format", "フォーマット", &mParamObj), mCompSelR(0, "comp_sel_r", "R", &mParamObj),
