@@ -21,7 +21,7 @@ class ShaderProgramArchive;
 class ShaderProgramEdit : public sead::hostio::Node {
 public:
     ShaderProgramEdit() = default;
-    virtual ~ShaderProgramEdit() { mMacroIndices.freeBuffer(); }
+    virtual ~ShaderProgramEdit();
 
     void initialize(ShaderProgramArchive*, s32, ResShaderProgram, sead::Heap*);
     void updateRawText();

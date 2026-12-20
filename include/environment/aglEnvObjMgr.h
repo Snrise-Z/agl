@@ -59,7 +59,7 @@ public:
     void applyResParameterArchive(agl::utl::ResParameterArchive arc) override;
 
     const sead::SafeString& getSaveFilePath() const override;
-    s32 getNamedObjNum(s32 group_index) const override { return mTypeRanges[group_index].count; }
+    s32 getNamedObjNum(s32 group_index) const override;
     void listenPropertyEventFromGroup(GroupEventType event_type, Group* group) override;
 
 private:

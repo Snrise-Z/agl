@@ -24,6 +24,10 @@ const sead::SafeString& EnvObjMgr::getSaveFilePath() const {
     return mFilePath;
 }
 
+s32 EnvObjMgr::getNamedObjNum(s32 group_index) const {
+    return mTypeRanges[group_index].count;
+}
+
 void EnvObjMgr::listenPropertyEventFromGroup(GroupEventType event_type, Group* group) {
     switch (event_type) {
     case cGroupEventType_Save:

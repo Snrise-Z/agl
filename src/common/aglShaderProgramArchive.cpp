@@ -13,6 +13,13 @@
 
 namespace agl {
 
+// The destructor is the key function of ShaderProgramEdit, so it is defined here, next to the
+// archive that frees the edits: this is where the original emits the vtable, and having the body
+// in this translation unit lets Buffer<ShaderProgramEdit>::freeBuffer inline it.
+ShaderProgramEdit::~ShaderProgramEdit() {
+    mMacroIndices.freeBuffer();
+}
+
 ShaderProgramArchive::ShaderProgramArchive() {
     detail::RootNode::setNodeMeta(this, "Icon = LAYOUT, Security = agl_shader");
 }
