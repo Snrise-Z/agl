@@ -4,7 +4,9 @@
 #include <container/seadBuffer.h>
 #include <container/seadListImpl.h>
 #include <container/seadOffsetList.h>
+#include <container/seadSafeArray.h>
 #include <gfx/seadCamera.h>
+#include <gfx/seadColor.h>
 #include <gfx/seadProjection.h>
 #include <gfx/seadViewport.h>
 #include <hostio/seadHostIONode.h>
@@ -19,8 +21,10 @@
 #include "common/aglGPUMemAddr.h"
 #include "common/aglTextureData.h"
 #include "environment/aglCubeMap.h"
+#include "pfx/aglpfxColorCorrection.h"
 #include "utility/aglParameter.h"
 #include "utility/aglParameterIO.h"
+#include "utility/aglParameterList.h"
 #include "utility/aglParameterObj.h"
 
 namespace sead {
@@ -299,20 +303,20 @@ private:
     /// Initializes the 1x1 texture the HDR coefficient is read back through from mAddrB.
     void initializeConvertTexture_();
 
-    CubeMapMgr* mCubeMapMgr;      // 0x08
-    CubeMap* mCubeMap;            // 0x10
-    TextureData mConvertTexture;  // 0x18
+    CubeMapMgr* mCubeMapMgr = nullptr;  // 0x08
+    CubeMap* mCubeMap = nullptr;        // 0x10
+    TextureData mConvertTexture;        // 0x18
     /// Whether the unit created the cube map itself and therefore has to destroy it; it also
     /// selects which image reformat() sets the cube map up from.
-    bool mCubeMapIsOwned;   // 0x140
-    GPUMemAddrBase mAddrA;  // 0x148
-    u32 mSizeA;             // 0x160
-    GPUMemAddrBase mAddrB;  // 0x168
-    u32 mSizeB;             // 0x180
+    bool mCubeMapIsOwned = false;  // 0x140
+    GPUMemAddrBase mAddrA;         // 0x148
+    u32 mSizeA = 0;                // 0x160
+    GPUMemAddrBase mAddrB;         // 0x168
+    u32 mSizeB = 0;                // 0x180
     /// The index the manager assigned to this unit.
-    s32 mUnitIndex;  // 0x184
+    s32 mUnitIndex = -1;  // 0x184
     /// The cube map array slice the output renderer samples.
-    s32 mCubeMapArrayIndex;  // 0x188
+    s32 mCubeMapArrayIndex = -1;  // 0x188
 };
 
 KSYS_CHECK_SIZE_NX150(CubeMapMgr::Unit, 0x190);
@@ -335,13 +339,79 @@ private:
     TextureSampler mScratchSampler;  // 0x470
 };
 
-/// A cube map unit the manager keeps in its list and that can be looked up by name.
+/// A cube map unit the manager keeps in its list and that can be looked up by name. The game
+/// reserves a unit for every environment light ("illuminant") it sets up and lets the unit render
+/// the cube map the environment lighting is taken from.
 class CubeMapMgr::ReservedUnit : public Unit,
                                  public agl::utl::IParameterList,
                                  public sead::hostio::Node {
     friend class CubeMapMgr;
 
 public:
+    /// The state of one illuminant of the unit. The illuminant refers to an entity of the scene
+    /// and to a texture by name; the two names are looked up in the manager's lists.
+    struct IlluminantInfo {
+        /// Whether the illuminant is drawn.
+        bool mEnable;  // 0x00
+        /// The name of the entity the illuminant refers to.
+        sead::SafeString mReferEntity;  // 0x08
+        /// The entity the name was resolved to, or nullptr.
+        const IlluminantEntity* mEntity;  // 0x18
+        /// The name of the texture the illuminant refers to.
+        sead::SafeString mReferTex;  // 0x20
+        /// The texture the name was resolved to, or nullptr.
+        const IlluminantTexture* mTexture;  // 0x30
+        /// The intensity of the illuminant.
+        f32 mIntensity;  // 0x38
+        /// The scale of the illuminant.
+        f32 mScale;  // 0x3c
+        /// The colour of the illuminant.
+        sead::Color4f mColor;  // 0x40
+        /// The factor the colour of the entity the illuminant refers to is multiplied with.
+        f32 mDistance;  // 0x50
+        /// How the illuminant is blended: 0 adds it to the image, 1 blends it over the image.
+        /// The original keeps this 32-bit parameter in a 64-bit slot.
+        s64 mBlendType;  // 0x58
+    };
+    KSYS_CHECK_SIZE_NX150(IlluminantInfo, 0x60);
+
+    /// The parameter object the illuminants of the unit are saved to. preWrite_() fills the
+    /// manager's copy from the illuminant info of the unit and postRead_() applies it back.
+    class IlluminantSave : public agl::utl::IParameterObj {
+    public:
+        agl::utl::Parameter<bool> mEnable;                            // 0x30
+        agl::utl::Parameter<sead::FixedSafeString<32>> mReferEntity;  // 0x50
+        agl::utl::Parameter<sead::FixedSafeString<32>> mReferTex;     // 0xa0
+        agl::utl::Parameter<f32> mIntensity;                          // 0xf0
+        agl::utl::Parameter<f32> mScale;                              // 0x110
+        agl::utl::Parameter<sead::Color4f> mColor;                    // 0x130
+        agl::utl::Parameter<f32> mDistance;                           // 0x158
+        agl::utl::Parameter<s32> mBlendType;                          // 0x178
+    };
+    KSYS_CHECK_SIZE_NX150(IlluminantSave, 0x198);
+
+    /// The bits of mFlags.
+    enum Flag : u32 {
+        /// A render pass of the unit is requested.
+        cFlagRenderRequested = 1 << 0,
+        /// The cube map is cleared before it is rendered into.
+        cFlagBufferClear = 1 << 1,
+        /// The position of the manager is applied to the unit.
+        cFlagUseManagerPosition = 1 << 2,
+        /// The unit stays in the update queue after a render pass.
+        cFlagKeepInUpdateQueue = 1 << 3,
+        /// The illuminants of the unit are drawn.
+        cFlagDrawIlluminant = 1 << 5,
+        /// The sphere that shows the cube map is drawn.
+        cFlagDrawDebugSphere = 1 << 6,
+        /// The debug cube map samples the cube map with the reflection selection.
+        cFlagDebugUseReflection = 1 << 7,
+        /// The debug cube map samples the mip level mDebugMipLevel.
+        cFlagDebugUseMipLevel = 1 << 8,
+        /// The debug cube map is drawn without alpha.
+        cFlagDebugAlphaAdd = 1 << 9,
+    };
+
     ReservedUnit();
     ~ReservedUnit() override;
 
@@ -351,13 +421,15 @@ public:
     void initialize(sead::Heap* heap, CubeMapMgr* mgr, CubeMap* cube_map, GPUMemVoidAddr addr,
                     u32 size) override;
 
-    /// Draws the sphere that shows where the cube map was captured.
-    void drawDebugSphere(agl::DrawContext* draw_context);
+    /// Draws the sphere that shows where the cube map was captured. Returns whether it was drawn;
+    /// the sphere blinks, so it is skipped on every other block of ten frames.
+    bool drawDebugSphere(agl::DrawContext* draw_context);
     /// Draws the cube map as an illuminant, scaled by \a scale. \a index is the illuminant
     /// texture the cube map is drawn with, or -1 if it has none.
     void drawIlluminant(agl::DrawContext* draw_context, const sead::Matrix44f& projection_matrix,
                         const sead::Matrix34f& view_matrix, f32 scale, u32* index) const;
-    /// Re-reads the illuminant information from the unit's parameters.
+    /// Resolves the entities and textures the illuminants of the unit refer to in the lists of
+    /// the manager. Illuminants without a name or with an unknown name are left unbound.
     void rebindIlluminantInfo();
 
 protected:
@@ -367,12 +439,28 @@ protected:
     void postRead_() override;
 
 private:
+    /// Restores the default state of every illuminant of the unit.
+    void clearIlluminantInfo_() {
+        for (s32 i = 0; i < 8; i++) {
+            IlluminantInfo& info = mIlluminantInfo[i];
+            info.mEnable = false;
+            info.mReferEntity = sead::SafeString::cEmptyString;
+            info.mEntity = nullptr;
+            info.mReferTex = sead::SafeString::cEmptyString;
+            info.mTexture = nullptr;
+            info.mIntensity = 1.0f;
+            info.mScale = 1.0f;
+            info.mColor = sead::Color4f::cWhite;
+            info.mDistance = 3000.0f;
+            info.mBlendType = 0;
+        }
+    }
+
     /// The node this unit is linked into CubeMapMgr::mReservedUnits with.
     sead::ListNode mReservedNode;  // 0x1e0
     /// The node this unit is linked into CubeMapMgr::mUpdateRequestList with.
     sead::ListNode mUpdateRequestNode;  // 0x1f0
 
-private:
     /// The parameter object of the unit: the manager registers it as "cubemap_unit_%d".
     agl::utl::ParameterObj mParamObj;  // 0x200
 
@@ -389,26 +477,29 @@ public:
     agl::utl::Parameter<f32> mIlluminantDist;  // 0x308
 
 private:
-    // The colour correction applied to the cube map; not modelled yet.
-    u8 _328[0x19e8 - 0x328];  // 0x328
+    /// The colour correction applied to the cube map.
+    agl::pfx::ColorCorrection mColorCorrection;  // 0x328
 
 public:
     /// How often the blur is repeated.
     agl::utl::Parameter<s32> mGaussianRepetitionNum;  // 0x19e8
 
 private:
-    u8 _1a08[0x1a10 - 0x1a08];  // 0x1a08
+    /// The mip level the debug cube map samples.
+    s32 mDebugMipLevel;  // 0x1a08
+    /// The scale of the debug unit sphere.
+    f32 mDebugSphereScale;  // 0x1a0c
 
 public:
     /// How often the cube map is rendered.
     agl::utl::Parameter<s32> mRenderingRepetitionNum;  // 0x1a10
 
-public:
     /// The number of render passes that are still pending.
     u32 mRemainingRepetitionNum;  // 0x1a30
 
 private:
-    u8 _1a34[0x1a38 - 0x1a34];  // 0x1a34
+    /// Counts the frames of the blink of the debug sphere down.
+    u32 mDebugBlinkFrame;  // 0x1a34
 
 public:
     /// How the cube map is encoded when it is written out.
@@ -420,16 +511,18 @@ public:
     sead::FixedSafeString<260> mFileName;  // 0x1a48
 
 private:
-    // The illuminant information of the unit; see IlluminantSave.
-    u8 _1b60[0x1e60 - 0x1b60];  // 0x1b60
+    /// The illuminants of the unit.
+    sead::SafeArray<IlluminantInfo, 8> mIlluminantInfo;  // 0x1b60
 
 public:
-    /// Unit flags; bit 0 requests a render, bit 1 clears the cube map, bit 2 uses the manager's
-    /// unit position, bit 3 keeps the unit in the update queue, bits 4..6 enable the debug drawing.
+    /// Unit flags; see Flag.
     u32 mFlags;  // 0x1e60
     /// Whether the unit is in CubeMapMgr::mReservedUnits.
     agl::utl::Parameter<bool> mEnable;  // 0x1e68
-    u8 _1e88[0x1e98 - 0x1e88];          // 0x1e88
+
+private:
+    /// The parameter objects the illuminants of the unit are saved to; filled in by preWrite_().
+    sead::Buffer<IlluminantSave> mIlluminantSave;  // 0x1e88
 };
 
 KSYS_CHECK_SIZE_NX150(CubeMapMgr::ReservedUnit, 0x1e98);

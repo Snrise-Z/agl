@@ -14,6 +14,10 @@
 #include "utility/aglParameterIO.h"
 #include "utility/aglParameterObj.h"
 
+namespace sead {
+class Heap;
+}  // namespace sead
+
 namespace agl::utl {
 class DebugTexturePage;
 }  // namespace agl::utl
@@ -37,6 +41,10 @@ public:
 
     ColorCorrection();
     ~ColorCorrection() override;
+
+    /// Sets the effect up: gives the parameters their default values and acquires the render
+    /// targets and the lookup table texture from the heap.
+    void initialize(s32, sead::Heap* heap, bool);
 
     /// Restores every parameter the effect exposes to its default value.
     void resetAll();

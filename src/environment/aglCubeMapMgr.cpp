@@ -535,6 +535,50 @@ void CubeMapMgr::Unit::outputFile(agl::DrawContext* /*draw_context*/,
     sampler.setDirtyFlag(8);
 }
 
+CubeMapMgr::ReservedUnit::ReservedUnit()
+    : mName(sead::FixedSafeString<64>(sead::SafeString::cEmptyString), "name", "name", &mParamObj),
+      mPosition(sead::Vector3f::zero, "position", "位置", &mParamObj),
+      mNear(utl::DevTools::calcScale(0.1f), "near", "near", &mParamObj),
+      mFar(utl::DevTools::calcScale(1000.0f), "far", "far", &mParamObj),
+      mIlluminantDist(-1.0f, "illuminant_dist", "", &mParamObj),
+      mGaussianRepetitionNum(0, "gaussian_repetition_num", "ぼかしパラメータ", "Min = 0, Max = 20",
+                             &mParamObj),
+      mDebugMipLevel(0), mDebugSphereScale(utl::DevTools::calcScale(1.0f)),
+      mRenderingRepetitionNum(1, "rendering_repetition_num", "レンダリング回数",
+                              "Min = 1, Max = 16", &mParamObj),
+      mRemainingRepetitionNum(0), mDebugBlinkFrame(0), mHDREncodeType(cHDREncodeType_BC3),
+      mHdrCoeff(16.0f), mHdrCoeffMax(1.0f), mIlluminantInfo(), mFlags(0),
+      mEnable(false, "enable", "", &mParamObj) {
+    mFlags = cFlagBufferClear;
+    addObj(&mParamObj, "cubemap_unit");
+
+    clearIlluminantInfo_();
+}
+
+CubeMapMgr::ReservedUnit::~ReservedUnit() {}
+
+void CubeMapMgr::ReservedUnit::initialize(sead::Heap* heap, CubeMapMgr* mgr, GPUMemVoidAddr addr,
+                                          u32 size, GPUMemVoidAddr addr2, u32 size2) {
+    // The base class takes the addresses by value; the original hands it fresh copies of the
+    // fields.
+    Unit::initialize(
+        heap, mgr, GPUMemVoidAddr{addr.mMemoryPool, addr.mAlignmentAddr, addr.mAddress}, size,
+        GPUMemVoidAddr{addr2.mMemoryPool, addr2.mAlignmentAddr, addr2.mAddress}, size2);
+    mColorCorrection.initialize(1, heap, true);
+    mColorCorrection.mEnable = false;
+    clearIlluminantInfo_();
+}
+
+void CubeMapMgr::ReservedUnit::initialize(sead::Heap* heap, CubeMapMgr* mgr, CubeMap* cube_map,
+                                          GPUMemVoidAddr addr, u32 size) {
+    // The base class takes the address by value; the original hands it a fresh copy of the fields.
+    Unit::initialize(heap, mgr, cube_map,
+                     GPUMemVoidAddr{addr.mMemoryPool, addr.mAlignmentAddr, addr.mAddress}, size);
+    mColorCorrection.initialize(1, heap, true);
+    mColorCorrection.mEnable = false;
+    clearIlluminantInfo_();
+}
+
 namespace {
 
 /// The up vector and look direction of one cube map face.
