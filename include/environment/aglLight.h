@@ -96,10 +96,13 @@ static_assert(offsetof(DirectionalLight, mBacksideDirections) == 0x200,
 
 class HemisphereLight : public EnvObj {
 public:
+    SEAD_RTTI_OVERRIDE(HemisphereLight, EnvObj)
+
     HemisphereLight();
     ~HemisphereLight() override;
 
-    void update() override;
+    void initialize(s32 index, sead::Heap* heap) override;
+    void updateView(const ViewData& view, s32 index) override;
     void drawDebug(agl::DrawContext* context, const sead::Matrix34f& mtx,
                    const sead::Matrix44f& mtx2, s32 index) const override;
     virtual s32 getTypeID() const;
