@@ -81,6 +81,12 @@ public:
     /// sead::FrameBuffer::ClearFlag.
     void setClearFlag(u32 clear_flag) { mClearFlag = clear_flag; }
 
+    /// Sets the size of the frame buffer; the next calc() recalculates the render targets for it.
+    void setFrameBufferSize(const sead::Vector2f& size) {
+        mFrameBufferSize = size;
+        mFlags |= 0x200;
+    }
+
     void calcLayerDL_(DrawContext* drawContext, const Layer* layer, s32 order) const;
     void calcSubLayerDL_(DrawContext* drawContext, const Layer* layer, s32 order) const;
     void calcGPU_(DrawContext* drawContext, const Layer* layer, s32 order) const;

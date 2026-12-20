@@ -18,6 +18,16 @@ public:
 
     static const TypeInfo* sTypeInfo;
 
+    /// The distance at which the fog starts and the distance at which it ends.
+    f32 getStart() const { return mStart.ref(); }
+    f32 getEnd() const { return mEnd.ref(); }
+    /// The damping parameter of the fog.
+    f32 getDamp() const { return mDamp.ref(); }
+    /// The colour the scene is fogged towards.
+    const sead::Color4f& getColor() const { return mColor.ref(); }
+    /// The direction the height fog fades in along.
+    const sead::Vector3f& getDirection() const { return mDirection.ref(); }
+
 private:
     agl::utl::Parameter<f32> mStart;                 // 0x110
     agl::utl::Parameter<f32> mEnd;                   // 0x130

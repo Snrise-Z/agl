@@ -30,6 +30,9 @@ public:
 
     void initialize(utl::IParameterObj* param_obj, sead::Heap* heap);
 
+    /// Whether the depth entry at the given index is enabled.
+    bool isDepthEnabled(s32 index) const { return mDepth[index].mIsEnable.ref(); }
+
 private:
     Gather mGather[2];                                 // 0x000
     sead::UnsafeArray<Depth, 3> mDepth;                // 0x150

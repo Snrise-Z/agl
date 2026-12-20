@@ -46,6 +46,9 @@ public:
     /// The sampler the decal reads its texture from.
     agl::TextureSampler& getTextureSampler() { return mTextureSampler; }
 
+    /// Selects whether the decal is drawn as an AO decal.
+    void setIsAo(s32 is_ao) { mIsAo = is_ao; }
+
 protected:
     // The layout is taken from the constructor and the destructor of the class; only the members
     // in the gaps left below (_438 and _d70) are still unknown.

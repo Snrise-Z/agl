@@ -33,6 +33,8 @@ public:
     DrawContext* getDrawContext() const { return mDrawContext; }
     s32 getDisplayIndex() const { return mDisplayIndex; }
     s32 getRenderStep() const { return mRenderStep; }
+    /// The rendering framework this pass belongs to.
+    FrameworkType getFrameworkType() const { return mFrameworkType; }
 
 private:
     s32 mRenderStep;                   // 0x00

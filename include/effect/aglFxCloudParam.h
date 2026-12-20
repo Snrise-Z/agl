@@ -18,6 +18,18 @@ public:
     CloudParam();
     ~CloudParam() override;
 
+    /// The parameters the sky manager syncs into the cloud layers every frame.
+    agl::utl::Parameter<f32>& getBaseTexScrollSpdX() { return mBaseTexScrollSpdX; }
+    agl::utl::Parameter<f32>& getBaseTexScrollSpdY() { return mBaseTexScrollSpdY; }
+    agl::utl::Parameter<f32>& getNoiseSpeed1X() { return mNoiseSpeed1X; }
+    agl::utl::Parameter<f32>& getNoiseSpeed1Y() { return mNoiseSpeed1Y; }
+    agl::utl::Parameter<f32>& getNoiseSpeed2X() { return mNoiseSpeed2X; }
+    agl::utl::Parameter<f32>& getNoiseSpeed2Y() { return mNoiseSpeed2Y; }
+    agl::utl::Parameter<f32>& getPosDensityChgX() { return mPosDensityChgX; }
+    agl::utl::Parameter<f32>& getPosDensityChgY() { return mPosDensityChgY; }
+    agl::utl::Parameter<f32>& getPosDensityChgRange() { return mPosDensityChgRange; }
+    agl::utl::Parameter<f32>& getPosDensityChgPower() { return mPosDensityChgPower; }
+
 private:
     friend class Cloud;
 

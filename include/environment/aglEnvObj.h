@@ -47,8 +47,9 @@ public:
         s32 getNamedObjNum() const override;
 
     private:
-        // 0x78: the named object group of the env object type, i.e. the id of its TypeInfo.
-        s32 mGroupIndex;
+        // 0x78: the named object group of the env object type, i.e. the id of its TypeInfo. The
+        // index is reset to the first group until it is synced with a name.
+        s32 mGroupIndex = 0;
     };
 
     // Allocates and constructs one EnvObj-derived object. EnvObj::registClass takes this as the

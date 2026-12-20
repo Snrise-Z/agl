@@ -89,6 +89,18 @@ public:
                                  const nn::g3d::ResMaterial* res_material, u32 material_index,
                                  u64 color, agl::UniformBlock* uniform_block, u32 offset);
 
+    // Not yet implemented: the original function at 0x13befd0. Prepares the readback image buffer
+    // of the color texture with the given heap and draws the color target into it; returns whether
+    // the heap can hold the image buffer.
+    bool beginPeek(sead::Heap* heap);
+    // Not yet implemented: the original function at 0x13bf0ac. Reads the pick id of the pixel at
+    // the normalised position @a uv into @a pick_id, packed as four 16-bit channels with the first
+    // channel in the highest bits; returns whether the pixel is not empty.
+    bool peek(u64* pick_id, const sead::Vector2f& uv) const;
+    // Not yet implemented: the original function at 0x13bf1c8. Releases the image buffer that
+    // beginPeek allocated.
+    void finalizePeek();
+
 private:
     // Not yet implemented: this is the original function at 0x13bd910. Its first (object)
     // argument is unread there, so modelling it as a member function is an assumption about the

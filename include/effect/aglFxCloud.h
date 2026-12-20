@@ -93,6 +93,10 @@ public:
     /// Sets the scale applied to the cloud dome's texture coordinates.
     void setCloudTexScale(f32 scale) { mCloudTexScale = scale; }
 
+    /// The parameters of the cloud layer at the given index, one per cloud layer. The sky manager
+    /// syncs the sky parameters into them.
+    CloudParam& getCloudParam(s32 index) const { return mCloudParam[index]; }
+
 private:
     void initVertex_(s32 numAround, s32 numHeight, sead::Heap* heap);
     void initIndex_(s32 numAround, s32 numHeight, sead::Heap* heap);
@@ -184,7 +188,7 @@ private:
     Context* mpContexts = nullptr;                          // 0x630
     mutable Context mContext[2];                            // 0x638
     s32 mCalcToggle;                                        // 0x28d8
-    CloudParam mCloudParam[3];                              // 0x28e0
+    mutable CloudParam mCloudParam[3];                      // 0x28e0
 
     agl::VertexAttribute mVertexAttribute;           // 0x6df8
     agl::IndexStream mIndexStream;                   // 0x6fd8

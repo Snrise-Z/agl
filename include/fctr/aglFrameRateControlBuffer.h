@@ -46,6 +46,9 @@ public:
         /// Negative while no index was assigned to this frame, which disables the buffer.
         s8 mFrameIndex;    // 0x359
         u8 mReserved = 0;  // 0x35a
+
+        /// What the buffer does with this frame on the current frame.
+        State getState() const { return mState; }
     };
     KSYS_CHECK_SIZE_NX150(Frame, 0x360);
 
@@ -58,6 +61,9 @@ public:
                 const sead::Viewport& viewport);
     void draw(agl::DrawContext* draw_context, s32 index, const agl::RenderBuffer& render_buffer,
               const sead::Viewport& viewport);
+
+    /// The buffered frame at the given index.
+    const Frame& getFrame(s32 index) const { return mFrames[index]; }
 
 private:
     sead::Buffer<Frame> mFrames;  // 0x008

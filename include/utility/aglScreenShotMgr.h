@@ -69,6 +69,21 @@ public:
     void captureTV(agl::DrawContext* draw_context);
     void captureDRC(agl::DrawContext* draw_context);
 
+    /// Sets whether the captured image is gamma corrected; gsys::SystemTask mirrors its
+    /// CreateArg::mEnableGammaCorrect into this before the capture is calculated.
+    void setGammaCorrect(bool gamma_correct) { mGammaCorrect = gamma_correct; }
+    /// Whether a TV (resp. DRC) capture has been queued.
+    bool isTvReserved() const { return mTvReserved; }
+    bool isDrcReserved() const { return mDrcReserved; }
+    /// The mode of the queued capture; see Mode. The class keeps the mode as a raw integer because
+    /// the capture code compares it numerically.
+    Mode getMode() const { return static_cast<Mode>(mMode); }
+    /// The gamma value the captured image is corrected with.
+    f32 getGamma() const { return mGamma; }
+    /// The render buffer a TV (resp. DRC) capture reads the frame from.
+    void setTvRenderBuffer(RenderBuffer* buffer) { mTvRenderBuffer = buffer; }
+    void setDrcRenderBuffer(RenderBuffer* buffer) { mDrcRenderBuffer = buffer; }
+
 private:
     void reserveCapture_(bool tv, agl::TextureDataSerializerTGA::TGAFormat format,
                          const sead::SafeString& name, sead::Heap* heap, bool use_debug_heap,
