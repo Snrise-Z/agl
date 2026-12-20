@@ -4,6 +4,7 @@
 #include <container/seadBuffer.h>
 #include <prim/seadSafeString.h>
 #include "KingSystem/Graphics/aglLightPrePass.h"
+#include "KingSystem/Graphics/aglVertexAttribute.h"
 #include "common/aglGPUMemAddr.h"
 #include "detail/aglUniformBlock.h"
 #include "lght/aglLightPrePassLightMgrBase.h"
@@ -18,7 +19,8 @@ class PropertyEvent;
 
 namespace agl {
 class DrawContext;
-}
+class ShaderProgram;
+}  // namespace agl
 
 namespace agl::lght {
 class LightPrePass;
@@ -522,6 +524,34 @@ class LightPrePass::PointLightMgr
                                       LightPrePass::CallbackArg>;
 
     SEAD_RTTI_OVERRIDE(PointLightMgr, Base)
+
+public:
+    void initPrepareImpl_(sead::Heap* heap) override;
+    void initImpl_(LightPrePass::PointLight& light, sead::Heap* heap) override;
+    void initViewUboImpl_(agl::UniformBlock* ubo, sead::Heap* heap) override;
+    void destroyFinishImpl_() override;
+    bool calcViewImpl_(LightPrePass::PointLight& light, s32 view_index,
+                       const LightPrePass::Context& context) override;
+    void updateUBO_(const LightPrePass::PointLight& light, s32 view_index,
+                    const LightPrePass::Context& context) const override;
+    void drawImpl_(agl::DrawContext* draw_context, const LightPrePass::PointLight& light,
+                   s32 view_index, const LightPrePass::Context& context,
+                   LightPrePass::CallbackArg& callback_arg) const override;
+    void drawDebugImpl_(agl::DrawContext* draw_context, const LightPrePass::PointLight& light,
+                        s32 view_index, const LightPrePass::Context& context) const override;
+    void drawDebugTestImpl_(agl::DrawContext* draw_context, const LightPrePass::PointLight& light,
+                            s32 view_index, const LightPrePass::Context& context) const override;
+    void genMessageImpl_(sead::hostio::Context* context, LightPrePass::PointLight& light,
+                         s32 index) override;
+    s32 getLightType() const override;
+    sead::SafeString getLabel() const override;
+
+private:
+    /// The attribute the point light volume is drawn with.
+    agl::VertexAttribute mVertexAttribute;  // 0x38
+    /// The program the point light volume is drawn with.
+    agl::ShaderProgram* mShaderProgram = nullptr;  // 0x218
+    u8 _220[0x20];                                 // 0x220
 };
 
 /// The manager that stores the spot lights of a light pre-pass.
@@ -532,6 +562,34 @@ class LightPrePass::SpotLightMgr
                                       LightPrePass::CallbackArg>;
 
     SEAD_RTTI_OVERRIDE(SpotLightMgr, Base)
+
+public:
+    void initPrepareImpl_(sead::Heap* heap) override;
+    void initImpl_(LightPrePass::SpotLight& light, sead::Heap* heap) override;
+    void initViewUboImpl_(agl::UniformBlock* ubo, sead::Heap* heap) override;
+    void destroyImpl_(LightPrePass::SpotLight& light) override;
+    void destroyFinishImpl_() override;
+    bool calcViewImpl_(LightPrePass::SpotLight& light, s32 view_index,
+                       const LightPrePass::Context& context) override;
+    void updateUBO_(const LightPrePass::SpotLight& light, s32 view_index,
+                    const LightPrePass::Context& context) const override;
+    void drawImpl_(agl::DrawContext* draw_context, const LightPrePass::SpotLight& light,
+                   s32 view_index, const LightPrePass::Context& context,
+                   LightPrePass::CallbackArg& callback_arg) const override;
+    void drawDebugImpl_(agl::DrawContext* draw_context, const LightPrePass::SpotLight& light,
+                        s32 view_index, const LightPrePass::Context& context) const override;
+    void genMessageImpl_(sead::hostio::Context* context, LightPrePass::SpotLight& light,
+                         s32 index) override;
+    s32 getLightType() const override;
+    sead::SafeString getLabel() const override;
+
+private:
+    u8 _38[0x08];  // 0x38
+    /// The attribute the spot light volume is drawn with.
+    agl::VertexAttribute mVertexAttribute;  // 0x40
+    /// The program the spot light volume is drawn with.
+    agl::ShaderProgram* mShaderProgram = nullptr;  // 0x220
+    u8 _228[0x20];                                 // 0x228
 };
 
 /// The manager that stores the projected lights of a light pre-pass.
@@ -542,6 +600,35 @@ class LightPrePass::ProjLightMgr
                                       LightPrePass::CallbackArg>;
 
     SEAD_RTTI_OVERRIDE(ProjLightMgr, Base)
+
+public:
+    void initPrepareImpl_(sead::Heap* heap) override;
+    void initImpl_(LightPrePass::ProjLight& light, sead::Heap* heap) override;
+    void initViewUboImpl_(agl::UniformBlock* ubo, sead::Heap* heap) override;
+    void destroyImpl_(LightPrePass::ProjLight& light) override;
+    void destroyFinishImpl_() override;
+    bool calcViewImpl_(LightPrePass::ProjLight& light, s32 view_index,
+                       const LightPrePass::Context& context) override;
+    void updateUBO_(const LightPrePass::ProjLight& light, s32 view_index,
+                    const LightPrePass::Context& context) const override;
+    void drawImpl_(agl::DrawContext* draw_context, const LightPrePass::ProjLight& light,
+                   s32 view_index, const LightPrePass::Context& context,
+                   LightPrePass::CallbackArg& callback_arg) const override;
+    void drawDebugImpl_(agl::DrawContext* draw_context, const LightPrePass::ProjLight& light,
+                        s32 view_index, const LightPrePass::Context& context) const override;
+    void genMessageImpl_(sead::hostio::Context* context, LightPrePass::ProjLight& light,
+                         s32 index) override;
+    s32 getLightType() const override;
+    sead::SafeString getLabel() const override;
+    void listenPropertyEventImpl_(const sead::hostio::PropertyEvent* event,
+                                  LightPrePass::ProjLight& light, s32 index) override;
+
+private:
+    /// The attribute the projected light volume is drawn with.
+    agl::VertexAttribute mVertexAttribute;  // 0x38
+    /// The program the projected light volume is drawn with.
+    agl::ShaderProgram* mShaderProgram = nullptr;  // 0x218
+    u8 _220[0x20];                                 // 0x220
 };
 
 }  // namespace agl::lght

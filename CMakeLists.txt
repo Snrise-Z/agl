@@ -56,6 +56,7 @@ add_library(agl OBJECT
   include/detail/aglDynamicUniformBlock.h
   include/detail/aglFileIOMgr.h
   include/detail/aglGPUMemBlockMgr.h
+  include/detail/aglHalfFloat.h
   include/detail/aglMemoryPoolHeap.h
   include/detail/aglMemoryPoolType.h
   include/detail/aglMemoryPoolVirtualMappingRequest.h

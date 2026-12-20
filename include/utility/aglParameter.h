@@ -394,6 +394,9 @@ public:
 
     ParameterType getParameterType() const override;
 
+    sead::hostio::Curve<f32>& getCurve(u32 index) { return mCurves[index]; }
+    sead::hostio::CurveData& getCurveData(u32 index) { return mCurveData[index]; }
+
     const void* ptr() const override { return mCurveData.data(); }
     void* ptr() override { return mCurveData.data(); }
     const void* typePtr() const override { return mCurveData.data(); }
@@ -410,7 +413,9 @@ public:
                                          const sead::SafeString&, const sead::SafeString&);
 #endif
 
-    static constexpr u32 cUnitCurveParamNum = 30;
+    /// The number of control points of one curve. It is an enumerator so that its value is still a
+    /// compile-time constant in translation units that only declare the instantiation.
+    enum : u32 { cUnitCurveParamNum = 30 };
 
 protected:
     std::array<sead::hostio::Curve<f32>, N> mCurves;
