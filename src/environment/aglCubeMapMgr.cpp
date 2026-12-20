@@ -17,10 +17,13 @@
 #include "common/aglDrawContext.h"
 #include "common/aglRenderBuffer.h"
 #include "common/aglRenderTarget.h"
+#include "common/aglShaderProgram.h"
 #include "common/aglTextureData.h"
 #include "common/aglTextureDataSerializer.h"
+#include "common/aglUniformLocation.h"
 #include "detail/aglFileIOMgr.h"
 #include "detail/aglPrivateResource.h"
+#include "detail/aglShaderHolder.h"
 #include "driver/aglGraphicsDriverMgr.h"
 #include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
@@ -36,6 +39,19 @@ namespace {
 const char* const cCubeMapFaceSuffix[] = {
     "+x.tga", "-x.tga", "+y.tga", "-y.tga", "+z.tga", "-z.tga",
 };
+
+/// The shader program the debug spheres and illuminants of the reserved units are drawn with.
+constexpr s32 cDebugCubeMapProgramIndex = 103;
+
+/// The aspect ratio of a projection: the ratio of the length of its second row, which holds the
+/// vertical scale, to the length of its first row, which holds the horizontal scale.
+inline f32 calcProjectionAspect(const sead::Matrix44f& matrix) {
+    const f32 horizontal_scale = matrix.m[0][0] * matrix.m[0][0] + matrix.m[0][1] * matrix.m[0][1] +
+                                 matrix.m[0][2] * matrix.m[0][2];
+    const f32 vertical_scale = matrix.m[1][0] * matrix.m[1][0] + matrix.m[1][1] * matrix.m[1][1] +
+                               matrix.m[1][2] * matrix.m[1][2];
+    return sead::Mathf::sqrt(vertical_scale) / sead::Mathf::sqrt(horizontal_scale);
+}
 
 }  // namespace
 
@@ -56,6 +72,106 @@ s32 CubeMapMgr::searchUnitIndex(const sead::SafeString& name) const {
             return it->mUnitIndex;
     }
     return -1;
+}
+
+CubeMap* CubeMapMgr::getCubeMap(ReservedUnit* unit) const {
+    return unit->mCubeMap;
+}
+
+void CubeMapMgr::setUnitPosition(ReservedUnit* unit, const sead::Vector3f& position) {
+    unit->mPosition.ref() = position;
+}
+
+const sead::Vector3f& CubeMapMgr::getUnitPosition(const ReservedUnit* unit) const {
+    return unit->mPosition.ref();
+}
+
+f32 CubeMapMgr::getUnitNear(const ReservedUnit* unit) const {
+    return unit->mNear.ref();
+}
+
+f32 CubeMapMgr::getUnitFar(const ReservedUnit* unit) const {
+    return unit->mFar.ref();
+}
+
+void CubeMapMgr::setUnitBufferClear(ReservedUnit* unit, bool clear) {
+    unit->mFlags = clear ? unit->mFlags | 2u : unit->mFlags & ~2u;
+}
+
+bool CubeMapMgr::isUnitRenderingFinished(const ReservedUnit* unit) const {
+    if ((unit->mFlags & 1) == 0)
+        return false;
+
+    return !unit->mUpdateRequestNode.isLinked();
+}
+
+void CubeMapMgr::pushUpdateRequestAll() {
+    for (auto& unit : mReservedUnits)
+        pushUpdateRequest(&unit);
+}
+
+void CubeMapMgr::eraseUpdateRequestAll() {
+    mUpdateRequestMutex.lock();
+    mUpdateRequestList.clear();
+    mUpdateRequestMutex.unlock();
+}
+
+// NON_MATCHING: only the pairing and order of the independent stores into the update agent
+// differ.
+void CubeMapMgr::popUpdateRequest(UpdateAgent* agent, bool, u32 face_index) {
+    mUpdateRequestMutex.lock();
+
+    ReservedUnit* unit = mUpdateRequestList.popFront();
+
+    if (unit->mRemainingRepetitionNum == 0)
+        unit->mRemainingRepetitionNum = unit->mRenderingRepetitionNum.ref();
+    if (unit->mRenderingRepetitionNum.ref() == unit->mRemainingRepetitionNum &&
+        (unit->mFlags & 4) != 0)
+        unit->mPosition.ref() = mUnitPosition;
+
+    unit->mHDREncodeType = mHDREncodeType;
+    unit->mHdrCoeff = mHdrCoeff;
+    unit->mHdrCoeffMax = mHdrCoeffMax;
+
+    agent->mCreatorUnit = mCreatorUnit;
+    agent->mFilterUnit = mFilterUnit;
+    agent->mCubeMapMgr = this;
+    agent->mReservedUnit = unit;
+    if (face_index == 0xffffffffu)
+        face_index = agent->mFaceIndex;
+    agent->mFaceIndex = face_index;
+    agent->mAppliedFaceIndex = 0xffffffffu;
+    agent->mRenderMode = mUnitRenderMode;
+    agent->mFinished = false;
+
+    if (unit->mRenderingRepetitionNum.ref() == unit->mRemainingRepetitionNum) {
+        agent->mPosition = unit->mPosition.ref();
+        agent->mNear = unit->mNear.ref();
+        agent->mFar = unit->mFar.ref();
+        unit->mFlags &= ~1u;
+    }
+
+    if (unit->mRemainingRepetitionNum > 1u || (unit->mFlags & 8) != 0)
+        pushUpdateRequest(unit);
+
+    mUpdateRequestMutex.unlock();
+}
+
+void CubeMapMgr::rebindIlluminant() {
+    for (auto& unit : mReservedUnits)
+        unit.rebindIlluminantInfo();
+}
+
+void CubeMapMgr::addIlluminantEntity(const sead::SafeString& name, const sead::Vector3f* position) {
+    IlluminantEntity& entity = mIlluminantEntities[mIlluminantEntityNum++];
+    entity.mName = name;
+    entity.mPosition = position;
+}
+
+void CubeMapMgr::addIlluminantTexture(const sead::SafeString& name, const TextureSampler* texture) {
+    IlluminantTexture& illuminant = mIlluminantTextures[mIlluminantTextureNum++];
+    illuminant.mName = name;
+    illuminant.mTexture = texture;
 }
 
 CubeMapMgr::Unit::~Unit() {
@@ -129,11 +245,11 @@ void CubeMapMgr::Unit::reformat(const agl::TextureData& texture_data) {
     mCubeMap->initialize(texture_data);
 }
 
-void CubeMapMgr::Unit::reformat(agl::TextureFormat format, u32 width, u32 height) {
+void CubeMapMgr::Unit::reformat(agl::TextureFormat format, u32 size, u32 mip_level_num) {
     if (!mCubeMapIsOwned)
         return;
 
-    mCubeMap->initialize(mAddrA.getVoidAddr(), mSizeA, format, width, height);
+    mCubeMap->initialize(mAddrA.getVoidAddr(), mSizeA, format, size, mip_level_num);
 }
 
 void CubeMapMgr::Unit::initializeConvertTexture_() {
@@ -516,7 +632,7 @@ CubeMapMgr::UpdateAgent::~UpdateAgent() {}
 // NON_MATCHING: the logic is identical; only the order and pairing of the independent field stores
 // differ.
 void CubeMapMgr::UpdateAgent::terminate() {
-    if (mReservedUnit->mSaveOutputTexture == nullptr && mReservedUnit->mSaveTexture == nullptr &&
+    if (!mReservedUnit->mUpdateRequestNode.isLinked() &&
         mReservedUnit->mRemainingRepetitionNum == 0) {
         mReservedUnit->mFlags |= 1;
     }
@@ -553,7 +669,7 @@ void CubeMapMgr::UpdateAgent::begin(agl::DrawContext* draw_context, u32 mip_leve
         const agl::TextureData& cube_map_texture =
             mReservedUnit->mCubeMap->mTextureSampler.getTextureData();
         if (!cube_map_texture.isCompressedFormat() && (mCubeMapMgr->mRenderFlags2 & 0x40) != 0 &&
-            mReservedUnit->mGaussianRepetitionNum == 0) {
+            mReservedUnit->mGaussianRepetitionNum.ref() == 0) {
             mCreatorUnit->reformat(cube_map_texture);
         } else {
             agl::TextureData* texture = nullptr;
@@ -607,7 +723,8 @@ void CubeMapMgr::UpdateAgent::begin(agl::DrawContext* draw_context, u32 mip_leve
             mCreatorUnit->reformat(*texture);
         }
 
-        if (mReservedUnit->mRenderingRepetitionNum == mReservedUnit->mRemainingRepetitionNum &&
+        if (mReservedUnit->mRenderingRepetitionNum.ref() ==
+                mReservedUnit->mRemainingRepetitionNum &&
             (mReservedUnit->mFlags & 2) != 0) {
             if (cube_map_texture.isCompressedFormat()) {
                 utl::PrimitiveTexture::instance()
@@ -659,8 +776,7 @@ void CubeMapMgr::UpdateAgent::end(agl::DrawContext* draw_context) {
     cube_map->postDraw(draw_context, true);
     cube_map->end(draw_context);
 
-    if (mReservedUnit->mExternalOutputTexture == nullptr &&
-        mReservedUnit->mExternalTexture == nullptr) {
+    if (!mReservedUnit->mReservedNode.isLinked()) {
         mFinished = true;
         return;
     }
@@ -676,10 +792,8 @@ void CubeMapMgr::UpdateAgent::end(agl::DrawContext* draw_context) {
 // NON_MATCHING: the logic is identical, including every call and allocation; only the register
 // allocation and instruction scheduling differ.
 void CubeMapMgr::UpdateAgent::backend(agl::DrawContext* draw_context) {
-    if (mReservedUnit->mExternalOutputTexture == nullptr &&
-        mReservedUnit->mExternalTexture == nullptr) {
+    if (!mReservedUnit->mReservedNode.isLinked())
         return;
-    }
 
     CubeMapMgr::Callback* callback = mCubeMapMgr->mFilterCallback;
     FilterArg arg;
@@ -718,9 +832,9 @@ void CubeMapMgr::UpdateAgent::backend(agl::DrawContext* draw_context) {
         if (do_mip) {
             f32 lod;
             u32 mip;
-            if (mReservedUnit->mGaussianRepetitionNum != 0) {
-                lod = static_cast<f32>(mReservedUnit->mGaussianRepetitionNum) * 0.3f + 0.7f;
-                mip = static_cast<u32>(mReservedUnit->mGaussianRepetitionNum);
+            if (mReservedUnit->mGaussianRepetitionNum.ref() != 0) {
+                lod = static_cast<f32>(mReservedUnit->mGaussianRepetitionNum.ref()) * 0.3f + 0.7f;
+                mip = static_cast<u32>(mReservedUnit->mGaussianRepetitionNum.ref());
             } else if (mCubeMapMgr->mCubeMapFilterLodIsMip != 0) {
                 lod = 0.0f;
                 mip = 0;
@@ -794,6 +908,207 @@ void CubeMapMgr::UpdateAgent::backend(agl::DrawContext* draw_context) {
 
     mReservedUnit->mRemainingRepetitionNum -= 1;
     mFinished = true;
+}
+
+// NON_MATCHING: the logic is identical; only the register allocation of the two square roots and
+// the point at which the rows of the projection matrix are loaded differ.
+void CubeMapMgr::drawIlluminant(agl::DrawContext* draw_context, const ReservedUnit* unit,
+                                const sead::Projection* projection,
+                                const sead::Camera* camera) const {
+    const f32 aspect = calcProjectionAspect(projection->getProjectionMatrix());
+
+    u32 index = 0xffffffffu;
+    unit->drawIlluminant(draw_context, projection->getProjectionMatrix(), camera->getMatrix(),
+                         aspect, &index);
+}
+
+// NON_MATCHING: the logic is identical; the original keeps the shader program range check because
+// it does not fold the branch of the null result, and its matrix multiplication and local
+// variables are allocated to the stack and the registers differently.
+void CubeMapMgr::drawDebug(agl::DrawContext* draw_context, const agl::RenderBuffer* render_buffer,
+                           const sead::Projection* projection, const sead::Camera* camera,
+                           bool draw_name) const {
+    if (mCubeMapNum == 0)
+        return;
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cDebugCubeMapProgramIndex);
+    s32 variation_index = 0;
+    if (mCubeMapArraySupported)
+        variation_index = program->getVariationMacros()[0].mVariationNum;
+    program = program->getVariation(variation_index + mHDREncodeType);
+
+    agl::TextureSampler sampler;
+    sead::GraphicsContext graphics_context;
+    sead::Viewport viewport(*render_buffer);
+
+    sead::Matrix44f projection_view;
+    projection_view.setMul(projection->getProjectionMatrix(), camera->getMatrix());
+
+    sead::Vector3f camera_position;
+    camera->getWorldPosByMatrix(&camera_position);
+
+    const f32 aspect = calcProjectionAspect(projection_view);
+
+    for (auto& unit : mReservedUnits) {
+        if ((unit.mFlags & 0x60) == 0)
+            continue;
+
+        render_buffer->bind(draw_context);
+        viewport.apply(draw_context, *render_buffer);
+        graphics_context.setBlendEnable(0, false);
+        graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK));
+        graphics_context.apply(draw_context);
+
+        program->activate(draw_context, true);
+        sampler.applyTextureData(unit.mConvertTexture);
+        sampler.activate(draw_context, program->getSamplerLocation(1), -1, false);
+
+        UniformLocation* uniform = program->getUniform(0);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 16, &projection_view);
+
+        uniform = program->getUniform(2);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 3, &camera_position);
+
+        const f32 dynamic_range = (mRenderFlags & 0x40000000) != 0 ? 1.0f : mHdrCoeff;
+        uniform = program->getUniform(5);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 1, &dynamic_range);
+
+        const f32 decode_power = (mRenderFlags & 0x40000000) != 0 ? 1.0f : mHdrCoeffMax;
+        uniform = program->getUniform(6);
+        if (uniform->isValid())
+            uniform->setUniformNVN(draw_context, 1, &decode_power);
+
+        mDebugAttribute.activate(draw_context);
+        unit.drawDebugSphere(draw_context);
+
+        if ((unit.mFlags & 0x20) != 0) {
+            u32 index = 0xffffffffu;
+            unit.drawIlluminant(draw_context, projection->getProjectionMatrix(),
+                                camera->getMatrix(), aspect, &index);
+        }
+
+        // Nothing of the unit's debug name is drawn; the name string is only terminated.
+        if (draw_name && !mCubeMapArraySupported && (unit.mFlags & 0x10) != 0)
+            unit.mName.ref().cstr();
+    }
+}
+
+// NON_MATCHING: the logic is identical; the original materialises the unit's enabled flag as a
+// boolean before comparing it with the state of its list node.
+void CubeMapMgr::postRead_() {
+    // Cancel all pending update requests.
+    mUpdateRequestMutex.lock();
+    for (auto& unit : mUpdateRequestList.robustRange())
+        mUpdateRequestList.erase(&unit);
+    mUpdateRequestMutex.unlock();
+
+    if (mCubeMapSize == 0) {
+        // There is no cube map image, so no unit can be reserved.
+        mReservedUnitsMutex.lock();
+        for (auto& unit : mReservedUnits.robustRange())
+            free(&unit);
+        mReservedUnitsMutex.unlock();
+    } else if (mCubeMapNum != 0) {
+        for (u32 i = 0; i < mCubeMapNum; i++) {
+            ReservedUnit& unit = mReservedUnitBuffer[i];
+            const bool enable = unit.mEnable.ref();
+            if (enable == unit.mReservedNode.isLinked())
+                continue;
+
+            if (enable) {
+                mReservedUnitsMutex.lock();
+                mReservedUnits.pushBack(&unit);
+                mReservedUnitNum++;
+                mReservedUnitsMutex.unlock();
+                unit.reformat(mCubeMapFormat, mCubeMapSize, mCubeMapImageMipLevelNum);
+            } else {
+                free(&unit);
+            }
+        }
+    }
+
+    updateValidateInfo(true);
+}
+
+// NON_MATCHING: the logic is identical; the original counts the reserved units by walking the
+// reserved unit list, while the size of the list is read here, and it keeps the pointer to the
+// unit of the cube map buffer across the name formatting call.
+void CubeMapMgr::updateValidateInfo(bool validate) {
+    if (mCubeMapNum == 0)
+        return;
+
+    if (mCubeMapArraySupported) {
+        if (mReservedUnits.size() == 1) {
+            mCubeMapArray->initialize(mCubeMapAddr.getVoidAddr(), mCubeMapAddrSize, mCubeMapFormat,
+                                      mCubeMapSize, 1, mCubeMapImageMipLevelNum);
+
+            const agl::TextureData& texture_data = mCubeMapArray->mTextureSampler.getTextureData();
+            const s32 min_slice = sead::Mathi::max(texture_data.getMinSlice_(),
+                                                   static_cast<s32>(texture_data.getDepth()));
+            if (static_cast<u32>(min_slice) <= 6 && !validate)
+                return;
+        } else {
+            mCubeMapArray->initialize(mCubeMapAddr.getVoidAddr(), mCubeMapAddrSize, mCubeMapFormat,
+                                      mCubeMapSize, mCubeMapNum, mCubeMapImageMipLevelNum);
+            if (!validate)
+                return;
+        }
+    } else if (!validate) {
+        return;
+    }
+
+    for (u32 i = 0; i < mCubeMapNum; i++) {
+        mReservedUnitBuffer[i].mUnitIndex = -1;
+        mReservedUnitBuffer[i].mCubeMapArrayIndex = -1;
+        removeList(&mReservedUnitBuffer[i]);
+    }
+
+    s32 index = 0;
+    if (mCubeMapArraySupported) {
+        for (auto& unit : mReservedUnits) {
+            unit.mUnitIndex = index;
+            unit.mCubeMapArrayIndex = index;
+            sead::FormatFixedSafeString<32> name("cubemap_unit_%d", index);
+            addList(&unit, name);
+            index++;
+        }
+
+        for (u32 i = 0; i < mCubeMapNum; i++) {
+            if (mReservedUnitBuffer[i].mUnitIndex != -1)
+                continue;
+
+            mReservedUnitBuffer[i].mUnitIndex = index;
+            mReservedUnitBuffer[i].mCubeMapArrayIndex = index;
+            sead::FormatFixedSafeString<32> name("cubemap_unit_%d",
+                                                 mReservedUnitBuffer[i].mUnitIndex);
+            addList(&mReservedUnitBuffer[i], name);
+            index++;
+        }
+    } else {
+        for (auto& unit : mReservedUnits) {
+            unit.mUnitIndex = index;
+            unit.mCubeMapArrayIndex = 0;
+            sead::FormatFixedSafeString<32> name("cubemap_unit_%d", index);
+            addList(&unit, name);
+            index++;
+        }
+
+        for (u32 i = 0; i < mCubeMapNum; i++) {
+            if (mReservedUnitBuffer[i].mUnitIndex != -1)
+                continue;
+
+            mReservedUnitBuffer[i].mUnitIndex = index;
+            mReservedUnitBuffer[i].mCubeMapArrayIndex = 0;
+            sead::FormatFixedSafeString<32> name("cubemap_unit_%d",
+                                                 mReservedUnitBuffer[i].mUnitIndex);
+            addList(&mReservedUnitBuffer[i], name);
+            index++;
+        }
+    }
 }
 
 }  // namespace agl::env

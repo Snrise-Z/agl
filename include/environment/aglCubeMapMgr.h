@@ -1,20 +1,27 @@
 #pragma once
 
 #include <basis/seadTypes.h>
+#include <container/seadBuffer.h>
+#include <container/seadListImpl.h>
 #include <container/seadOffsetList.h>
 #include <gfx/seadCamera.h>
 #include <gfx/seadProjection.h>
 #include <gfx/seadViewport.h>
 #include <hostio/seadHostIONode.h>
+#include <math/seadMatrix.h>
 #include <math/seadVector.h>
 #include <prim/seadSafeString.h>
+#include <thread/seadCriticalSection.h>
 
 #include "KingSystem/Graphics/aglTextureSampler.h"
+#include "KingSystem/Graphics/aglVertexAttribute.h"
 #include "KingSystem/Utils/Types.h"
 #include "common/aglGPUMemAddr.h"
 #include "common/aglTextureData.h"
 #include "environment/aglCubeMap.h"
 #include "utility/aglParameter.h"
+#include "utility/aglParameterIO.h"
+#include "utility/aglParameterObj.h"
 
 namespace sead {
 class Heap;
@@ -24,16 +31,18 @@ namespace agl {
 
 class DrawContext;
 class RenderBuffer;
+class ShaderProgram;
 class TextureData;
 
 namespace env {
 
 /// The cube map manager owns the cube maps the game uses for environment lighting.
 ///
-/// The real class lives in Nintendo's agl library; only the parts needed by the decompiled code
-/// are modelled here. The manager derives from agl::utl::IParameterIO in the original; the base
-/// is not modelled yet, so the fields below are placed at their real offsets with padding.
-class CubeMapMgr {
+/// The cube map image is a single GPU buffer that holds one cube map per reserved unit; whether it
+/// is a cube map array image depends on whether the device supports cube map arrays. The units
+/// themselves are parameters of the manager's parameter object, so the manager knows which of them
+/// are enabled after its parameters have been read.
+class CubeMapMgr : public sead::hostio::Node, public agl::utl::IParameterIO {
 public:
     /// How an HDR cube map is encoded when it is written out.
     enum HDREncodeType {
@@ -59,8 +68,20 @@ public:
     class ReservedUnit;
     class Unit;
 
+    /// An illuminant the manager keeps the rendering state of, looked up by name.
+    struct IlluminantEntity {
+        sead::SafeString mName;           // 0x00
+        const sead::Vector3f* mPosition;  // 0x10
+    };
+
+    /// An illuminant texture the manager keeps the rendering state of, looked up by name.
+    struct IlluminantTexture {
+        sead::SafeString mName;          // 0x00
+        const TextureSampler* mTexture;  // 0x10
+    };
+
     CubeMapMgr();
-    ~CubeMapMgr();
+    ~CubeMapMgr() override;
 
     void initialize(const CreateArg& create_arg, sead::Heap* heap);
     void clearIlluminant(bool);
@@ -69,6 +90,8 @@ public:
     static void getCubeMapCamera(sead::DirectCamera* camera, u32 index,
                                  const sead::Vector3f& position);
 
+    /// Returns the cube map of the reserved unit.
+    CubeMap* getCubeMap(ReservedUnit* unit) const;
     /// Returns the name of the reserved unit, which is also what it is looked up by.
     const char* getUnitName(ReservedUnit* unit) const;
     /// Returns the index the reserved unit was assigned by the manager.
@@ -76,15 +99,65 @@ public:
     /// Returns the index of the reserved unit with the given name, or -1 if there is none.
     s32 searchUnitIndex(const sead::SafeString& name) const;
 
+    /// Sets the position the cube map of the reserved unit is captured at.
+    void setUnitPosition(ReservedUnit* unit, const sead::Vector3f& position);
+    const sead::Vector3f& getUnitPosition(const ReservedUnit* unit) const;
+    f32 getUnitNear(const ReservedUnit* unit) const;
+    f32 getUnitFar(const ReservedUnit* unit) const;
+    /// Sets whether the reserved unit's cube map is cleared before it is rendered into.
+    void setUnitBufferClear(ReservedUnit* unit, bool clear);
+    /// Returns whether the cube map of the reserved unit has been rendered and is not written out.
+    bool isUnitRenderingFinished(const ReservedUnit* unit) const;
+
+    /// Queues every reserved unit that is not already queued for rendering.
+    void pushUpdateRequestAll();
+    /// Drops every pending update request.
+    void eraseUpdateRequestAll();
+    /// Takes the first pending update request and hands it to the update agent. The face the agent
+    /// is set to render is \a face_index unless it is -1, in which case it keeps its face.
+    void popUpdateRequest(UpdateAgent* agent, bool, u32 face_index);
+
+    /// Re-reads the illuminant information of every reserved unit.
+    void rebindIlluminant();
+    void addIlluminantEntity(const sead::SafeString& name, const sead::Vector3f* position);
+    void addIlluminantTexture(const sead::SafeString& name, const TextureSampler* texture);
+
+    /// Draws the cube map of the reserved unit as an illuminant of the scene.
+    void drawIlluminant(agl::DrawContext* draw_context, const ReservedUnit* unit,
+                        const sead::Projection* projection, const sead::Camera* camera) const;
+    /// Draws the debug spheres and illuminants of the reserved units.
+    void drawDebug(agl::DrawContext* draw_context, const agl::RenderBuffer* render_buffer,
+                   const sead::Projection* projection, const sead::Camera* camera,
+                   bool draw_name) const;
+
+protected:
+    /// Re-registers the parameter lists of the reserved units that the parameters enabled.
+    void postRead_() override;
+
 private:
-    u8 _000[0x218];  // 0x000
+    /// Queues the unit for rendering. Returns false if it is already queued.
+    bool pushUpdateRequest(ReservedUnit* unit);
+
+    /// Releases the reserved unit: it is removed from the manager's lists so that it is picked up
+    /// by the next render.
+    void free(ReservedUnit* unit);
+
+    /// Rebuilds the cube map image and the unit indices from the reserved units.
+    void updateValidateInfo(bool validate);
+
+private:
+    /// The parameter object the reserved unit parameter lists are registered in.
+    agl::utl::ParameterObj mParamObj;  // 0x1d8
 
 public:
-    /// The reserved units the manager keeps alive and looks up by name.
+    /// The storage of the reserved units.
+    sead::Buffer<ReservedUnit> mReservedUnitBuffer;  // 0x208
+    /// The units the parameters enabled; they are looked up by name.
     sead::OffsetList<ReservedUnit> mReservedUnits;  // 0x218
 
 private:
-    u8 _230[0x248 - 0x230];  // 0x230
+    /// The units that are waiting to be rendered.
+    sead::OffsetList<ReservedUnit> mUpdateRequestList;  // 0x230
 
 public:
     /// The unit that converts the rendered cube map and the one the filter reads from.
@@ -92,27 +165,35 @@ public:
     CreatorUnit* mFilterUnit;   // 0x250
 
 private:
-    u8 _258[0x29c - 0x258];  // 0x258
+    /// The GPU memory the cube map image of every reserved unit is allocated in.
+    GPUMemAddrBase mCubeMapAddr;  // 0x258
+    /// The size of the cube map image of mCubeMapNum cube maps.
+    u32 mCubeMapAddrSize;  // 0x270
+    /// The size of the image of one cube map, including its mip levels.
+    u32 mCubeMapImageSize;  // 0x274
+    /// The GPU memory the mip levels of the cube map image are allocated in.
+    GPUMemAddrBase mCubeMapMipAddr;  // 0x278
+    u32 mCubeMapMipAddrSize;         // 0x290
+    u32 mCubeMapMipImageSize;        // 0x294
 
 public:
-    /// Number of mip levels the cube map filter is rendered into.
+    /// The width and height of one cube map face.
+    u32 mCubeMapSize;  // 0x298
+    /// Number of mip levels the cube map filter is rendered into; see UpdateAgent::backend.
     u32 mCubeMapMipLevelNum;  // 0x29c
-
-private:
-    u8 _2a0[0x2a8 - 0x2a0];  // 0x2a0
-
-public:
+    /// Number of cube maps the manager owns, one per reserved unit.
+    u32 mCubeMapNum;  // 0x2a0
+    /// Number of reserved units that are enabled.
+    u32 mReservedUnitNum;  // 0x2a4
     /// The format of the cube map image.
     agl::TextureFormat mCubeMapFormat;  // 0x2a8
     /// The format of the cube map the scene is rendered into.
     agl::TextureFormat mCubeMapRenderFormat;  // 0x2ac
     /// The format of the cube map the filter is rendered into.
     agl::TextureFormat mCubeMapFilterFormat;  // 0x2b0
+    /// Number of mip levels of the cube map image.
+    u32 mCubeMapImageMipLevelNum;  // 0x2b4
 
-private:
-    u8 _2b4[0x2b8 - 0x2b4];  // 0x2b4
-
-public:
     /// The LOD bias the filter is rendered with; when the flag below is set it is a mip level
     /// count instead.
     f32 mCubeMapFilterLod;  // 0x2b8
@@ -125,21 +206,36 @@ public:
     u32 mCubeMapFilterLodIsMip;  // 0x2c4
 
 private:
-    u8 _2c8[0x428 - 0x2c8];  // 0x2c8
+    u8 _2c8[0x2d0 - 0x2c8];  // 0x2c8
+
+public:
+    /// The illuminants the game registered since the manager was cleared.
+    sead::Buffer<IlluminantEntity> mIlluminantEntities;   // 0x2d0
+    u32 mIlluminantEntityNum;                             // 0x2e0
+    sead::Buffer<IlluminantTexture> mIlluminantTextures;  // 0x2e8
+    u32 mIlluminantTextureNum;                            // 0x2f8
+    /// The cube map image of every reserved unit as a single cube map array; only allocated when
+    /// cube map arrays are supported.
+    CubeMap* mCubeMapArray;  // 0x300
+
+private:
+    u8 _308[0x420 - 0x308];  // 0x308
+    u8 _420[0x428 - 0x420];  // 0x420
 
 public:
     /// The unit render mode the update agent is started with.
     s32 mUnitRenderMode;  // 0x428
 
 private:
-    u8 _42c[0x430 - 0x42c];  // 0x42c
+    /// How a cube map is encoded when it is rendered; copied into the reserved unit.
+    HDREncodeType mHDREncodeType;  // 0x42c
 
 public:
-    /// The exposure coefficient applied to the HDR cube map.
-    f32 mHdrCoeff;     // 0x430
+    /// The dynamic range the HDR cube map is encoded with.
+    f32 mHdrCoeff;  // 0x430
+    /// The power the HDR cube map is decoded with.
     f32 mHdrCoeffMax;  // 0x434
 
-public:
     /// The default position of a reserved unit.
     sead::Vector3f mUnitPosition;  // 0x438
 
@@ -153,20 +249,33 @@ public:
         struct {
             u16 _458;  // 0x458
             /// Whether the cube maps are stored as cube map arrays.
-            u8 mCubeMapArraySupported;  // 0x45a
+            bool mCubeMapArraySupported : 1;  // 0x45a
             /// More render options; bit 6 switches the filter path.
             u8 mRenderFlags2;  // 0x45b
         };
     };
 
+    /// The vertex attribute the debug sphere of a reserved unit is drawn with.
+    agl::VertexAttribute mDebugAttribute;  // 0x460
+
 private:
-    u8 _45c[0x900 - 0x45c];  // 0x45c
+    u8 _640[0x880 - 0x640];  // 0x640
+
+    /// Guards mUpdateRequestList.
+    sead::CriticalSection mUpdateRequestMutex;  // 0x880
+    /// Guards mReservedUnits.
+    sead::CriticalSection mReservedUnitsMutex;  // 0x8c0
 };
 
 KSYS_CHECK_SIZE_NX150(CubeMapMgr, 0x900);
 
 /// One cube map managed by CubeMapMgr: the cube map itself and the buffers used to convert and
 /// write it out.
+///
+/// The virtual functions modelled here are the ones the cube map manager dispatches through the
+/// unit's vtable: the destructor, the three initialize overloads and the two reformat overloads
+/// (slots 0x00 to 0x30). The vtable of the derived units has more entries after them that are
+/// never dispatched through a vtable slot by the decompiled cube map code.
 class CubeMapMgr::Unit {
 public:
     virtual ~Unit();
@@ -177,7 +286,7 @@ public:
     virtual void initialize(sead::Heap* heap, CubeMapMgr* mgr, CubeMap* cube_map,
                             GPUMemVoidAddr addr, u32 size);
     virtual void reformat(const agl::TextureData& texture_data);
-    virtual void reformat(agl::TextureFormat format, u32 width, u32 height);
+    virtual void reformat(agl::TextureFormat format, u32 size, u32 mip_level_num);
 
     /// Writes the cube map to \a file_path as a set of TGA files, and optionally updates the
     /// matching ftxb texture file.
@@ -227,69 +336,76 @@ private:
 };
 
 /// A cube map unit the manager keeps in its list and that can be looked up by name.
-class CubeMapMgr::ReservedUnit : public Unit {
+class CubeMapMgr::ReservedUnit : public Unit,
+                                 public agl::utl::IParameterList,
+                                 public sead::hostio::Node {
     friend class CubeMapMgr;
 
-    // The parameter list and parameter object the unit registers its parameters in; not modelled
-    // yet.
-    u8 _190[0x1e0 - 0x190];  // 0x190
-
 public:
-    /// Textures the game hands to the unit; when set, the manager converts them instead of the
-    /// cube map it rendered itself.
-    agl::TextureData* mExternalTexture;        // 0x1e0
-    agl::TextureData* mExternalOutputTexture;  // 0x1e8
-    agl::TextureData* mSaveTexture;            // 0x1f0
-    agl::TextureData* mSaveOutputTexture;      // 0x1f8
+    ReservedUnit();
+    ~ReservedUnit() override;
+
+    void initialize(sead::Heap* heap, CubeMapMgr* mgr) override;
+    void initialize(sead::Heap* heap, CubeMapMgr* mgr, GPUMemVoidAddr addr, u32 size,
+                    GPUMemVoidAddr addr2, u32 size2) override;
+    void initialize(sead::Heap* heap, CubeMapMgr* mgr, CubeMap* cube_map, GPUMemVoidAddr addr,
+                    u32 size) override;
+
+    /// Draws the sphere that shows where the cube map was captured.
+    void drawDebugSphere(agl::DrawContext* draw_context);
+    /// Draws the cube map as an illuminant, scaled by \a scale. \a index is the illuminant
+    /// texture the cube map is drawn with, or -1 if it has none.
+    void drawIlluminant(agl::DrawContext* draw_context, const sead::Matrix44f& projection_matrix,
+                        const sead::Matrix34f& view_matrix, f32 scale, u32* index) const;
+    /// Re-reads the illuminant information from the unit's parameters.
+    void rebindIlluminantInfo();
+
+protected:
+    bool preWrite_() const override;
+    void postWrite_() const override;
+    bool preRead_() override;
+    void postRead_() override;
 
 private:
-    u8 _200[0x230 - 0x200];  // 0x200
+    /// The node this unit is linked into CubeMapMgr::mReservedUnits with.
+    sead::ListNode mReservedNode;  // 0x1e0
+    /// The node this unit is linked into CubeMapMgr::mUpdateRequestList with.
+    sead::ListNode mUpdateRequestNode;  // 0x1f0
+
+private:
+    /// The parameter object of the unit: the manager registers it as "cubemap_unit_%d".
+    agl::utl::ParameterObj mParamObj;  // 0x200
 
 public:
     /// The name the unit is looked up by.
     agl::utl::Parameter<sead::FixedSafeString<64>> mName;  // 0x230
-
-private:
-    u8 _2a0[0x2b8 - 0x2a0];  // 0x2a0
-
-public:
     /// The position the cube map is captured at.
-    sead::Vector3f mPosition;  // 0x2b8
-
-private:
-    u8 _2c4[0x2e0 - 0x2c4];  // 0x2c4
-
-public:
+    agl::utl::Parameter<sead::Vector3f> mPosition;  // 0x2a0
     /// The near plane of the capture camera.
-    f32 mNear;  // 0x2e0
-
-private:
-    u8 _2e4[0x300 - 0x2e4];  // 0x2e4
-
-public:
+    agl::utl::Parameter<f32> mNear;  // 0x2c8
     /// The far plane of the capture camera.
-    f32 mFar;  // 0x300
+    agl::utl::Parameter<f32> mFar;  // 0x2e8
+    /// The distance the illuminant is drawn at.
+    agl::utl::Parameter<f32> mIlluminantDist;  // 0x308
 
 private:
-    u8 _304[0x1a00 - 0x304];  // 0x304
+    // The colour correction applied to the cube map; not modelled yet.
+    u8 _328[0x19e8 - 0x328];  // 0x328
 
 public:
     /// How often the blur is repeated.
-    u32 mGaussianRepetitionNum;  // 0x1a00
+    agl::utl::Parameter<s32> mGaussianRepetitionNum;  // 0x19e8
 
 private:
-    u8 _1a04[0x1a28 - 0x1a04];  // 0x1a04
+    u8 _1a08[0x1a10 - 0x1a08];  // 0x1a08
 
 public:
     /// How often the cube map is rendered.
-    s32 mRenderingRepetitionNum;  // 0x1a28
-
-private:
-    u8 _1a2c[0x1a30 - 0x1a2c];  // 0x1a2c
+    agl::utl::Parameter<s32> mRenderingRepetitionNum;  // 0x1a10
 
 public:
     /// The number of render passes that are still pending.
-    s32 mRemainingRepetitionNum;  // 0x1a30
+    u32 mRemainingRepetitionNum;  // 0x1a30
 
 private:
     u8 _1a34[0x1a38 - 0x1a34];  // 0x1a34
@@ -297,24 +413,26 @@ private:
 public:
     /// How the cube map is encoded when it is written out.
     HDREncodeType mHDREncodeType;  // 0x1a38
-
-private:
-    u8 _1a3c[0x1a48 - 0x1a3c];  // 0x1a3c
-
-public:
+    /// The HDR dynamic range and decode power the cube map was rendered with.
+    f32 mHdrCoeff;     // 0x1a3c
+    f32 mHdrCoeffMax;  // 0x1a40
     /// The name the cube map is written out under.
-    sead::BufferedSafeString mFileName;  // 0x1a48
+    sead::FixedSafeString<260> mFileName;  // 0x1a48
 
 private:
-    u8 _1a60[0x1e60 - 0x1a60];  // 0x1a60
+    // The illuminant information of the unit; see IlluminantSave.
+    u8 _1b60[0x1e60 - 0x1b60];  // 0x1b60
 
 public:
-    /// Unit flags; bit 1 marks that the cube map's first mip levels still have to be filled.
+    /// Unit flags; bit 0 requests a render, bit 1 clears the cube map, bit 2 uses the manager's
+    /// unit position, bit 3 keeps the unit in the update queue, bits 4..6 enable the debug drawing.
     u32 mFlags;  // 0x1e60
-
-private:
-    u8 _1e64[0x1e98 - 0x1e64];  // 0x1e64
+    /// Whether the unit is in CubeMapMgr::mReservedUnits.
+    agl::utl::Parameter<bool> mEnable;  // 0x1e68
+    u8 _1e88[0x1e98 - 0x1e88];          // 0x1e88
 };
+
+KSYS_CHECK_SIZE_NX150(CubeMapMgr::ReservedUnit, 0x1e98);
 
 /// The worker that renders the reserved units' cube maps face by face.
 class CubeMapMgr::UpdateAgent : public sead::hostio::Node {
@@ -374,6 +492,16 @@ private:
 };
 
 KSYS_CHECK_SIZE_NX150(CubeMapMgr::UpdateAgent, 0x1b0);
+
+inline bool CubeMapMgr::pushUpdateRequest(ReservedUnit* unit) {
+    if (unit->mUpdateRequestNode.isLinked())
+        return false;
+
+    mUpdateRequestMutex.lock();
+    mUpdateRequestList.pushBack(unit);
+    mUpdateRequestMutex.unlock();
+    return true;
+}
 
 }  // namespace env
 }  // namespace agl
