@@ -2,6 +2,7 @@
 
 #include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
+#include <container/seadListImpl.h>
 #include <container/seadPtrArray.h>
 #include <gfx/seadColor.h>
 #include <hostio/seadHostIONode.h>
@@ -120,6 +121,12 @@ public:
     /// The light map texture sampler; model draw code activates it to read the light map.
     const TextureSampler& getTextureSampler() const { return mTextureSampler; }
 
+    /// Checks the state of the light map and updates the render buffers of its views.
+    void update_();
+
+    /// Binds the per-frame data buffer of the light map that has the given index.
+    void setCurrentBuffer(s32 buffer_index);
+
     /// Resolves the LUT names of the parameters of the environment object \a index.
     void bindLUT_(s32 index);
 
@@ -165,9 +172,8 @@ public:
     /// The sub light maps of this light map.
     sead::PtrArray<LightMap> mSubLightMaps;  // 0x7c8
     sead::hostio::Node mNode;                // 0x7d8
-    /// The name and the meta pointer of the hostio node of the original, which its constructor
-    /// clears. The sead::hostio::Node of this tree has neither member.
-    u8 _7e0[0x10];                                // 0x7e0
+    /// The list node the light map manager orders the light map by.
+    sead::ListNode mListNode;                     // 0x7e0
     agl::utl::Parameter<s32> mParamLightingHint;  // 0x7f0
     agl::utl::Parameter<bool> mParamHdrEnable;    // 0x810
     agl::utl::Parameter<bool> mParamRimEnable;    // 0x830

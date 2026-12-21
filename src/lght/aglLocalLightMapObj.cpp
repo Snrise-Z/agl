@@ -304,8 +304,8 @@ void LocalLightMapObj::draw(agl::DrawContext* draw_context, const LightMapMgr& l
         mBlock1.setUniform(draw_context, reinterpret_cast<u64>(&addr1),
                            shader->getUniformBlockLocation(1), 0, mBlock1.mSize);
 
-        light_map_mgr.mTextureSampler.activate(draw_context, shader->getSamplerLocation(0), -1,
-                                               false);
+        light_map_mgr.mCubeNormalMap.mTextureSampler.activate(
+            draw_context, shader->getSamplerLocation(0), -1, false);
     };
 
     // Draws the quad triangle primitive with its vertex attribute.

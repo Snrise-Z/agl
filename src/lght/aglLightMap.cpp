@@ -8,10 +8,8 @@
 
 namespace agl::lght {
 
-// NON_MATCHING: the same stores, scheduled in a different order; the original's
-// sead::hostio::Node also has a name and a meta pointer (the 0x10 bytes at _7e0) that its
-// constructor clears, while the sead::hostio::Node of this tree has neither member, so the two
-// clears of those fields cannot be written here.
+// NON_MATCHING: the same stores, scheduled in a different order; the original also clears the
+// list node of the light map, which the default member initializer of the node clears here.
 LightMap::LightMap() {
     mRimLightRef.setGroupIndex(env::DirectionalLight::sTypeInfo->id);
 }
