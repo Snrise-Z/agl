@@ -619,6 +619,80 @@ void FilterAA::draw(DrawContext* draw_context, u32 context_index, const DrawArg&
     }
 }
 
+// NON_MATCHING: code generation only. The same reduced texture is allocated and freed, the same
+// render target, render buffer, viewports and scissor are set up, the same program, uniform and
+// samplers are used and the same two draws are issued in the same order. Only the register
+// allocation and the instruction scheduling differ: the original keeps the fields of the draw
+// arguments in callee-saved registers where this compiler keeps the draw argument object itself,
+// and it computes the reciprocal of the colour width before measuring the height of the colour
+// where this compiler computes both reciprocals afterwards.
+void FilterAA::ReduceAA(DrawContext* draw_context, u32 context_index, const DrawArg& arg) const {
+    Context& context = mContexts[context_index];
+
+    sead::Vector2f output_size;
+    arg.mViewport->getOnFrameBufferSize(&output_size, *arg.mRenderBuffer);
+
+    // The reduced texture, its viewport and the render buffer of the pass are half the size of the
+    // output.
+    utl::DynamicTextureAllocator* allocator = utl::DynamicTextureAllocator::instance();
+    TextureData* texture = allocator->alloc(
+        draw_context, sead::SafeString("reduce"), TextureFormat::cTextureFormat_R8_G8_B8_A8_uNorm,
+        static_cast<u32>(output_size.x * 0.5f), static_cast<u32>(output_size.y * 0.5f), 1, nullptr,
+        static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+    context.mTextureSampler0.applyTextureData(*texture);
+    context.mRenderTargetColor.applyTextureData(*texture);
+    context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+    context.mRenderBuffer.setVirtualSize(
+        sead::Vector2f(output_size.x * 0.5f, output_size.y * 0.5f));
+    context.mRenderBuffer.setPhysicalArea(
+        sead::BoundBox2f(0.0f, 0.0f, output_size.x * 0.5f, output_size.y * 0.5f));
+    context.mRenderBuffer.bind(draw_context);
+
+    // The colour is scaled into the reduced texture first.
+    {
+        sead::Viewport viewport(context.mRenderBuffer);
+        viewport.apply(draw_context, context.mRenderBuffer);
+        utl::ImageFilter2D::drawTexture(draw_context, *arg.mColorSampler, *arg.mViewport,
+                                        sead::Vector2f::ones, sead::Vector2f::zero);
+    }
+    context.mRenderTargetColor.invalidateGPUCache(draw_context);
+
+    // The reduce program blends the reduced texture with the colour into the output buffer of the
+    // caller, which keeps the resolution of the output.
+    if (mBindAllTargets)
+        arg.mRenderBuffer->bind_(draw_context, 0xff);
+    else
+        arg.mRenderBuffer->bind(draw_context);
+    sead::Viewport viewport(context.mRenderBuffer);
+    viewport.applyViewport(draw_context, *arg.mRenderBuffer);
+    arg.mViewport->applyScissor(draw_context, *arg.mRenderBuffer);
+
+    // The shader offsets its samples with the reciprocal of the colour texture size.
+    const TextureData& color_texture = arg.mColorSampler->getTextureData();
+    const u32 src_width = sead::Mathu::max(static_cast<u32>(color_texture.getWidth()), 1u);
+    const u32 src_height = static_cast<u32>(sead::Mathi::max(
+        color_texture.getMinHeight_(), static_cast<s32>(color_texture.getHeight())));
+    const sead::Vector2f texel_size(1.0f / static_cast<f32>(src_width),
+                                    1.0f / static_cast<f32>(src_height));
+
+    ShaderProgram* program = detail::ShaderHolder::instance()->getShaderProgram(77);
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(0);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &texel_size);
+
+    arg.mColorSampler->activate(draw_context, program->getSamplerLocation(0), -1, false);
+    context.mTextureSampler0.activate(draw_context, program->getSamplerLocation(1), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+
+    allocator->free(texture);
+}
+
 // NON_MATCHING: code generation only. Every pass runs with the same target, uniforms, samplers and
 // draw call as the original. The difference is that sead::Matrix44CalcCommon::multiply is not
 // inlined by this compiler while the original inlines it, the uniform values the reprojection and
@@ -888,6 +962,56 @@ void FilterAA::FXAA(DrawContext* draw_context, u32 context_index, const DrawArg&
         utl::ImageFilter2D::drawTextureQuadTriangle(draw_context, sampler);
         allocator->free(temp_target_texture);
     }
+}
+
+// NON_MATCHING: code generation only. The same program, uniform, sampler, vertex attribute and
+// index stream are used and the same values are written to the uniforms. The difference is the
+// instruction scheduling of the reciprocal computations and of the luminance components, and the
+// way the compiler groups the components of the texel vectors when it writes them to the stack,
+// which leaves this function three instructions shorter than the original.
+void FilterAA::drawLuminanceMap_(DrawContext* draw_context, const TextureSampler* color_sampler,
+                                 const sead::Vector2f& size, u32 width, u32 fetch_quality,
+                                 bool use_full_kernel, const sead::Vector4f& edge_params,
+                                 const sead::Vector4f& span_params) const {
+    // The luminance pass never writes depth, so the depth reference it is given stays zero.
+    f32 depth_reference;
+    // The uniforms are normalized with the resolution the luminance map is rendered at.
+    const f32 inv_width = 1.0f / size.x;
+    const f32 inv_height = 1.0f / size.y;
+    const sead::Vector4f texel_size(inv_width, inv_height, inv_width * 0.5f, inv_height * 0.5f);
+    const sead::Vector4f texel_step(inv_width * 0.5f, inv_height * 0.5f, inv_width * 0.15f,
+                                    inv_height * 0.15f);
+    const sead::Vector4f luminance(mLuminanceWeight.x, mLuminanceWeight.y, mLuminanceWeight.z,
+                                   0.0f);
+
+    // A fetch quality of 5 and up reads the full filter kernel instead of a single texel.
+    ShaderProgram* program = mFxaaLumaPrograms[fetch_quality > 4 || use_full_kernel];
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &texel_size);
+    uniform = program->getUniform(2);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &texel_step);
+    uniform = program->getUniform(3);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &luminance);
+    uniform = program->getUniform(4);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &edge_params);
+    uniform = program->getUniform(5);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &span_params);
+    depth_reference = 0.0f;
+    uniform = program->getUniform(11);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &depth_reference);
+
+    color_sampler->activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, getQuadTriangleIndexStream());
 }
 
 // NON_MATCHING: code generation only. The same textures are allocated with the same names and
