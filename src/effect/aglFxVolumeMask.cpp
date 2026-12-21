@@ -12,6 +12,7 @@
 #include "detail/aglRootNode.h"
 #include "detail/aglShaderHolder.h"
 #include "utility/aglDynamicTextureAllocator.h"
+#include "utility/aglImageFilter2D.h"
 #include "utility/aglPrimitiveShape.h"
 #include "utility/aglVertexAttributeHolder.h"
 
@@ -37,9 +38,16 @@ constexpr s32 cVolumeMaskDebugProgramIndex = 187;
 constexpr s32 cVolumeMaskReduceProgramIndex = 183;
 // The shader program that builds the mask of a layer from its depth slice.
 constexpr s32 cVolumeMaskLayerProgramIndex = 184;
+// The shader program that ray marches a layer's depth slice.
+constexpr s32 cVolumeMaskRayMarchProgramIndex = 185;
 
 // The distance drawDebug adds to a layer so its depth stays clear of the near plane.
 constexpr f32 cDebugLayerDepthBias = 7.6293945e-06f;
+
+/// Biases a clip space position into the [0, 1] texture space of a mask without flipping the y
+/// axis, the way the ray march addresses the layers.
+const sead::Matrix44f cClipToMaskUvMatrix(0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.5f, 0.0f, 0.5f, 0.0f,
+                                          0.0f, 0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f);
 
 /// Draws the two triangles covering the unit quad, the shape the reductions and the layers render
 /// with.
@@ -834,6 +842,197 @@ void VolumeMask::drawLayer(DrawContext* draw_context, u32 view_index, u32 unit_i
     }
 
     view.mRenderTargetColor.invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: codegen only. The same program variation, render state, samplers, uniforms and the
+// single full-screen draw are set up in the same order with the same values; only the clip-to-uv
+// projection multiply is emitted as a call to the shared matrix multiply instead of being inlined
+// and vectorised with its constant matrix, and the shadow matrix loop and the temporaries are
+// scheduled and allocated differently.
+void VolumeMask::drawRayMarch(DrawContext* draw_context, u32 view_index, u32 unit_index) const {
+    View& view = mViews[view_index];
+    const Unit& unit = mUnits[unit_index];
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cVolumeMaskRayMarchProgramIndex);
+    const sead::Buffer<ShaderProgram::VariationBuffer::Macro>& macros =
+        program->getVariationMacros();
+    program = program->getVariation(macros[0].mVariationNum * view.mShadowNum +
+                                    unit.mShadowmapPcfType * macros[1].mVariationNum);
+
+    // The ray march writes the intermediate layer the blur reads and the mask is built from.
+    bindRenderBuffer(draw_context, view_index, view.mLayerTextures[unit_index], nullptr,
+                     GPUMemVoidAddr(), 0, true);
+
+    {
+        sead::Viewport viewport(view.mRenderBuffer);
+        view.mRenderBuffer.fastClear(draw_context, 0, sead::FrameBuffer::cColor,
+                                     sead::Color4f::cBlack, 1.0f, 0, viewport, true);
+    }
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setAlphaTestEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
+    graphics_context.apply(draw_context);
+
+    const TextureSampler* shadow_sampler =
+        mCommonConfig.mShadowmapReduceLevel == 0 ? view.mShadowSampler : &view.mTempSampler;
+
+    // The ray march reconstructs the positions of the layer in the world space the inverse view
+    // maps into, so the shadow projections are moved into that space as well.
+    sead::Matrix44f shadow_matrices[View::cShadowNum];
+    for (s32 i = 0; i < view.mShadowNum; ++i)
+        shadow_matrices[i].setMul(view.mShadowProjections[i], view.mInvView);
+
+    // The ray march addresses the layers in the texture space of the mask, whose axes are the clip
+    // space of the projection biased into [0, 1].
+    sead::Matrix44f ray_march_projection;
+    ray_march_projection.setMul(cClipToMaskUvMatrix, view.mProjection);
+
+    program->activate(draw_context, true);
+
+    UniformLocation* uniform = program->getUniform(10);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 16, &ray_march_projection);
+
+    uniform = program->getUniform(1);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 12, &view.mInvView);
+
+    const f32 layer_step = 1.0f / static_cast<f32>(unit.mLayerNumber - 1);
+    const sead::Vector4f depth_range(layer_step, view.mNear, view.mFar,
+                                     1.0f - view.mNear / view.mFar);
+    uniform = program->getUniform(3);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &depth_range);
+
+    const s32 layer_num = unit.mLayerNumber;
+    uniform = program->getUniform(4);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 1, &layer_num);
+
+    const TextureData& shadow_texture = shadow_sampler->getTextureData();
+    const u32 shadow_width = sead::Mathu::max(static_cast<u32>(shadow_texture.getWidth()), 1u);
+    const u32 shadow_height =
+        sead::Mathi::max(shadow_texture.getMinHeight_(), shadow_texture.getHeight());
+    const sead::Vector2f inv_shadow_size(1.0f / static_cast<f32>(shadow_width),
+                                         1.0f / static_cast<f32>(shadow_height));
+    uniform = program->getUniform(9);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &inv_shadow_size);
+
+    const sead::Vector2f shadow_amp(unit.mShadowmapAmpHigh - unit.mShadowmapAmpLow,
+                                    unit.mShadowmapAmpLow);
+    uniform = program->getUniform(8);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 2, &shadow_amp);
+
+    const s32 shadow_num = view.mShadowNum;
+
+    uniform = program->getUniform(6);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, shadow_num ? shadow_num * 16 : 16, shadow_matrices);
+
+    uniform = program->getUniform(7);
+    if (uniform->isValid()) {
+        sead::Vector4f shadow_amps[View::cShadowNum];
+        for (s32 i = 0; i < shadow_num; ++i) {
+            shadow_amps[i].x = view.mShadowAmp[i];
+            shadow_amps[i].y = 0.0f;
+            shadow_amps[i].z = 0.0f;
+            shadow_amps[i].w = 0.0f;
+        }
+        uniform->setUniformNVN(draw_context, shadow_num == 1 ? 1 : shadow_num * 4, shadow_amps);
+    }
+
+    // The reduced depth of the layer is sampled with bilinear filtering.
+    view.mDepthSampler.mSamplerObject.mMagFilter = 1;
+    view.mDepthSampler.mSamplerObject.mMinFilter = 1;
+    view.mDepthSampler.mSamplerObject.mMipFilter = 2;
+    view.mDepthSampler.setDirtyFlag(4);
+    view.mDepthSampler.applyTextureData(*view.mMipTextures[unit.mLayerReduceLevel]);
+
+    shadow_sampler->activate(draw_context, program->getSamplerLocation(1), -1, false);
+    view.mDepthSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    // The layer positions start at the near plane of the range and step by the range divided by
+    // the number of layers; the shader walks the layers itself.
+    const f32 range_near = unit.mAutoAdjustNear && view.mNear > 0.0f ? view.mNear : unit.mRangeNear;
+    const f32 range_span =
+        sead::Mathf::max(unit.mRangeFar - range_near, (unit.mRangeFar - unit.mRangeNear) * 0.5f);
+    const f32 range_step = range_span / static_cast<f32>(unit.mLayerNumber - 1);
+    const sead::Vector4f depth_params(view.mDepthScaleX, view.mDepthScaleY, range_step,
+                                      range_near + cDebugLayerDepthBias);
+
+    uniform = program->getUniform(2);
+    if (uniform->isValid())
+        uniform->setUniformNVN(draw_context, 4, &depth_params);
+
+    utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+    drawQuadTriangle(draw_context);
+
+    view.mRenderTargetColor.invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: codegen only. The same graphics state, temporary texture, viewport, sampler state,
+// render targets and two gaussian passes are set up in the same order with the same values; only
+// the two adjacent depth sampler filter fields are written with one wider store instead of two
+// separate ones, and the temporaries and the registers are allocated differently.
+void VolumeMask::drawBlur(DrawContext* draw_context, u32 view_index, u32 unit_index) const {
+    View& view = mViews[view_index];
+    const Unit& unit = mUnits[unit_index];
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setAlphaTestEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
+    graphics_context.apply(draw_context);
+
+    const TextureData* layer_texture = view.mLayerTextures[unit_index];
+    const u32 width = sead::Mathu::max(static_cast<u32>(layer_texture->getWidth()), 1u);
+    const u32 height = sead::Mathi::max(layer_texture->getMinHeight_(), layer_texture->getHeight());
+
+    // The blur renders through a temporary texture it frees again once the mask is built.
+    TextureData* temp_texture = utl::DynamicTextureAllocator::instance()->alloc(
+        draw_context, sead::SafeString("volume mask - temp depth"),
+        static_cast<TextureFormat>(mFormat), width, height, 1, nullptr,
+        static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+    sead::Viewport viewport;
+    viewport.set(sead::Vector2f::zero,
+                 sead::Vector2f(static_cast<f32>(width), static_cast<f32>(height)));
+
+    // The layer is sampled with bilinear filtering.
+    view.mDepthSampler.mSamplerObject.mMagFilter = 1;
+    view.mDepthSampler.mSamplerObject.mMinFilter = 1;
+    view.mDepthSampler.mSamplerObject.mMipFilter = 2;
+    view.mDepthSampler.setDirtyFlag(4);
+    view.mDepthSampler.applyTextureData(*layer_texture);
+
+    // The horizontal pass filters the layer into the temporary texture, the vertical one filters
+    // the temporary texture into the mask.
+    bindRenderBuffer(draw_context, view_index, temp_texture, nullptr, GPUMemVoidAddr(), 0, true);
+    utl::ImageFilter2D::drawGaussian(
+        draw_context, view.mDepthSampler, viewport,
+        static_cast<utl::ImageFilter2D::GaussianKernel>(unit.mGaussianKernel), true, true,
+        sead::Vector2f::zero);
+    view.mRenderTargetColor.invalidateGPUCache(draw_context);
+
+    view.mDepthSampler.applyTextureData(*temp_texture);
+    bindRenderBuffer(draw_context, view_index, view.mMaskTextures[unit_index], nullptr,
+                     GPUMemVoidAddr(), 0, true);
+    utl::ImageFilter2D::drawGaussian(
+        draw_context, view.mDepthSampler, viewport,
+        static_cast<utl::ImageFilter2D::GaussianKernel>(unit.mGaussianKernel), false, true,
+        sead::Vector2f::zero);
+    view.mRenderTargetColor.invalidateGPUCache(draw_context);
+
+    utl::DynamicTextureAllocator::instance()->free(temp_texture);
 }
 
 void VolumeMask::draw(DrawContext* draw_context, u32 view_index,
