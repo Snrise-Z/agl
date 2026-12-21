@@ -18,6 +18,14 @@ namespace agl::utl {
 extern template class ParameterCurve<1u>;
 }
 
+namespace sead {
+// This sead revision only declares ListImpl::moveAfter, so provide it here to keep it inlinable.
+inline void ListImpl::moveAfter(ListNode* basis, ListNode* n) {
+    n->erase_();
+    basis->insertBack_(n);
+}
+}  // namespace sead
+
 namespace agl::lght {
 
 namespace {
@@ -297,6 +305,172 @@ s32 LightMapMgr::searchIndex(const sead::SafeString& name) const {
             return i;
     }
     return -1;
+}
+
+// NON_MATCHING: the same calls, conditions and stored values. The original sorts the light map
+// list on the raw list nodes the sead it builds against exposes, while the insertion sort here
+// goes through the public OffsetList accessors, which convert between a list node and its light
+// map through the list offset and keep the list count balanced. The original also ends with two
+// traversals of the light map list that have no side effects whatsoever, the check whether a
+// parent light map was found is one instruction shorter and the name comparison loads its length
+// limit at a different point.
+void LightMapMgr::constructList_() {
+    // The index of the light map that is named name, or -1 when there is no such light map.
+    const auto findLightMap = [this](const sead::SafeString& name) -> s8 {
+        const LightMap* const light_maps = mLightMaps.getBufferPtr();
+        const s32 light_map_num = mLightMaps.size();
+        for (s32 i = 0; i != light_map_num; i++) {
+            if (name == light_maps[i].getName())
+                return static_cast<s8>(i);
+        }
+        return -1;
+    };
+
+    for (LightMap& light_map : mLightMaps) {
+        light_map.mSubLightMaps.clear();
+
+        // The light map named parent_map is the light map this light map is a sub light map of.
+        const s8 parent_map_index = findLightMap(light_map.mParamParentMap.ref());
+        light_map.mParentMapIndex = parent_map_index;
+        if (parent_map_index >= 0)
+            light_map.mParent = &mLightMaps[parent_map_index];
+        else
+            light_map.mParent = nullptr;
+
+        // The light map named copy_map lends its light map texture to this light map.
+        light_map.mCopyMapIndex = findLightMap(light_map.mParamCopyMap.ref());
+        light_map.mSubLightMapIndex = 0;
+    }
+
+    // Order the light map list by priority so that the light maps that are drawn first come
+    // first.
+    if (mLightMapList.size() > 1) {
+        for (LightMap* light_map = mLightMapList.nth(1); light_map != nullptr;) {
+            LightMap* next = mLightMapList.next(light_map);
+            LightMap* prev = mLightMapList.prev(light_map);
+
+            if (LightMap::compare(prev, light_map) > 0) {
+                while (true) {
+                    prev = mLightMapList.prev(prev);
+                    if (prev == nullptr || LightMap::compare(prev, light_map) <= 0)
+                        break;
+                }
+                if (prev != nullptr) {
+                    mLightMapList.moveAfter(prev, light_map);
+                } else {
+                    mLightMapList.erase(light_map);
+                    mLightMapList.pushFront(light_map);
+                }
+            }
+
+            light_map = next;
+        }
+    }
+
+    // Every light map that has no parent gets a block of priorities of its own, so that the
+    // priorities its sub light maps take fit between it and the next parent.
+    s32 index = 0;
+    for (LightMap& light_map : mLightMapList) {
+        if (light_map.mParent == nullptr)
+            light_map.mParamPriority.ref() = index++ * 0x200;
+    }
+
+    // The sub light maps of a light map are drawn right after it, so they take the priority of
+    // their parent and are indexed in the sub light map list of the parent.
+    index = 0;
+    for (LightMap& light_map : mLightMapList) {
+        if (light_map.mParent == nullptr)
+            continue;
+
+        light_map.mParamPriority.ref() = light_map.mParent->mParamPriority.ref() + index * 2;
+        light_map.mParent->mSubLightMapIndex = 0;
+        light_map.mParent->mSubLightMaps.pushBack(&light_map);
+        light_map.mSubLightMapIndex = static_cast<s8>(
+            (mFlags & cFlagOwnTexture) != 0 ? 0 : light_map.mParent->mSubLightMaps.size());
+        ++index;
+    }
+
+    mFlags |= cFlagListConstructed;
+}
+
+void LightMapMgr::constructMemory_() {
+    const u64 mem_size = mLightMapMemAddr.getMemoryBlock()->getMemoryBufferSize();
+    u64 offset = 0;
+
+    for (LightMap& light_map : mLightMaps) {
+        light_map.initializeTexture_(
+            sead::Mathu::max(static_cast<u32>(mSphereNormalMap.mTextureData.getWidth()), 1u),
+            sead::Mathu::max(static_cast<u32>(mCubeNormalMap.mTextureData.getWidth()), 1u));
+
+        if (light_map.mParent == nullptr) {
+            const GPUMemAddrBase addr(mLightMapMemAddr, static_cast<int>(offset));
+            offset += light_map.constructMemory_(addr.getVoidAddr(), mem_size - offset);
+        }
+    }
+
+    for (LightMap& light_map : mLightMaps) {
+        if (light_map.mParent != nullptr) {
+            const GPUMemAddrBase addr(mLightMapMemAddr, static_cast<int>(offset));
+            offset += light_map.constructMemory_(addr.getVoidAddr(), mem_size - offset);
+        }
+    }
+}
+
+void LightMapMgr::updateGPU() const {
+    for (LightMap& light_map : mActiveLightMaps)
+        light_map.updateGPU_();
+}
+
+void LightMapMgr::updateViewGPU(s32 view_index, bool force, const sead::Matrix34f& view_mtx) const {
+    if (mActiveLightMaps.isEmpty())
+        return;
+
+    if (force) {
+        for (LightMap& light_map : mActiveLightMaps)
+            light_map.updateViewGPU_(view_index, view_mtx);
+        return;
+    }
+
+    for (LightMap& light_map : mActiveLightMaps) {
+        // Mapping type 2 is the cube map, whose light maps are not updated for a view.
+        if (light_map.mParamMappingType.ref() != 2)
+            light_map.updateViewGPU_(view_index, view_mtx);
+    }
+}
+
+void LightMapMgr::draw(DrawContext* draw_context, s32 view_index, bool force) const {
+    // The first two mapping types sample the sphere normal map, the cube mapping type the cube
+    // normal map.
+    LightMap::DrawArg arg;
+    arg.mNormalMapSamplers[2] = &mCubeNormalMap.mTextureSampler;
+    arg.mNormalMapSamplers[0] = &mSphereNormalMap.mTextureSampler;
+    arg.mNormalMapSamplers[1] = &mSphereNormalMap.mTextureSampler;
+    arg.mLUTTextureSampler = &mLUTTexture.mTextureSampler;
+    arg.mGraphicsContexts = mGraphicsContexts;
+
+    if (mActiveLightMaps.isEmpty())
+        return;
+
+    if (force) {
+        for (LightMap& light_map : mActiveLightMaps)
+            light_map.draw_(draw_context, view_index, arg);
+        return;
+    }
+
+    for (LightMap& light_map : mActiveLightMaps) {
+        // Mapping type 2 is the cube map, whose light maps are not drawn for a view.
+        if (light_map.mParamMappingType.ref() != 2)
+            light_map.draw_(draw_context, view_index, arg);
+    }
+}
+
+void LightMapMgr::postRead_() {
+    mFlags |= cFlagUpdateLUT | cFlagConstructList;
+
+    for (LightMap& light_map : mLightMaps)
+        light_map.bindLUT_();
+
+    constructList_();
 }
 
 }  // namespace agl::lght

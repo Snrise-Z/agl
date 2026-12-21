@@ -5,7 +5,9 @@
 #include <container/seadListImpl.h>
 #include <container/seadPtrArray.h>
 #include <gfx/seadColor.h>
+#include <gfx/seadGraphicsContext.h>
 #include <hostio/seadHostIONode.h>
+#include <math/seadMatrix.h>
 #include <math/seadVector.h>
 #include <prim/seadSafeString.h>
 
@@ -88,6 +90,18 @@ public:
     };
     KSYS_CHECK_SIZE_NX150(EnvObjEx, 0x5c);
 
+    /// The resources a light map draws itself with. The graphics contexts and the normal maps are
+    /// indexed by the mapping type of the light map.
+    class DrawArg {
+    public:
+        const sead::GraphicsContext* mGraphicsContexts;  // 0x00
+        /// The sampler of the normal map of each mapping type: the sphere normal map for the first
+        /// two mapping types and the cube normal map for the cube mapping type.
+        const TextureSampler* mNormalMapSamplers[3];  // 0x08
+        const TextureSampler* mLUTTextureSampler;     // 0x20
+    };
+    KSYS_CHECK_SIZE_NX150(DrawArg, 0x28);
+
     /// State and pending update flags of the light map.
     enum Flag : u8 {
         /// The light map keeps its second mip level when its lighting hint is the default one.
@@ -129,6 +143,20 @@ public:
 
     /// Resolves the LUT names of the parameters of the environment object \a index.
     void bindLUT_(s32 index);
+    /// Resolves the LUT names of the parameters of every environment object.
+    void bindLUT_();
+
+    /// Writes the per-frame data of the light map to the GPU.
+    void updateGPU_() const;
+
+    /// Writes the per-frame data of the light map of the view \a view_index to the GPU.
+    void updateViewGPU_(s32 view_index, const sead::Matrix34f& view_mtx) const;
+
+    /// Draws the light map into the light map texture of the view \a view_index.
+    void draw_(agl::DrawContext* draw_context, s32 view_index, const DrawArg& arg) const;
+
+    /// Orders two light maps by their priority, then by their light map index.
+    static s32 compare(const LightMap* map1, const LightMap* map2);
 
     /// Initializes the light map texture. \a sphere_size is the edge length the light maps with
     /// the first two mapping types are rendered at, \a cube_size the one of the cube maps.
