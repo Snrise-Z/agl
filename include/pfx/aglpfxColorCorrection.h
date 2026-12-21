@@ -30,13 +30,31 @@ namespace agl::pfx {
 class ColorCorrection : public sead::hostio::Node, public utl::IParameterIO {
 public:
     /// The bits of mFlags.
-    enum Flag {
+    enum Flag : u32 {
         /// The lookup table texture is out of date; drawMap() rebuilds it.
         cFlagLutDirty = 1 << 0,
-        /// The shader program must be rebuilt for the colour curves that are active.
+        /// The program variation the active parameters select is out of date; updateProgram_()
+        /// recomputes it.
         cFlagProgramDirty = 1 << 1,
+        /// mHue is not the neutral value.
+        cFlagHueActive = 1 << 2,
+        /// mSaturation is not the neutral value.
+        cFlagSaturationActive = 1 << 3,
         /// mBrightness is not the neutral value.
         cFlagBrightnessActive = 1 << 4,
+        /// mGamma is not the neutral value.
+        cFlagGammaActive = 1 << 5,
+        /// The colour curves are not the identity curves, so the map has to evaluate them.
+        cFlagCurveActive = 1 << 6,
+        /// The toy camera filter is enabled.
+        cFlagToycamActive = 1 << 7,
+        /// The toy camera filter is applied before the colour correction.
+        cFlagToycamFirst = 1 << 8,
+        /// Nothing sets this flag in this version of the effect; drawMap() draws the map while it
+        /// is set, as it does while cFlagLutDirty is set.
+        cFlagMapRequested = 1 << 16,
+        /// Set by postRead_(); nothing reads it in this version of the effect.
+        cFlagPostRead = 1 << 17,
     };
 
     ColorCorrection();
@@ -54,6 +72,10 @@ public:
     /// Draws the colour correction map, which shows the colour correction the parameters of the
     /// effect result in.
     void drawMap(agl::DrawContext* draw_context) const;
+    /// Draws the colour correction of the render target of \a render_buffer into
+    /// \a render_buffer.
+    void draw(agl::DrawContext* draw_context, s32 color_target_index,
+              const agl::RenderBuffer& render_buffer) const;
     /// Draws the colour correction of \a src into \a render_buffer.
     void draw(agl::DrawContext* draw_context, s32 color_target_index,
               const agl::RenderBuffer& render_buffer, const agl::TextureData& src) const;
@@ -71,6 +93,20 @@ public:
 private:
     /// Releases the GPU resources the effect owns.
     void destroy_();
+    /// Picks the variation of the map shader from the parameters that are active.
+    void updateProgram_() const;
+    /// Samples the colour curves the parameters describe.
+    void updateCurves_();
+    /// Exposes the toy camera parameters of the effect to the host IO view.
+    void genMessageToyCameraParameters(sead::hostio::Context* context);
+
+    /// The sampler the draw calls take the source texture of \a color_target_index from; the
+    /// first sampler is used while the effect has fewer samplers than the index.
+    TextureSampler* getSampler_(s32 color_target_index) const {
+        if (static_cast<u32>(color_target_index) < static_cast<u32>(mTextureSamplerNum))
+            return &mTextureSamplers[color_target_index];
+        return mTextureSamplers;
+    }
 
 public:
     /// The parameters of the effect, exposed as a single parameter object.
@@ -113,10 +149,10 @@ public:
     /// The graphics state the effect is drawn with.
     sead::GraphicsContext mGraphicsContext;  // 0x430
 
-    /// Two shader parameters draw() uploads together with two zero components. ColorCorrection()
-    /// clears both and initialize() gives them their default values.
-    f32 _4a4;  // 0x4a4
-    f32 _4a8;  // 0x4a8
+    /// The scale and the offset the lookup table texture is sampled with: (size - 1) / size and
+    /// 1 / (2 * size) for a table of size entries per axis. initialize() sets them.
+    f32 mLookupTableScale;   // 0x4a4
+    f32 mLookupTableOffset;  // 0x4a8
 
     /// The frame buffer the effect's own render targets are bound through.
     RenderBuffer mRenderBuffer;  // 0x4b0
@@ -137,7 +173,7 @@ public:
     /// The samplers the draw calls pick the source textures from.
     TextureSampler* mTextureSamplers;  // 0x1390
     /// The number of texture samplers the active shaders use; selects the program variant.
-    s32 mProgramSamplerNum;  // 0x1398
+    mutable s32 mProgramSamplerNum;  // 0x1398
 
     /// The colour curve sampled at the eight evenly spaced points mCurvePoint[0..7] plus a copy of
     /// the last point, which the curve is clamped to.
@@ -149,14 +185,15 @@ public:
     /// The debug texture page the intermediate images are shown on.
     utl::DebugTexturePage* mDebugTexturePage;  // 0x16b0
 
-    /// The dirty and active flags of the effect; the bits that are not named in Flag are still
-    /// unknown.
-    u32 mFlags;  // 0x16b8
+    /// The dirty and active flags of the effect; see Flag. drawMap() and updateProgram_() clear
+    /// the flags they act on, so the flags stay mutable.
+    mutable u32 mFlags;  // 0x16b8
 };
 
 KSYS_CHECK_SIZE_NX150(ColorCorrection, 0x16c0);
 
 static_assert(offsetof(ColorCorrection, mGraphicsContext) == 0x430);
+static_assert(offsetof(ColorCorrection, mLookupTableScale) == 0x4a4);
 static_assert(offsetof(ColorCorrection, mRenderBuffer) == 0x4b0);
 
 }  // namespace agl::pfx
