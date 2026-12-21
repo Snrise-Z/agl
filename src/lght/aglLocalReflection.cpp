@@ -28,6 +28,10 @@ namespace {
 
 /// The program the depth buffer is reduced to the linear depth buffer with.
 constexpr s32 cLinearDepthReduceProgramIndex = 164;
+/// The program the depth buffer is turned into the normal buffer and the min-max chain with.
+constexpr s32 cDepthFilterProgramIndex = 161;
+/// The program that draws the mask that limits the reflection pass to the reflecting pixels.
+constexpr s32 cReflectionMaskProgramIndex = 158;
 
 /// Draws the indices of an index stream with the vertex attribute and shader that are active.
 void drawIndexStream(DrawContext* draw_context, const IndexStream& index_stream) {
@@ -905,6 +909,468 @@ void LocalReflection::copyLinearDepthBuffer_(DrawContext* draw_context, s32 view
     utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
     drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
                                       utl::PrimitiveShape::DrawType::Solid));
+}
+
+// NON_MATCHING: the logic, the calls, the values and the order of the stores are identical. Only
+// code generation differs: the two texture sizes, the view rectangle and the address of the
+// uniform block of the pass sit in different stack slots, the values are kept in different
+// registers and the depth function and the cull mode are written together instead of one after
+// the other.
+void LocalReflection::doDepthToNormalFilter_(DrawContext* draw_context, u32 view_index,
+                                             const TextureData& depth_buffer) const {
+    // The view index selects the context of the view; an out-of-range index falls back to the
+    // context of the first view.
+    Context* context_ptr = &mContexts[0];
+    if (view_index < static_cast<u32>(mContexts.size()))
+        context_ptr = &mContexts[view_index];
+    Context& context = *context_ptr;
+
+    // The normal buffer of the view is the target of the filter.
+    const TextureData& target = *context.mColorBufferMip5.mColorBuffer;
+    const u32 target_width = sead::Mathu::max(static_cast<u32>(target.getWidth()), 1u);
+    const u32 target_height =
+        sead::Mathi::max(target.getMinHeight_(), static_cast<s32>(target.getHeight()));
+
+    // The filter converts the depth buffer with the texel size of the depth buffer.
+    const u32 depth_width = sead::Mathu::max(static_cast<u32>(depth_buffer.getWidth()), 1u);
+    const u32 depth_height =
+        sead::Mathi::max(depth_buffer.getMinHeight_(), static_cast<s32>(depth_buffer.getHeight()));
+    const sead::Vector2f texel_size(1.0f / static_cast<f32>(depth_width),
+                                    1.0f / static_cast<f32>(depth_height));
+
+    // The filter has no additional parameters, but the block is declared with them.
+    const sead::Vector4f filter_param(0.0f, 0.0f, 0.0f, 0.0f);
+    UniformBlock& block = context.mUniformBlocks[2];
+    block.dcbz(0);
+    block.setData_(block.mGpuAddr, 1, &texel_size, 0, 1);
+    block.setData_(block.mGpuAddr, 0, &filter_param, 0, 1);
+
+    const GPUMemAddrBase flush_addr(block.mMemAddr,
+                                    block.mViewStride * block.mViewIndex * block.mStride);
+    flush_addr.flushCPUCache(block.mSize);
+
+    // The filter renders into the normal buffer of the view.
+    context.mRenderTargetColor.applyTextureData(target);
+    context.mRenderTargetColor.setArraySlice(0);
+    context.mRenderTargetColor.setMipLevel(0);
+
+    context.mRenderBuffer.setRenderTargetColorNullAll();
+    context.mRenderBuffer.setRenderTargetDepth(nullptr);
+    context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+    context.mRenderBuffer.setVirtualSize(
+        sead::Vector2f(static_cast<f32>(target_width), static_cast<f32>(target_height)));
+    context.mRenderBuffer.setPhysicalArea(sead::BoundBox2f(
+        sead::Vector2f(0.0f, 0.0f),
+        sead::Vector2f(static_cast<f32>(target_width), static_cast<f32>(target_height))));
+    context.mRenderBuffer.bind(draw_context);
+
+    sead::Viewport viewport(context.mRenderBuffer);
+    viewport.apply(draw_context, context.mRenderBuffer);
+
+    // The normal of a pixel is reconstructed from the depth differences around it, so the pass
+    // only writes the colour channels and ignores every other test.
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthFunc(static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_ALWAYS));
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setAlphaTestEnable(false);
+    graphics_context.setStencilTestEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK));
+    graphics_context.setColorMask((graphics_context.getColorMask() & ~0xFu) | 0x7u);
+    graphics_context.apply(draw_context);
+
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cDepthFilterProgramIndex);
+    program = program->getVariation(0);
+    program->activate(draw_context, true);
+
+    // The block of the view the depth buffer was rendered with.
+    {
+        UniformBlock& view_block = context.mUniformBlocks[0];
+        const u64 addr = nvnBufferGetAddress(view_block.getBufferObj()) +
+                         view_block.mViewStride * view_block.mViewIndex * view_block.mStride;
+        view_block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                              program->getUniformBlockLocation(0), 0, view_block.mSize);
+    }
+
+    // The block of the filter parameters.
+    {
+        const u64 addr = nvnBufferGetAddress(block.getBufferObj()) +
+                         block.mViewStride * block.mViewIndex * block.mStride;
+        block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                         program->getUniformBlockLocation(1), 0, block.mSize);
+    }
+
+    // The depth buffer is read without any filtering or mip mapping.
+    context.mSampler0.applyTextureData(depth_buffer);
+    context.mSampler0.mSamplerObject.mMagFilter = 1;
+    context.mSampler0.mSamplerObject.mMinFilter = 1;
+    context.mSampler0.mSamplerObject.mMipFilter = 0;
+    context.mSampler0.setDirtyFlag(4);
+    context.mSampler0.mSamplerObject.mLodClampMin = 0.0f;
+    context.mSampler0.mSamplerObject.mLodClampMax = 0.0f;
+    context.mSampler0.mSamplerObject.mLodBias = 0.0f;
+    context.mSampler0.setDirtyFlag(8);
+    context.mSampler0.activate(draw_context, program->getSamplerLocation(5), -1, false);
+
+    utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+
+    context.mRenderTargetColor.invalidateGPUCache(draw_context);
+}
+
+// NON_MATCHING: the logic, the calls, the values and the order of the stores are identical. Only
+// code generation differs: the level size, the address of the uniform block of the level and the
+// bound of the loop sit in different stack slots, the float values of the previous level are
+// converted at a different point of the pass and the stores of the render buffer are scheduled in
+// a different order.
+void LocalReflection::doDepthMinMaxFilter_(DrawContext* draw_context, u32 view_index,
+                                           const TextureData& depth_buffer) const {
+    // The view index selects the context of the view; an out-of-range index falls back to the
+    // context of the first view.
+    Context* context_ptr = &mContexts[0];
+    if (view_index < static_cast<u32>(mContexts.size()))
+        context_ptr = &mContexts[view_index];
+    Context& context = *context_ptr;
+
+    // Every mip level of the min-max chain is the min and the max of the two by two texels of
+    // the mip level above it.
+    const u32 mip_num = mSystemParameter.mDepthMinMaxMipNum.ref();
+
+    for (u32 i = 0; i < mip_num; ++i) {
+        const TextureData& target = *context.mColorBufferMip6.mColorBuffer;
+        const u32 level_width =
+            sead::Mathi::max(static_cast<s32>(static_cast<u32>(target.getWidth()) >> i), 1);
+        const u32 level_height =
+            sead::Mathi::max(target.getMinHeight_(), static_cast<s32>(target.getHeight()) >> i);
+        const sead::Vector2f texel_size(1.0f / static_cast<f32>(level_width),
+                                        1.0f / static_cast<f32>(level_height));
+
+        // The min and the max are scaled by the parameters of the reduce filter.
+        const sead::Vector4f filter_param(mSystemParameter.mFilterParam0.ref(),
+                                          mSystemParameter.mFilterParam1.ref(),
+                                          mSystemParameter.mFilterParam2.ref(), 0.0f);
+        UniformBlock& block = context.mDepthBlocks[i];
+        block.dcbz(0);
+        block.setData_(block.mGpuAddr, 1, &texel_size, 0, 1);
+        block.setData_(block.mGpuAddr, 0, &filter_param, 0, 1);
+
+        const GPUMemAddrBase flush_addr(block.mMemAddr,
+                                        block.mViewStride * block.mViewIndex * block.mStride);
+        flush_addr.flushCPUCache(block.mSize);
+
+        context.mRenderBuffer.setRenderTargetColorNullAll();
+        context.mRenderTargetColor.applyTextureData(target);
+        context.mRenderBuffer.setRenderTargetDepth(nullptr);
+        context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+
+        // The depth buffer itself is the input of the first level; the passes after it read the
+        // level above them from the min-max chain.
+        if (i == 0) {
+            context.mSampler0.applyTextureData(depth_buffer);
+            context.mSampler0.mSamplerObject.mLodClampMin = 0.0f;
+            context.mSampler0.mSamplerObject.mLodClampMax = 0.0f;
+            context.mSampler0.mSamplerObject.mLodBias = 0.0f;
+            context.mSampler0.setDirtyFlag(8);
+        } else {
+            context.mSampler0.applyTextureData(target);
+            const f32 lod = static_cast<f32>(i - 1);
+            context.mSampler0.mSamplerObject.mLodClampMin = lod;
+            context.mSampler0.mSamplerObject.mLodClampMax = lod;
+            context.mSampler0.mSamplerObject.mLodBias = 0.0f;
+            context.mSampler0.setDirtyFlag(8);
+        }
+
+        if (mSystemParameter.mDepthFilterLinear.ref()) {
+            context.mSampler0.mSamplerObject.mMagFilter = 1;
+            context.mSampler0.mSamplerObject.mMinFilter = 1;
+            context.mSampler0.mSamplerObject.mMipFilter = 0;
+            context.mSampler0.setDirtyFlag(4);
+        } else {
+            context.mSampler0.mSamplerObject.mMagFilter = 0;
+            context.mSampler0.mSamplerObject.mMinFilter = 0;
+            context.mSampler0.mSamplerObject.mMipFilter = 0;
+            context.mSampler0.setDirtyFlag(4);
+        }
+
+        context.mRenderTargetColor.setArraySlice(0);
+        context.mRenderTargetColor.setMipLevel(i);
+
+        context.mRenderBuffer.setVirtualSize(
+            sead::Vector2f(static_cast<f32>(level_width), static_cast<f32>(level_height)));
+        context.mRenderBuffer.setPhysicalArea(sead::BoundBox2f(
+            sead::Vector2f(0.0f, 0.0f),
+            sead::Vector2f(static_cast<f32>(level_width), static_cast<f32>(level_height))));
+        context.mRenderBuffer.bind(draw_context);
+
+        sead::Viewport viewport(context.mRenderBuffer);
+        viewport.apply(draw_context, context.mRenderBuffer);
+
+        // Only the red and the green channel store a value: the min and the max of the depth.
+        sead::GraphicsContext graphics_context;
+        graphics_context.setDepthFunc(
+            static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_ALWAYS));
+        graphics_context.setDepthTestEnable(false);
+        graphics_context.setDepthWriteEnable(false);
+        graphics_context.setAlphaTestEnable(false);
+        graphics_context.setStencilTestEnable(false);
+        graphics_context.setBlendEnable(0, false);
+        graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK));
+        graphics_context.setColorMask((graphics_context.getColorMask() & ~0xFu) | 0x3u);
+        graphics_context.apply(draw_context);
+
+        // The reduce filter has a variation for a linear and for a non-linear depth buffer.
+        ShaderProgram* program =
+            detail::ShaderHolder::instance()->getShaderProgram(cDepthFilterProgramIndex);
+        const sead::Buffer<ShaderProgram::VariationBuffer::Macro>& macros =
+            program->getVariationMacros();
+        program = program->getVariation(macros[0].mVariationNum * 2);
+        program->activate(draw_context, true);
+
+        // The block of the view the depth buffer was rendered with.
+        {
+            UniformBlock& view_block = context.mUniformBlocks[0];
+            const u64 addr = nvnBufferGetAddress(view_block.getBufferObj()) +
+                             view_block.mViewStride * view_block.mViewIndex * view_block.mStride;
+            view_block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                                  program->getUniformBlockLocation(0), 0, view_block.mSize);
+        }
+
+        // The block of the level that is drawn.
+        {
+            const u64 addr = nvnBufferGetAddress(block.getBufferObj()) +
+                             block.mViewStride * block.mViewIndex * block.mStride;
+            block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                             program->getUniformBlockLocation(1), 0, block.mSize);
+        }
+
+        context.mSampler0.activate(draw_context, program->getSamplerLocation(5), -1, false);
+        utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+
+        context.mRenderTargetColor.invalidateGPUCache(draw_context);
+    }
+}
+
+// NON_MATCHING: the logic, the calls, the values and the order of the stores are identical. Only
+// code generation differs: the size of the target, the context and the render targets are kept in
+// different registers and stack slots and the independent stores of the render buffer, of the
+// hierarchical Z buffer and of the dirty flags are scheduled in a different order.
+void LocalReflection::doReflectionMask_(DrawContext* draw_context, u32 view_index,
+                                        const TextureData& depth_buffer,
+                                        const TextureData& normal_buffer,
+                                        const TextureData* mask_buffer, u32 normal_mode) const {
+    // The view index selects the context of the view; an out-of-range index falls back to the
+    // context of the first view.
+    Context* context_ptr = &mContexts[0];
+    if (view_index < static_cast<u32>(mContexts.size()))
+        context_ptr = &mContexts[view_index];
+    Context& context = *context_ptr;
+
+    // The mask is drawn into the reflection cache while one is kept and into the reflection
+    // buffer the renderer samples otherwise.
+    const TextureData& target =
+        *(mSystemParameter.mEnableReflectCache.ref() ? context.mColorBufferMip4.mColorBuffer :
+                                                       context.mColorBufferMip3.mColorBuffer);
+
+    context.mRenderTargetColor.applyTextureData(target);
+    context.mRenderTargetColor.setArraySlice(0);
+    context.mRenderTargetColor.setMipLevel(0);
+
+    const u32 width = sead::Mathu::max(static_cast<u32>(target.getWidth()), 1u);
+    const u32 height =
+        sead::Mathi::max(target.getMinHeight_(), static_cast<s32>(target.getHeight()));
+
+    // The depth the mask is tested against is rendered into a depth only buffer of the view.
+    context.mRenderTargetDepth.applyTextureData(*context.mColorBufferMip2.mColorBuffer);
+    context.mRenderTargetDepth.setArraySlice(0);
+    context.mRenderTargetDepth.setMipLevel(0);
+
+    // The hierarchical Z buffer of the mask pass is the depth buffer that was allocated with the
+    // mask target; it is only used when it is enabled.
+    const GPUMemAddrBase hi_z_addr = mSystemParameter.mEnableHiZ.ref() ?
+                                         context.mColorBufferMip2.mDepthBufferMem :
+                                         GPUMemAddrBase();
+    context.mRenderTargetDepth.setHiZBuffer(hi_z_addr);
+
+    context.mRenderBuffer.setRenderTargetColorNullAll();
+    context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+    context.mRenderBuffer.setRenderTargetDepth(&context.mRenderTargetDepth);
+    context.mRenderBuffer.setVirtualSize(
+        sead::Vector2f(static_cast<f32>(width), static_cast<f32>(height)));
+    context.mRenderBuffer.setPhysicalArea(
+        sead::BoundBox2f(sead::Vector2f(0.0f, 0.0f),
+                         sead::Vector2f(static_cast<f32>(width), static_cast<f32>(height))));
+    context.mRenderBuffer.bind(draw_context);
+
+    sead::Viewport viewport(context.mRenderBuffer);
+    viewport.apply(draw_context, context.mRenderBuffer);
+
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthFunc(static_cast<sead::Graphics::DepthFunc>(NVN_DEPTH_FUNC_ALWAYS));
+    graphics_context.setDepthTestEnable(true);
+    graphics_context.setDepthWriteEnable(true);
+    graphics_context.setAlphaTestEnable(false);
+    graphics_context.setStencilTestEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_BACK));
+
+    // The mask pass fills the depth buffer the reflection pass is tested against. The colour of
+    // the target is only cleared while the reflection cache needs a defined background.
+    if (mSystemParameter.mEnableReflectCache.ref()) {
+        graphics_context.setColorMask((graphics_context.getColorMask() & ~0xFu) | 0x7u);
+        graphics_context.apply(draw_context);
+        context.mRenderBuffer.clear(draw_context, 0,
+                                    sead::FrameBuffer::cColor | sead::FrameBuffer::cDepth,
+                                    sead::Color4f::cBlack, 1.0f, 0);
+    } else {
+        graphics_context.setColorMask(graphics_context.getColorMask() & ~0xFu);
+        graphics_context.apply(draw_context);
+        context.mRenderBuffer.clear(draw_context, 0, sead::FrameBuffer::cDepth,
+                                    sead::Color4f::cBlack, 1.0f, 0);
+    }
+
+    // The roughness mask of the game is only available when the game rendered one and the
+    // roughness test is enabled.
+    const bool use_roughness = mask_buffer != nullptr && mSystemParameter.mEnableRoughness.ref();
+
+    // The mask pass has a variation per normal mode and for each of the optional inputs.
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cReflectionMaskProgramIndex);
+    const sead::Buffer<ShaderProgram::VariationBuffer::Macro>& macros =
+        program->getVariationMacros();
+    const s32 variation_index =
+        (use_roughness ? macros[1].mVariationNum : 0) +
+        macros[0].mVariationNum * static_cast<s32>(normal_mode) +
+        (mSystemParameter.mEnableDepthMinMax.ref() ? macros[2].mVariationNum : 0);
+    program = program->getVariation(variation_index);
+    program->activate(draw_context, true);
+
+    // The normal of the scene is read as it is.
+    context.mSampler0.applyTextureData(normal_buffer);
+    context.mSampler0.mSamplerObject.mMagFilter = 1;
+    context.mSampler0.mSamplerObject.mMinFilter = 1;
+    context.mSampler0.mSamplerObject.mMipFilter = 0;
+    context.mSampler0.setDirtyFlag(4);
+    context.mSampler0.mSamplerObject.mLodClampMin = 0.0f;
+    context.mSampler0.mSamplerObject.mLodClampMax = 0.0f;
+    context.mSampler0.mSamplerObject.mLodBias = 0.0f;
+    context.mSampler0.setDirtyFlag(8);
+    context.mSampler0.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+    // The depth buffer is sampled outside of its area as white, so a pixel that marches out of
+    // the scene reflects.
+    context.mSampler1.applyTextureData(depth_buffer);
+    context.mSampler1.mSamplerObject.mLodClampMin = 0.0f;
+    context.mSampler1.mSamplerObject.mLodClampMax = 0.0f;
+    context.mSampler1.mSamplerObject.mLodBias = 0.0f;
+    context.mSampler1.setDirtyFlag(8);
+    if (mSystemParameter.mUseDepthLinearFilter.ref()) {
+        context.mSampler1.mSamplerObject.mMagFilter = 1;
+        context.mSampler1.mSamplerObject.mMinFilter = 1;
+        context.mSampler1.mSamplerObject.mMipFilter = 0;
+        context.mSampler1.setDirtyFlag(4);
+    } else {
+        context.mSampler1.mSamplerObject.mMagFilter = 0;
+        context.mSampler1.mSamplerObject.mMinFilter = 0;
+        context.mSampler1.mSamplerObject.mMipFilter = 0;
+        context.mSampler1.setDirtyFlag(4);
+    }
+    context.mSampler1.mSamplerObject.mWrapModeS = 5;
+    context.mSampler1.mSamplerObject.mWrapModeT = 5;
+    context.mSampler1.mSamplerObject.mWrapModeR = 5;
+    context.mSampler1.setDirtyFlag(2);
+    context.mSampler1.mSamplerObject.mBorderColor[0] = 1.0f;
+    context.mSampler1.mSamplerObject.mBorderColor[1] = 1.0f;
+    context.mSampler1.mSamplerObject.mBorderColor[2] = 1.0f;
+    context.mSampler1.mSamplerObject.mBorderColor[3] = 1.0f;
+    context.mSampler1.setDirtyFlag(0x20);
+    context.mSampler1.activate(draw_context, program->getSamplerLocation(1), -1, false);
+
+    // The ray march of the reflection climbs down the min-max chain of the depth buffer.
+    if (mSystemParameter.mEnableDepthMinMax.ref()) {
+        context.mSampler2.applyTextureData(*context.mColorBufferMip6.mColorBuffer);
+        const f32 mip_num = static_cast<f32>(mSystemParameter.mDepthMinMaxMipNum.ref());
+        context.mSampler2.mSamplerObject.mLodClampMin = mip_num;
+        context.mSampler2.mSamplerObject.mLodClampMax = mip_num;
+        context.mSampler2.mSamplerObject.mLodBias = 0.0f;
+        context.mSampler2.setDirtyFlag(8);
+        context.mSampler2.mSamplerObject.mMagFilter = 1;
+        context.mSampler2.mSamplerObject.mMinFilter = 1;
+        context.mSampler2.mSamplerObject.mMipFilter = 0;
+        context.mSampler2.setDirtyFlag(4);
+        context.mSampler2.mSamplerObject.mWrapModeS = 5;
+        context.mSampler2.mSamplerObject.mWrapModeT = 5;
+        context.mSampler2.mSamplerObject.mWrapModeR = 5;
+        context.mSampler2.setDirtyFlag(2);
+        context.mSampler2.mSamplerObject.mBorderColor[0] = 1.0f;
+        context.mSampler2.mSamplerObject.mBorderColor[1] = 1.0f;
+        context.mSampler2.mSamplerObject.mBorderColor[2] = 1.0f;
+        context.mSampler2.mSamplerObject.mBorderColor[3] = 1.0f;
+        context.mSampler2.setDirtyFlag(0x20);
+        context.mSampler2.activate(draw_context, program->getSamplerLocation(8), -1, false);
+    }
+
+    // The roughness mask of the scene limits the reflection to the pixels that reflect.
+    if (use_roughness) {
+        context.mSampler3.applyTextureData(*mask_buffer);
+        context.mSampler3.mSamplerObject.mLodClampMin = 0.0f;
+        context.mSampler3.mSamplerObject.mLodClampMax = 0.0f;
+        context.mSampler3.mSamplerObject.mLodBias = 0.0f;
+        context.mSampler3.setDirtyFlag(8);
+        context.mSampler3.mSamplerObject.mMagFilter = 1;
+        context.mSampler3.mSamplerObject.mMinFilter = 1;
+        context.mSampler3.mSamplerObject.mMipFilter = 0;
+        context.mSampler3.setDirtyFlag(4);
+        context.mSampler3.mSamplerObject.mWrapModeS = 5;
+        context.mSampler3.mSamplerObject.mWrapModeT = 5;
+        context.mSampler3.mSamplerObject.mWrapModeR = 5;
+        context.mSampler3.setDirtyFlag(2);
+        context.mSampler3.mSamplerObject.mBorderColor[0] = 1.0f;
+        context.mSampler3.mSamplerObject.mBorderColor[1] = 1.0f;
+        context.mSampler3.mSamplerObject.mBorderColor[2] = 1.0f;
+        context.mSampler3.mSamplerObject.mBorderColor[3] = 1.0f;
+        context.mSampler3.setDirtyFlag(0x20);
+        context.mSampler3.activate(draw_context, program->getSamplerLocation(2), -1, false);
+    }
+
+    // The block of the view the reflection is rendered for.
+    {
+        UniformBlock& view_block = context.mUniformBlocks[0];
+        const u64 addr = nvnBufferGetAddress(view_block.getBufferObj()) +
+                         view_block.mViewStride * view_block.mViewIndex * view_block.mStride;
+        view_block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                              program->getUniformBlockLocation(0), 0, view_block.mSize);
+    }
+
+    // The block of the depth threshold the mask test of the reflection starts from.
+    {
+        UniformBlock& depth_block = context.mUniformBlocks[4];
+        const u64 addr = nvnBufferGetAddress(depth_block.getBufferObj()) +
+                         depth_block.mViewStride * depth_block.mViewIndex * depth_block.mStride;
+        depth_block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                               program->getUniformBlockLocation(2), 0, depth_block.mSize);
+    }
+
+    // The block of the plane the reflection is mirrored across.
+    {
+        UniformBlock& reflection_block = context.mUniformBlocks[1];
+        const u64 addr =
+            nvnBufferGetAddress(reflection_block.getBufferObj()) +
+            reflection_block.mViewStride * reflection_block.mViewIndex * reflection_block.mStride;
+        reflection_block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                                    program->getUniformBlockLocation(1), 0, reflection_block.mSize);
+    }
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
+
+    context.mRenderBuffer.getRenderTargetColor(0)->invalidateGPUCache(draw_context);
+    context.mRenderBuffer.getRenderTargetDepth()->invalidateGPUCache(draw_context);
 }
 
 }  // namespace agl::lght

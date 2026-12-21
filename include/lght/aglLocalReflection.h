@@ -248,12 +248,12 @@ private:
     /// Blurs the reflection buffer of a view.
     void doReflectionBufferBlur_(DrawContext* draw_context, u32 view_index) const;
 
-    sead::Buffer<Context> mContexts;       // 0x1d8
-    UserParameter mUserParameter;          // 0x1e8
-    SystemParameter mSystemParameter;      // 0x2f8
-    TextureData mJitterTextureData;        // 0x970
-    TextureSampler mJitterTextureSampler;  // 0xa98
-    GPUMemAddrBase mJitterTextureMemAddr;  // 0xc08
+    mutable sead::Buffer<Context> mContexts;  // 0x1d8
+    UserParameter mUserParameter;             // 0x1e8
+    SystemParameter mSystemParameter;         // 0x2f8
+    TextureData mJitterTextureData;           // 0x970
+    TextureSampler mJitterTextureSampler;     // 0xa98
+    GPUMemAddrBase mJitterTextureMemAddr;     // 0xc08
     // Only the constructor initialises these four members; no decompiled code reads them yet.
     u32 mJitterTexelNum = 0;                              // 0xc20
     sead::Vector3f mJitterCenter = sead::Vector3f::zero;  // 0xc24
