@@ -65,7 +65,9 @@ public:
     };
 
     MultiFilterUnit(FilterType type, int index);
-    ~MultiFilterUnit() override;
+    // The base teardown only resets the vtables; keeping it inline lets the filter units that
+    // live in other translation units inline it into their own destructors.
+    ~MultiFilterUnit() override {}
 
     static MultiFilterUnit* create(FilterType type, int index, sead::Heap* heap);
     static sead::SafeString getFilterName(FilterType type);

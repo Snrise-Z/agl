@@ -57,9 +57,16 @@ public:
     /// Draws the colour correction of \a src into \a render_buffer.
     void draw(agl::DrawContext* draw_context, s32 color_target_index,
               const agl::RenderBuffer& render_buffer, const agl::TextureData& src) const;
+    void draw(agl::DrawContext* draw_context, s32 color_target_index,
+              const agl::RenderBuffer& render_buffer, const agl::TextureSampler& src) const;
 
     /// Sets the brightness multiplier of the colour correction.
     void setBrightness(f32 brightness);
+
+    /// Exposes the parameters of the effect to the host IO view.
+    void genMessageParameters(sead::hostio::Context* context);
+    /// Applies a property that was edited in the host IO view to the effect.
+    void listenPropertyEvent(const sead::hostio::PropertyEvent* event);
 
 private:
     /// Releases the GPU resources the effect owns.

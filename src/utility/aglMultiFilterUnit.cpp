@@ -69,8 +69,6 @@ MultiFilterUnit::MultiFilterUnit(FilterType type, int index)
     addObj(&mParamObj, "param_array");
 }
 
-MultiFilterUnit::~MultiFilterUnit() {}
-
 MultiFilterUnit* MultiFilterUnit::create(FilterType type, int index, sead::Heap* heap) {
     switch (type) {
     case FilterType::cFilterType_Reduce:

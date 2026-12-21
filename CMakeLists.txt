@@ -327,6 +327,7 @@ add_library(agl OBJECT
   src/sdw/aglShadowPrePass.cpp
   src/sdw/aglStaticDepthShadow.cpp
   src/utility/aglAtomicPtrArray.cpp
+  src/utility/aglColorCorrectionFilter.cpp
   src/utility/aglContextParameterBufferImpl.cpp
   src/utility/aglDebugPrimitiveMgr.cpp
   src/utility/aglDebugTexture.cpp
