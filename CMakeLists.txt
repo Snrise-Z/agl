@@ -146,6 +146,10 @@ add_library(agl OBJECT
   include/pfx/aglpfxColorCorrection.h
   include/pfx/aglpfxHDRCompose.h
   include/pfx/aglpfxSky.h
+  include/pfx/aglpfxSkyDrawState.h
+  include/pfx/aglpfxSkyLutSize.h
+  include/pfx/aglpfxSkyPrecomputeState.h
+  include/pfx/aglpfxSkyScatteringParam.h
   include/postfx/aglAutoExposure.h
   include/postfx/aglAutoExposureVtx.h
   include/postfx/aglAutoExposureVtxStream.h
