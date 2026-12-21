@@ -3,7 +3,9 @@
 #include <basis/seadTypes.h>
 #include <container/seadBuffer.h>
 #include <container/seadPtrArray.h>
+#include <gfx/seadColor.h>
 #include <hostio/seadHostIONode.h>
+#include <math/seadVector.h>
 #include <prim/seadSafeString.h>
 
 #include "KingSystem/Graphics/aglTextureSampler.h"
@@ -56,6 +58,55 @@ public:
     };
     KSYS_CHECK_SIZE_NX150(ObjParam, 0x170);
 
+    /// The cached state of one environment object the light map renders: the parameters of the
+    /// object and the light colour, the direction and the pow the light map draws it with.
+    class EnvObjEx {
+    public:
+        /// The calculation type of the object, as in ObjParam::mCalcType.
+        u8 mCalcType = 0;  // 0x00
+        /// The LUT ObjParam::mLutName resolved to.
+        u8 mLutNameIndex = 0;  // 0x01
+        /// The LUT ObjParam::mLutNameMip1 resolved to.
+        u8 mLutNameMip1Index = 0;  // 0x02
+        /// Bit 0 enables the first mip level of the light map, bit 1 the second one.
+        u8 mEnableMip = 0;                              // 0x03
+        u8 _4[4];                                       // 0x04
+        sead::Color4f mColor0 = sead::Color4f::cBlack;  // 0x08
+        sead::Color4f mColor1 = sead::Color4f::cBlack;  // 0x18
+        /// mColor0 scaled by ObjParam::mEffect.
+        sead::Color4f mScaledColor0 = sead::Color4f::cBlack;  // 0x28
+        /// mColor1 scaled by ObjParam::mEffect.
+        sead::Color4f mScaledColor1 = sead::Color4f::cBlack;  // 0x38
+        /// The direction the light of the object comes from.
+        sead::Vector3f mDirection = sead::Vector3f(-1.0f, -1.0f, -1.0f);  // 0x48
+        /// The pow the light of the object is applied with.
+        f32 mPow = 1.0f;  // 0x54
+        /// The pow the light of the object is applied with at the highest mip level. Only the
+        /// apply of the object writes it, so it starts out as whatever the memory held.
+        f32 mPowMipMax;  // 0x58
+    };
+    KSYS_CHECK_SIZE_NX150(EnvObjEx, 0x5c);
+
+    /// State and pending update flags of the light map.
+    enum Flag : u8 {
+        /// The light map keeps its second mip level when its lighting hint is the default one.
+        /// Nothing in the original sets this bit.
+        cFlagMipLevel1 = 1 << 0,
+        /// The light map needs to be rebuilt from its parameters and environment objects.
+        cFlagUpdate = 1 << 1,
+        /// The light map list of the manager needs to be rebuilt for this light map.
+        cFlagConstructList = 1 << 2,
+        /// The GPU memory of the light map needs to be reconstructed.
+        cFlagConstructMemory = 1 << 3,
+        /// The light map data changed and has to be written to the GPU.
+        cFlagDataChanged = 1 << 4,
+        /// The light map is active, so the manager draws it.
+        cFlagActive = 1 << 5,
+    };
+
+    /// The maximum number of environment objects a light map renders its light with.
+    static constexpr s32 cEnvObjMax = 8;
+
     LightMap();
     ~LightMap() override;
 
@@ -72,18 +123,39 @@ public:
     /// Resolves the LUT names of the parameters of the environment object \a index.
     void bindLUT_(s32 index);
 
+    /// Initializes the light map texture. \a sphere_size is the edge length the light maps with
+    /// the first two mapping types are rendered at, \a cube_size the one of the cube maps.
+    void initializeTexture_(u32 sphere_size, u32 cube_size);
+
+    /// Places the light map texture and its render targets in the given GPU memory and returns
+    /// the number of bytes it took. The size the manager has left is not used.
+    u64 constructMemory_(GPUMemVoidAddr addr, u64 size);
+
     /// The light map manager that owns this light map.
-    const LightMapMgr* mMgr;         // 0x170
-    LightMap* mParent;               // 0x178
-    sead::Buffer<View> mViews;       // 0x180
-    TextureSampler mTextureSampler;  // 0x190
-    TextureData mTextureData;        // 0x300
-    u8 mFlags;                       // 0x428
+    const LightMapMgr* mMgr = nullptr;  // 0x170
+    LightMap* mParent = nullptr;        // 0x178
+    sead::Buffer<View> mViews;          // 0x180
+    TextureSampler mTextureSampler;     // 0x190
+    TextureData mTextureData;           // 0x300
+    /// State and pending update flags of the light map, see Flag.
+    u8 mFlags = cFlagUpdate | cFlagConstructList;  // 0x428
     /// The index of this light map inside the manager.
-    u8 mLightMapIndex;  // 0x429
-    u8 _42a[6];         // 0x42a
-    u8 _430[0x2e0];     // 0x430
-    u8 _710[0x20];      // 0x710
+    u8 mLightMapIndex = 0;  // 0x429
+    /// The index of this light map among the sub light maps of its parent; 0 when it has none.
+    s8 mSubLightMapIndex = 0;  // 0x42a
+    /// The number of environment objects the light map took the data of.
+    u8 mObjNum = 0;  // 0x42b
+    /// The index of the light map the light map named parent_map refers to, or -1.
+    s8 mParentMapIndex = -1;  // 0x42c
+    /// The index of the light map the light map named copy_map refers to, or -1.
+    s8 mCopyMapIndex = -1;  // 0x42d
+    u8 _42e[2];             // 0x42e
+    /// The cached state of the environment objects the light map renders.
+    EnvObjEx mEnvObjEx[cEnvObjMax];  // 0x430
+    /// The direction of the light the rim lighting is drawn with.
+    sead::Vector3f mRimDirection = sead::Vector3f::ez;  // 0x710
+    /// The colour of the light the rim lighting is drawn with.
+    sead::Color4f mRimColor = sead::Color4f::cBlack;  // 0x71c
     /// The parameters of the environment objects the light map renders.
     sead::Buffer<ObjParam> mObjParam;  // 0x730
     /// The uniform block with the rim lighting parameters the light map is drawn with.
@@ -91,8 +163,10 @@ public:
     /// The uniform blocks of the mip levels the light map is drawn at.
     sead::Buffer<UniformBlock> mMipBlocks;  // 0x7b8
     /// The sub light maps of this light map.
-    sead::PtrArray<LightMap> mSubLightMaps;       // 0x7c8
-    sead::hostio::Node mNode;                     // 0x7d8
+    sead::PtrArray<LightMap> mSubLightMaps;  // 0x7c8
+    sead::hostio::Node mNode;                // 0x7d8
+    /// The name and the meta pointer of the hostio node of the original, which its constructor
+    /// clears. The sead::hostio::Node of this tree has neither member.
     u8 _7e0[0x10];                                // 0x7e0
     agl::utl::Parameter<s32> mParamLightingHint;  // 0x7f0
     agl::utl::Parameter<bool> mParamHdrEnable;    // 0x810

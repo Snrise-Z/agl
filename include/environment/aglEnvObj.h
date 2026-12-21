@@ -54,6 +54,11 @@ public:
         const sead::SafeString& getNamedObjName(s32 obj_index) const override;
         s32 getNamedObjNum() const override;
 
+        /// Selects the named object group the index resolves its names in, i.e. the id of the
+        /// TypeInfo of the env object type.
+        void setGroupIndex(s32 group_index) { mGroupIndex = group_index; }
+        s32 getGroupIndex() const { return mGroupIndex; }
+
     private:
         // 0x78: the named object group of the env object type, i.e. the id of its TypeInfo. The
         // index is reset to the first group until it is synced with a name.

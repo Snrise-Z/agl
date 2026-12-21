@@ -37,6 +37,7 @@ class CubeMap;
 }  // namespace env
 
 namespace lght {
+class LightMap;
 class LocalLightMapObj;
 class LocalReflection;
 }  // namespace lght
@@ -65,6 +66,7 @@ class TextureData {
     friend class TextureSampler;
     friend class driver::NVNMgr;
     friend class utl::PrimitiveTexture;
+    friend class lght::LightMap;
     friend class lght::LocalLightMapObj;
     friend class TextureTileConverter;
     friend class lght::LocalReflection;
