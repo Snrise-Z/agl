@@ -27,7 +27,9 @@
 #include "driver/aglGraphicsDriverMgr.h"
 #include "utility/aglDevTools.h"
 #include "utility/aglDynamicTextureAllocator.h"
+#include "utility/aglPrimitiveShape.h"
 #include "utility/aglPrimitiveTexture.h"
+#include "utility/aglVertexAttributeHolder.h"
 
 #include "Game/seadXmlDocument.h"
 
@@ -42,6 +44,32 @@ const char* const cCubeMapFaceSuffix[] = {
 
 /// The shader program the debug spheres and illuminants of the reserved units are drawn with.
 constexpr s32 cDebugCubeMapProgramIndex = 103;
+
+/// The shader program that extracts one mip level of a cube map into the array slices of a 2D
+/// array texture.
+constexpr s32 cCubeMapHeadExtractProgramIndex = 96;
+
+/// The shader programs that convolve the extracted cube map into a single texel.
+constexpr s32 cCubeMapHeadConvoluteFirstProgramIndex = 97;
+constexpr s32 cCubeMapHeadConvoluteOtherProgramIndex = 98;
+
+/// The shader program that encodes the dynamic range of a cube map face.
+constexpr s32 cCubeMapHDREncodeProgramIndex = 99;
+
+/// Draws the indices of an index stream with the vertex attribute and shader that are active.
+void drawIndexStream(DrawContext* draw_context, const IndexStream& index_stream) {
+    const u32 num_indices = index_stream.getNumIndices();
+    if (num_indices == 0)
+        return;
+
+    const NVNdrawPrimitive primitive = index_stream.getDrawPrimitive();
+    NVNcommandBuffer* command_buffer =
+        draw_context->getCommandBuffer()->ToData()->pNvnCommandBuffer;
+    const NVNbufferAddress addr = nvnBufferGetAddress(index_stream.getBufferObj());
+    nvnCommandBufferDrawElements(command_buffer, primitive,
+                                 static_cast<NVNindexType>(index_stream.getFormat()), num_indices,
+                                 addr);
+}
 
 /// The aspect ratio of a projection: the ratio of the length of its second row, which holds the
 /// vertical scale, to the length of its first row, which holds the horizontal scale.
@@ -1024,7 +1052,9 @@ void CubeMapMgr::UpdateAgent::backend(agl::DrawContext* draw_context) {
                 draw_context, mCreatorUnit->mCubeMap->mTextureSampler, 0, 0, mip, lod);
         }
 
-        mFilterUnit->generateMipMap(draw_context, array_index, 1);
+        // A maximum mip level of 0xffffffff leaves the clamp to the mip level count of the cube
+        // map to generateMipMap().
+        mFilterUnit->generateMipMap(draw_context, array_index, 1, 0xffffffffu);
 
         const u32 mip_num =
             mFilterUnit->mCubeMap->mTextureSampler.getTextureData().getMipLevelNum();
@@ -1287,6 +1317,407 @@ void CubeMapMgr::updateValidateInfo(bool validate) {
             index++;
         }
     }
+}
+
+CubeMapMgr::CreatorUnit::~CreatorUnit() {
+    // The unit converts into the cube map it was given and releases it when it is destroyed.
+    mCubeMapIsOwned = true;
+}
+
+void CubeMapMgr::CreatorUnit::generateMipMap(agl::DrawContext* draw_context,
+                                             u32 cube_map_array_index, u32 mip_level,
+                                             u32 mip_level_num) {
+    // The blur amount of a mip level is the level itself scaled down to at most one.
+    f32 lod_scale = 1.0f;
+    if (mCubeMapMgr->mCubeMapFilterLodIsMip != 0)
+        lod_scale = 1.0f / static_cast<f32>(mCubeMapMgr->mCubeMapFilterLodIsMip);
+
+    const u32 end_mip_level = sead::Mathu::min(
+        static_cast<u32>(mCubeMap->mTextureSampler.getTextureData().getMipLevelNum()),
+        mip_level_num);
+    mCubeMap->begin(draw_context, false, true);
+
+    for (u32 level = mip_level; level < end_mip_level; level++) {
+        // The blur is repeated as often as the LOD bias and the scaled level raised to the
+        // configured power add up to.
+        f32 blur_amount = lod_scale * static_cast<f32>(level);
+        const u32 blur_iteration_num = static_cast<u32>(
+            mCubeMapMgr->mCubeMapFilterLod +
+            sead::Mathf::pow(static_cast<f32>(level) * mCubeMapMgr->mCubeMapFilterMipScale,
+                             mCubeMapMgr->mCubeMapFilterMipPower));
+        if (blur_amount > 1.0f)
+            blur_amount = 1.0f;
+
+        mCubeMap->generateMipMapArray(draw_context, cube_map_array_index, level, level + 1,
+                                      blur_iteration_num, blur_amount, true);
+    }
+
+    mCubeMap->end(draw_context);
+}
+
+// NON_MATCHING: the logic and every call, allocation and uniform are identical; the compiler
+// spills the loop's temporaries to different stack slots (a frame 0x10 larger) and schedules a few
+// independent stores and loads differently.
+void CubeMapMgr::CreatorUnit::encodeHDR(agl::DrawContext* draw_context, CubeMap* cube_map,
+                                        u32 cube_map_array_index, ReservedUnit* unit) {
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.setCullingMode(static_cast<sead::Graphics::CullingMode>(NVN_FACE_NONE));
+
+    if (unit->mHDREncodeType != CubeMapMgr::cHDREncodeType_Unorm8) {
+        // The dynamic range of the cube map is the average of its head element, which is
+        // extracted face by face and convolved into the conversion texture of the unit.
+        const u32 size =
+            sead::Mathu::max(mCubeMap->mTextureSampler.getTextureData().getWidth(), 1u);
+        agl::TextureData* elem = utl::DynamicTextureAllocator::instance()->allocArray(
+            draw_context, "temp_elem", TextureFormat::cTextureFormat_R16_float, size, size, 6, 1,
+            nullptr, utl::DynamicTextureAllocator::AllocateType(), true, false);
+        mScratchSampler.applyTextureData(*elem);
+        graphics_context.apply(draw_context);
+        extractHeadElement(draw_context, elem, mCubeMap->mTextureSampler, 0, false, false);
+        convolveHeadElement(draw_context, &unit->mConvertTexture, mScratchSampler, false);
+        utl::DynamicTextureAllocator::instance()->free(elem);
+        mFilterSampler.applyTextureData(unit->mConvertTexture);
+    }
+
+    cube_map->begin(draw_context, false, true);
+
+    RenderBuffer& render_buffer = cube_map->mRenderBuffer;
+    const u32 mip_level_num = cube_map->mTextureSampler.getTextureData().getMipLevelNum();
+    for (u32 mip_level = 0; mip_level < mip_level_num; mip_level++) {
+        const s32 size =
+            sead::Mathi::max(mCubeMap->mTextureSampler.getTextureData().getWidth() >> mip_level, 1);
+        agl::TextureData* texture = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, "tex_temp2d", TextureFormat::cTextureFormat_R8_G8_B8_A8_uNorm, size, size,
+            1, nullptr, utl::DynamicTextureAllocator::AllocateType(), true, false);
+
+        agl::RenderTargetColor render_target;
+        render_target.applyTextureData(*texture, 0, 0);
+        mSampler.applyTextureData(*texture);
+
+        for (u32 face = 0; face < 6; face++) {
+            const f32 width = sead::Mathu::max(static_cast<u32>(render_target.getWidth()), 1u);
+            const u32 height = sead::Mathi::max(render_target.getMinHeight_(),
+                                                static_cast<s32>(render_target.getHeight()));
+            const f32 height_f = static_cast<f32>(height);
+
+            render_buffer.setRenderTargetColorNullAll();
+            render_buffer.setRenderTargetDepth(nullptr);
+            render_buffer.setPhysicalArea(
+                sead::BoundBox2f(sead::Vector2f(0.0f, 0.0f), sead::Vector2f(width, height_f)));
+            render_buffer.setVirtualSize(sead::Vector2f(width, height_f));
+            render_buffer.setRenderTargetColor(0, &render_target);
+            render_buffer.bind(draw_context);
+
+            // The face is converted into the temporary 2D texture first, so the encoding shader
+            // has a 2D render target to write to.
+            {
+                sead::Viewport viewport(render_buffer);
+                viewport.apply(draw_context, render_buffer);
+                graphics_context.apply(draw_context);
+
+                if (unit->mHDREncodeType == CubeMapMgr::cHDREncodeType_Unorm8) {
+                    utl::DevTools::drawTextureCubeMap(
+                        draw_context, mCubeMap->mTextureSampler, sCubeMapFaceData.mBaseMatrix,
+                        sead::Matrix44f::ident, static_cast<agl::CubeMapFace>(face),
+                        static_cast<f32>(mip_level));
+                } else {
+                    ShaderProgram* program =
+                        detail::ShaderHolder::instance()
+                            ->getShaderProgram(cCubeMapHDREncodeProgramIndex)
+                            ->getVariation(static_cast<s32>(unit->mHDREncodeType) - 1);
+                    program->activate(draw_context, true);
+                    mCubeMap->mTextureSampler.activate(draw_context, program->getSamplerLocation(0),
+                                                       -1, false);
+                    mFilterSampler.activate(draw_context, program->getSamplerLocation(1), -1,
+                                            false);
+
+                    UniformLocation* uniform = program->getUniform(0);
+                    if (uniform->isValid()) {
+                        const f32 lod_bias = 0.0f;
+                        uniform->setUniformNVN(draw_context, 1, &lod_bias);
+                    }
+
+                    uniform = program->getUniform(2);
+                    if (uniform->isValid()) {
+                        const u32 face_index = face;
+                        uniform->setUniformNVN(draw_context, 1, &face_index);
+                    }
+
+                    uniform = program->getUniform(1);
+                    if (uniform->isValid()) {
+                        const f32 level = static_cast<f32>(mip_level);
+                        uniform->setUniformNVN(draw_context, 1, &level);
+                    }
+
+                    uniform = program->getUniform(4);
+                    if (uniform->isValid()) {
+                        const f32 size_f = static_cast<f32>(size);
+                        uniform->setUniformNVN(draw_context, 1, &size_f);
+                    }
+
+                    uniform = program->getUniform(5);
+                    if (uniform->isValid()) {
+                        const f32 dynamic_range = unit->mHdrCoeff;
+                        uniform->setUniformNVN(draw_context, 1, &dynamic_range);
+                    }
+
+                    uniform = program->getUniform(6);
+                    if (uniform->isValid()) {
+                        const f32 decode_power = unit->mHdrCoeffMax;
+                        uniform->setUniformNVN(draw_context, 1, &decode_power);
+                    }
+
+                    utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(
+                        draw_context);
+                    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                                      utl::PrimitiveShape::DrawType::Solid));
+                }
+            }
+
+            render_target.invalidateGPUCache(draw_context);
+            cube_map->preDraw(draw_context, cube_map_array_index, face, mip_level);
+
+            // The converted 2D texture is then drawn into the face of the cube map.
+            {
+                sead::Viewport viewport(render_buffer);
+                viewport.apply(draw_context, render_buffer);
+                graphics_context.apply(draw_context);
+
+                if (unit->mColorCorrection.mEnable.ref() &&
+                    unit->mColorCorrection.mProgramSamplerNum != 0) {
+                    unit->mColorCorrection.drawMap(draw_context);
+                    unit->mColorCorrection.draw(draw_context, 0, render_buffer,
+                                                mSampler.getTextureData());
+                } else {
+                    utl::DevTools::drawTexture(draw_context, mSampler, sCubeMapFaceData.mBaseMatrix,
+                                               sead::Matrix44f::ident, sead::Color4f::cWhite);
+                }
+            }
+
+            cube_map->postDraw(draw_context, false);
+            render_buffer.setRenderTargetColorNullAll();
+            render_buffer.setRenderTargetDepth(nullptr);
+        }
+
+        utl::DynamicTextureAllocator::instance()->free(texture);
+    }
+
+    cube_map->end(draw_context);
+}
+
+void CubeMapMgr::CreatorUnit::extractHeadElement(agl::DrawContext* draw_context,
+                                                 agl::TextureData* dst, const TextureSampler& src,
+                                                 u32 mip_level, bool cube_map_array, bool decode) {
+    RenderBuffer& render_buffer = mCubeMap->mRenderBuffer;
+
+    ShaderProgram* program = detail::ShaderHolder::instance()
+                                 ->getShaderProgram(cCubeMapHeadExtractProgramIndex)
+                                 ->getVariation((cube_map_array ? 4 : 0) + (decode ? 2 : 0));
+
+    const u32 size = sead::Mathi::max(src.getTextureData().getWidth() >> mip_level, 1);
+
+    agl::RenderTargetColor render_target;
+    render_target.applyTextureData(*dst, 0, 0);
+
+    for (u32 face = 0; face < 6; face++) {
+        // Each face of the cube map is drawn into its own array slice of the texture.
+        render_target.setArraySlice(face);
+
+        const f32 width = sead::Mathu::max(static_cast<u32>(render_target.getWidth()), 1u);
+        const u32 height = sead::Mathi::max(render_target.getMinHeight_(),
+                                            static_cast<s32>(render_target.getHeight()));
+        const f32 height_f = static_cast<f32>(height);
+
+        render_buffer.setRenderTargetColorNullAll();
+        render_buffer.setRenderTargetDepth(nullptr);
+        render_buffer.setPhysicalArea(
+            sead::BoundBox2f(sead::Vector2f(0.0f, 0.0f), sead::Vector2f(width, height_f)));
+        render_buffer.setVirtualSize(sead::Vector2f(width, height_f));
+        render_buffer.setRenderTargetColor(0, &render_target);
+        render_buffer.bind(draw_context);
+
+        {
+            sead::Viewport viewport(render_buffer);
+            viewport.apply(draw_context, render_buffer);
+        }
+
+        program->activate(draw_context, true);
+        src.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+        {
+            UniformLocation* uniform = program->getUniform(0);
+            const f32 lod_bias = 0.0f;
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &lod_bias);
+        }
+
+        {
+            UniformLocation* uniform = program->getUniform(2);
+            const u32 face_index = face;
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &face_index);
+        }
+
+        {
+            UniformLocation* uniform = program->getUniform(1);
+            const f32 level = static_cast<f32>(mip_level);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &level);
+        }
+
+        {
+            UniformLocation* uniform = program->getUniform(4);
+            const f32 size_f = static_cast<f32>(size);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &size_f);
+        }
+
+        utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+
+        render_target.invalidateGPUCache(draw_context);
+        render_buffer.setRenderTargetColorNullAll();
+        render_buffer.setRenderTargetDepth(nullptr);
+    }
+}
+
+// NON_MATCHING: the logic and every call, allocation and uniform are identical; the compiler
+// places the temporary the uniform values are read from next to instead of inside the viewport's
+// stack slot (a frame 0x10 larger), keeps the shader holder singleton in a register instead of
+// reloading its address, and schedules a few independent stores differently.
+void CubeMapMgr::CreatorUnit::convolveHeadElement(agl::DrawContext* draw_context,
+                                                  agl::TextureData* dst, const TextureSampler& src,
+                                                  bool cube_map_array) {
+    RenderBuffer& render_buffer = mCubeMap->mRenderBuffer;
+
+    const u32 size = sead::Mathu::max(src.getTextureData().getWidth(), 1u);
+    u32 cur_size = (size + 3) >> 2;
+
+    ShaderProgram* program = detail::ShaderHolder::instance()
+                                 ->getShaderProgram(cCubeMapHeadConvoluteFirstProgramIndex)
+                                 ->getVariation(cube_map_array ? 1 : 0);
+
+    agl::TextureData* src_texture = dst;
+    if (cur_size != 1) {
+        src_texture = utl::DynamicTextureAllocator::instance()->alloc(
+            draw_context, "cubemap_max_conv", TextureFormat::cTextureFormat_R16_float, cur_size,
+            cur_size, 1, nullptr, utl::DynamicTextureAllocator::AllocateType(), true, false);
+    }
+
+    {
+        agl::RenderTargetColor render_target;
+        render_target.applyTextureData(*src_texture, 0, 0);
+
+        const f32 width = sead::Mathu::max(static_cast<u32>(render_target.getWidth()), 1u);
+        const u32 height = sead::Mathi::max(render_target.getMinHeight_(),
+                                            static_cast<s32>(render_target.getHeight()));
+        const f32 height_f = static_cast<f32>(height);
+
+        render_buffer.setRenderTargetColorNullAll();
+        render_buffer.setRenderTargetDepth(nullptr);
+        render_buffer.setPhysicalArea(
+            sead::BoundBox2f(sead::Vector2f(0.0f, 0.0f), sead::Vector2f(width, height_f)));
+        render_buffer.setVirtualSize(sead::Vector2f(width, height_f));
+        render_buffer.setRenderTargetColor(0, &render_target);
+        render_buffer.bind(draw_context);
+
+        sead::Viewport viewport(render_buffer);
+        viewport.apply(draw_context, render_buffer);
+
+        program->activate(draw_context, true);
+        src.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+        {
+            const f32 lod_bias = 0.0f;
+            UniformLocation* uniform = program->getUniform(0);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &lod_bias);
+
+            const f32 size_f = static_cast<f32>(size);
+            uniform = program->getUniform(1);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &size_f);
+        }
+
+        utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+        drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                          utl::PrimitiveShape::DrawType::Solid));
+
+        render_target.invalidateGPUCache(draw_context);
+        render_buffer.setRenderTargetColorNullAll();
+        render_buffer.setRenderTargetDepth(nullptr);
+    }
+
+    if (cur_size == 1)
+        return;
+
+    program = detail::ShaderHolder::instance()
+                  ->getShaderProgram(cCubeMapHeadConvoluteOtherProgramIndex)
+                  ->getVariation(cube_map_array ? 1 : 0);
+
+    do {
+        const u32 next_size = (cur_size + 3) >> 2;
+        agl::TextureData* texture = dst;
+        if (next_size != 1) {
+            texture = utl::DynamicTextureAllocator::instance()->alloc(
+                draw_context, "cubemap_max_conv", TextureFormat::cTextureFormat_R16_float,
+                next_size, next_size, 1, nullptr, utl::DynamicTextureAllocator::AllocateType(),
+                true, false);
+        }
+
+        {
+            agl::RenderTargetColor render_target;
+            render_target.applyTextureData(*texture, 0, 0);
+
+            const f32 width = sead::Mathu::max(static_cast<u32>(render_target.getWidth()), 1u);
+            const u32 height = sead::Mathi::max(render_target.getMinHeight_(),
+                                                static_cast<s32>(render_target.getHeight()));
+            const f32 height_f = static_cast<f32>(height);
+
+            render_buffer.setRenderTargetColorNullAll();
+            render_buffer.setRenderTargetDepth(nullptr);
+            render_buffer.setPhysicalArea(
+                sead::BoundBox2f(sead::Vector2f(0.0f, 0.0f), sead::Vector2f(width, height_f)));
+            render_buffer.setVirtualSize(sead::Vector2f(width, height_f));
+            render_buffer.setRenderTargetColor(0, &render_target);
+            render_buffer.bind(draw_context);
+
+            sead::Viewport viewport(render_buffer);
+            viewport.apply(draw_context, render_buffer);
+
+            program->activate(draw_context, true);
+            mSampler.applyTextureData(*src_texture);
+            program->validate_();
+            mSampler.activate(draw_context, program->getSamplerLocation(0), -1, false);
+
+            f32 lod_bias = 0.0f;
+            UniformLocation* uniform = program->getUniform(0);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &lod_bias);
+
+            f32 size_f = static_cast<f32>(cur_size);
+            uniform = program->getUniform(1);
+            if (uniform->isValid())
+                uniform->setUniformNVN(draw_context, 1, &size_f);
+
+            utl::VertexAttributeHolder::instance()->getQuadAttribute().activate(draw_context);
+            drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadIdxStream(
+                                              utl::PrimitiveShape::DrawType::Solid));
+
+            render_target.invalidateGPUCache(draw_context);
+        }
+
+        utl::DynamicTextureAllocator::instance()->free(src_texture);
+        render_buffer.setRenderTargetColorNullAll();
+        render_buffer.setRenderTargetDepth(nullptr);
+
+        cur_size = next_size;
+        src_texture = texture;
+    } while (cur_size != 1);
 }
 
 }  // namespace agl::env

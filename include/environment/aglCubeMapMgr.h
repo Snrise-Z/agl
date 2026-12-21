@@ -209,8 +209,11 @@ public:
     /// count instead.
     f32 mCubeMapFilterLod;  // 0x2b8
 
-private:
-    u8 _2bc[0x2c4 - 0x2bc];  // 0x2bc
+    /// The factor a mip level is scaled with before the blur iteration count of the level is
+    /// calculated; see mCubeMapFilterMipPower and generateMipMap().
+    f32 mCubeMapFilterMipScale;  // 0x2bc
+    /// The exponent the scaled mip level of mCubeMapFilterMipScale is raised to.
+    f32 mCubeMapFilterMipPower;  // 0x2c0
 
 public:
     /// Whether mCubeMapFilterLod is a mip level index rather than a LOD bias.
@@ -336,15 +339,32 @@ public:
     CreatorUnit();
     ~CreatorUnit() override;
 
-    void generateMipMap(agl::DrawContext* draw_context, u32 cube_map_array_index, u32 mip_level);
+    /// Generates the mip levels [mip_level, mip_level_num) of a cube map array slice from the mip
+    /// level above each of them.
+    void generateMipMap(agl::DrawContext* draw_context, u32 cube_map_array_index, u32 mip_level,
+                        u32 mip_level_num);
+    /// Converts the cube map of the unit the filter reads from into \a cube_map, encoding the HDR
+    /// dynamic range of \a unit when its encode type is not the 8-bit unorm one.
     void encodeHDR(agl::DrawContext* draw_context, CubeMap* cube_map, u32 cube_map_array_index,
                    ReservedUnit* unit);
+    /// Draws the six faces of mip level \a mip_level of \a src into the six array slices of \a
+    /// dst. \a cube_map_array and \a decode select the variation of the extract program.
+    void extractHeadElement(agl::DrawContext* draw_context, agl::TextureData* dst,
+                            const TextureSampler& src, u32 mip_level, bool cube_map_array,
+                            bool decode);
+    /// Convolves what extractHeadElement() drew into \a dst, shrinking it by a factor of four per
+    /// pass until a single texel is left. \a cube_map_array selects the variation of the
+    /// convolution programs.
+    void convolveHeadElement(agl::DrawContext* draw_context, agl::TextureData* dst,
+                             const TextureSampler& src, bool cube_map_array);
 
 private:
     TextureSampler mSampler;         // 0x190
     TextureSampler mFilterSampler;   // 0x300
     TextureSampler mScratchSampler;  // 0x470
 };
+
+KSYS_CHECK_SIZE_NX150(CubeMapMgr::CreatorUnit, 0x5e0);
 
 /// A cube map unit the manager keeps in its list and that can be looked up by name. The game
 /// reserves a unit for every environment light ("illuminant") it sets up and lets the unit render

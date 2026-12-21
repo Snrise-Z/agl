@@ -51,6 +51,13 @@ public:
 
     void postRead_() override;
 
+    /// Draws the colour correction map, which shows the colour correction the parameters of the
+    /// effect result in.
+    void drawMap(agl::DrawContext* draw_context) const;
+    /// Draws the colour correction of \a src into \a render_buffer.
+    void draw(agl::DrawContext* draw_context, s32 color_target_index,
+              const agl::RenderBuffer& render_buffer, const agl::TextureData& src) const;
+
     /// Sets the brightness multiplier of the colour correction.
     void setBrightness(f32 brightness);
 
