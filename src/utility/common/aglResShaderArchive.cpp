@@ -24,16 +24,13 @@ static inline void swap32(void* ptr, size_t size) {
 
 namespace {
 
-void modifyEndianResSymbolArray(bool is_le, agl::ResShaderSymbolArray symbol_array,
-                                agl::ShaderSymbolType type) {
+void modifyEndianResSymbolArray(bool is_le, agl::ResShaderSymbolArray symbol_array) {
     symbol_array.modifyEndianArray(is_le);
 
-    if (type != agl::cShaderSymbolType_UniformBlock)
-        for (agl::ResShaderSymbolArray::iterator it = symbol_array.begin(),
-                                                 it_end = symbol_array.end();
-             it != it_end; ++it)
-            agl::ModifyEndianU32(is_le, agl::ResShaderSymbol(&(*it)).getDefaultValue(),
-                                 it->mDefaultValueSize);
+    // The uniforms a uniform block declares follow the block name as a nested symbol array.
+    for (agl::ResShaderSymbolArray::iterator it = symbol_array.begin(), it_end = symbol_array.end();
+         it != it_end; ++it)
+        agl::ResShaderSymbol(&(*it)).getUniformArray().modifyEndianArray(is_le);
 }
 
 #ifdef cafe
@@ -196,16 +193,6 @@ const char* ResShaderVariation::getValue(s32 index) const {
     return value;
 }
 
-// unknown state, does not exist in SMO
-ResShaderSymbol ResShaderSymbolArray::searchResShaderSymbolByID(const sead::SafeString& id) const {
-    for (constIterator it = begin(), it_end = end(); it != it_end; ++it) {
-        if (id.isEqual(ResShaderSymbol(&(*it)).getID()))
-            return &(*it);
-    }
-
-    return nullptr;
-}
-
 // NON_MATCHING: weird optimizations with bit magic to tell whether more than one loop iteration has
 // to be done
 ResShaderMacroArray ResShaderProgram::getResShaderMacroArray(ShaderType type) const {
@@ -300,8 +287,7 @@ bool ResShaderArchive::setUp() {
 
             for (s32 type = 0; type < cShaderSymbolType_Num; type++)
                 modifyEndianResSymbolArray(modifyEndian(),
-                                           prog.getResShaderSymbolArray(ShaderSymbolType(type)),
-                                           ShaderSymbolType(type));
+                                           prog.getResShaderSymbolArray(ShaderSymbolType(type)));
         }
 
         setEndianResolved();
@@ -353,8 +339,7 @@ bool ResBinaryShaderArchive::setUp(bool le_resolve_pointers) {
 
             for (s32 type = 0; type < cShaderSymbolType_Num; type++)
                 modifyEndianResSymbolArray(
-                    modifyEndian(), binary_prog.getResShaderSymbolArray(ShaderSymbolType(type)),
-                    ShaderSymbolType(type));
+                    modifyEndian(), binary_prog.getResShaderSymbolArray(ShaderSymbolType(type)));
         }
 
         for (ResShaderBinaryArray::iterator it = binary_arr.begin(), it_end = binary_arr.end();

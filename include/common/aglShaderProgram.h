@@ -8,6 +8,7 @@
 #include "common/aglImageLocation.h"
 #include "common/aglResBinaryShaderProgram.h"
 #include "common/aglResShaderProgram.h"
+#include "common/aglResShaderSymbol.h"
 #include "common/aglSamplerLocation.h"
 #include "common/aglShader.h"
 #include "common/aglShaderEnum.h"
@@ -71,7 +72,7 @@ public:
         ShaderProgramEdit* mShaderProgramEdit;                 // 0x30
         u32 mNumShaderTypes;                                   // 0x38
         const ResShaderVariationArrayData* mVariationDefault;  // 0x40
-        const ResShaderMacroArrayData* mMacroDefault;          // 0x48
+        const ResShaderSymbolArrayData* mUniformBlockSymbols;  // 0x48
         u32 mRegisterUniformBlockIndex;                        // 0x50
         void* mUnused;                                         // 0x58
     };
@@ -142,6 +143,11 @@ public:
     const ShaderStorageBlockLocation& getShaderStorageBlockLocation(s32 index) const {
         return mShaderStorageBlockLocations[index];
     }
+    /// The uniform blocks of the program's resource, each with the uniforms it declares.
+    const ResShaderSymbolArrayData* getUniformBlockSymbols() const {
+        return mVariationBuffer->mVariationBuffer.mUniformBlockSymbols;
+    }
+
     /// The macros that select the variation of the program. The variation index is the sum of the
     /// value index chosen for every macro multiplied by the macro's mVariationNum stride.
     const sead::Buffer<VariationBuffer::Macro>& getVariationMacros() const {

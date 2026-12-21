@@ -17,7 +17,7 @@ public:
     s8 getLocation(ShaderType type) const { return mLocation[type]; }
     bool isValid() const { return mRawLocation != -1; }
 
-private:
+protected:
     union {
         s32 mRawLocation = -1;  // no location until search() finds one
         s8 mLocation[cShaderType_Num];

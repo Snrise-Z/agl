@@ -16,11 +16,10 @@ enum ShaderType {
     cShaderType_Num
 };
 
+// The symbols of a shader program resource: the uniform blocks of the program, each with the
+// uniforms it declares.
 enum ShaderSymbolType {
-    cShaderSymbolType_Uniform,
     cShaderSymbolType_UniformBlock,
-    cShaderSymbolType_Sampler,
-    cShaderSymbolType_Attribute,
     cShaderSymbolType_Num,
 };
 

@@ -1,58 +1,46 @@
 #pragma once
 
-#include <prim/seadSafeString.h>
 #include "common/aglResCommon.h"
 #include "common/aglShaderEnum.h"
 
 namespace agl {
 
+// A uniform block of a shader program resource. The uniforms the block declares follow the name
+// as a nested symbol array, so the entries are packed rather than aligned.
 struct ResShaderSymbolData {
-    u32 mSize;
-    s32 mOffset;
-    u32 mNameLen;
-    u32 mIDLen;
-    u32 mDefaultValueSize;
-    u32 mVariationNum;
+    s32 mSize;     // 0x00
+    s32 mIndex;    // 0x04: binding index of a uniform block, location of a uniform
+    u32 mNameLen;  // 0x08: length of the name, the nested symbol array follows it
     // char mName[];
 };
-static_assert(sizeof(ResShaderSymbolData) == 0x18, "agl::ResShaderSymbolData size mismatch");
+static_assert(sizeof(ResShaderSymbolData) == 0xc, "agl::ResShaderSymbolData size mismatch");
+
+class ResShaderSymbolArray;
 
 class ResShaderSymbol : public ResCommon<ResShaderSymbolData> {
 public:
     using ResCommon::ResCommon;
 
-    const char* getName() const {
-        const DataType* const data = ptr();
-        return (const char*)(data + 1);
-    }
+    const char* getName() const { return reinterpret_cast<const char*>(ptr() + 1); }
 
-    const char* getID() const {
-        const DataType* const data = ptr();
-        return (const char*)((uintptr_t)(data + 1) + data->mNameLen);
-    }
+    /// The binding index of a uniform block, or the location of a uniform of a block.
+    s32 getIndex() const { return ref().mIndex; }
 
-    void* getDefaultValue() const {
-        const DataType* const data = ptr();
-        return (void*)((uintptr_t)(data + 1) + data->mNameLen + data->mIDLen);
-    }
-
-    const u8* getVariationEnableArray() const {
-        const DataType* const data = ptr();
-        return (const u8*)((uintptr_t)(data + 1) + data->mNameLen + data->mIDLen +
-                           data->mDefaultValueSize);
-    }
-
-    bool isVariationEnable(s32 index) const { return getVariationEnableArray()[index]; }
+    /// The uniforms a uniform block declares.
+    ResShaderSymbolArray getUniformArray() const;
 };
 
 class ResShaderSymbolArray : public ResArray<ResShaderSymbol> {
 public:
     using ResArray::ResArray;
-
-    ResShaderSymbol searchResShaderSymbolByID(const sead::SafeString& id) const;
 };
 
 using ResShaderSymbolArrayData = ResShaderSymbolArray::DataType;
 static_assert(sizeof(ResShaderSymbolArrayData) == 8, "agl::ResShaderSymbolArrayData size mismatch");
+
+inline ResShaderSymbolArray ResShaderSymbol::getUniformArray() const {
+    return reinterpret_cast<const ResShaderSymbolArrayData*>(
+        reinterpret_cast<uintptr_t>(getName()) + ref().mNameLen);
+}
 
 }  // namespace agl

@@ -75,7 +75,7 @@ void ShaderProgram::initializeVariation(const sead::SafeString& name, s32 num, s
     mVariationBuffer = new (heap, 8) VariationBufferHolder();
 
     mVariationBuffer->mVariationBuffer.mVariationDefault = nullptr;
-    mVariationBuffer->mVariationBuffer.mMacroDefault = nullptr;
+    mVariationBuffer->mVariationBuffer.mUniformBlockSymbols = nullptr;
     mVariationBuffer->mName = name;
     mVariationBuffer->mVariationBuffer.mProgram = this;
     mVariationBuffer->mVariationBuffer.mShaderProgramEdit = nullptr;
@@ -123,19 +123,19 @@ void ShaderProgram::initialize(ResShaderProgram res, sead::Heap* heap) {
 
     VariationBuffer& buffer = mVariationBuffer->mVariationBuffer;
     buffer.mVariationDefault = res.getResShaderVariationDefaultArray().ptr();
-    buffer.mMacroDefault = reinterpret_cast<const ResShaderMacroArrayData*>(
+    buffer.mUniformBlockSymbols = reinterpret_cast<const ResShaderSymbolArrayData*>(
         reinterpret_cast<uintptr_t>(res.getResShaderVariationDefaultArray().ptr()) +
         res.getResShaderVariationDefaultArray().ref().mSize);
 
-    if (!buffer.mMacroDefault || buffer.mMacroDefault->mNum == 0)
+    if (!buffer.mUniformBlockSymbols || buffer.mUniformBlockSymbols->mNum == 0)
         return;
 
-    ResShaderMacroArray macros(buffer.mMacroDefault);
-    for (ResShaderMacroArray::constIterator it = macros.constBegin(); it != macros.constEnd();
+    ResShaderSymbolArray symbols(buffer.mUniformBlockSymbols);
+    for (ResShaderSymbolArray::constIterator it = symbols.constBegin(); it != symbols.constEnd();
          ++it) {
-        ResShaderMacro macro(&*it);
-        if (ShaderCompileInfo::getRegitserUniformBlockName() == macro.getName())
-            buffer.mRegisterUniformBlockIndex = macro.ref().mNameLen;
+        ResShaderSymbol symbol(&*it);
+        if (ShaderCompileInfo::getRegitserUniformBlockName() == symbol.getName())
+            buffer.mRegisterUniformBlockIndex = symbol.getIndex();
     }
 }
 
