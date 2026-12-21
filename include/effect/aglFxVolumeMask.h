@@ -109,7 +109,7 @@ public:
         /* 0x220 */ TextureData* mMipTextures[6];
         /// The GPU memory of mMipTextures.
         /* 0x250 */ GPUMemAddrBase mMipAddresses[6];
-        /* 0x2e0 */ const TextureData* mTempTexture = nullptr;
+        /* 0x2e0 */ TextureData* mTempTexture = nullptr;
         /* 0x2e8 */ TextureSampler mTempSampler;
         /* 0x458 */ RenderBuffer mRenderBuffer;
         /* 0x4c0 */ RenderTargetColor mRenderTargetColor;
