@@ -63,6 +63,7 @@ add_library(agl OBJECT
   include/detail/aglPrivateResource.h
   include/detail/aglRootNode.h
   include/detail/aglSamplerObject.h
+  include/detail/aglSeadUtil.h
   include/detail/aglShaderHolder.h
   include/detail/aglShaderProgramInfo.h
   include/detail/aglShaderStorageBlock.h

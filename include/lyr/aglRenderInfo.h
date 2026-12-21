@@ -39,6 +39,8 @@ public:
     FrameworkType getFrameworkType() const { return mFrameworkType; }
 
 private:
+    friend class Layer;
+
     s32 mRenderStep;                   // 0x00
     FrameworkType mFrameworkType;      // 0x04
     u8 mDisplayIndex;                  // 0x08

@@ -7,11 +7,9 @@ namespace agl::lyr {
 
 RenderStep::RenderStep() {
     mDrawMethods.setBuffer(0x100, mBuffer);
-    mFlags = 1;
+    mFlags = Flag_Enabled;
     detail::RootNode::setNodeMeta(this, "Icon = IN");
 }
-
-RenderStep::~RenderStep() {}
 
 // NON_MATCHING: the compiler restructures the bidirectional bubble sort's loop-exit comparison
 // (equality instead of less-or-equal) and orders the swaps differently; the sorted result is

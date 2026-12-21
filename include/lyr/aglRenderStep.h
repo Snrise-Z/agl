@@ -11,9 +11,17 @@ namespace agl::lyr {
 
 /// A sorted set of draw methods for one render step of a layer.
 class RenderStep : public sead::hostio::Node {
+    friend class Layer;
+
 public:
+    /// Flags of mFlags.
+    enum Flag : u32 {
+        /// The render step is drawn by Layer::drawRenderStep_.
+        Flag_Enabled = 1 << 0,
+    };
+
     RenderStep();
-    virtual ~RenderStep();
+    virtual ~RenderStep() = default;
 
     void calc();
     bool pushBack(DrawMethod* method);
