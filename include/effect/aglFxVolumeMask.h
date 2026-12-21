@@ -63,8 +63,8 @@ public:
     /// The part of a layer's parameters the draws read: the same values as UnitParameter, in the
     /// narrow form the shader constants use.
     struct Unit {
-        /* 0x00 */ u8 mEnable = true;
-        /* 0x01 */ u8 mAutoAdjustNear = false;
+        /* 0x00 */ bool mEnable = true;
+        /* 0x01 */ bool mAutoAdjustNear = false;
         /* 0x02 */ u16 mLayerNumber = 0x100;
         /* 0x04 */ u8 mLayerReduceLevel = 3;
         /* 0x05 */ u8 mShadowmapPcfType = 0;
@@ -173,10 +173,12 @@ public:
     /// Blurs the mask of one layer.
     void drawBlur(DrawContext* draw_context, u32 view_index, u32 unit_index) const;
 
-    /// Binds the frame buffer a draw of one layer renders into.
+    /// Binds the frame buffer a draw of one layer renders into. @a depth_address is the HiZ buffer
+    /// of the depth target, @a array_slice the slice of it that is rendered into and
+    /// @a apply_viewport whether the matching viewport is applied after binding.
     void bindRenderBuffer(DrawContext* draw_context, u32 view_index, TextureData* layer_texture,
-                          TextureData* depth_texture, GPUMemVoidAddr depth_address, u32 mode,
-                          bool is_clear) const;
+                          TextureData* depth_texture, GPUMemVoidAddr depth_address, u32 array_slice,
+                          bool apply_viewport) const;
 
     /// Whether the volume mask is enabled.
     bool isEnable() const { return mEnable.ref(); }
@@ -186,7 +188,7 @@ private:
     /* 0x220 */ CommonConfig mCommonConfig;
     /// The per-layer runtime configs.
     /* 0x228 */ sead::Buffer<Unit> mUnits;
-    /* 0x238 */ sead::Buffer<View> mViews;
+    /* 0x238 */ mutable sead::Buffer<View> mViews;
     /* 0x248 */ u32 mFormat;
     /* 0x24c */ u32 _24c;
     /// Whether draw builds the mask by ray marching the depth of the scene instead of projecting
@@ -200,11 +202,11 @@ private:
     /* 0x256 */ u16 _256;
     /* 0x258 */ utl::DebugTexturePage mDebugTexturePage;
     /// The parameter object the common parameters are mounted under.
-    /* 0x498 */ utl::ParameterObj mCommonParamObj;
-    /* 0x4c8 */ utl::Parameter<bool> mEnable;
-    /* 0x4e8 */ utl::Parameter<s32> mShadowmapReduceLevelParam;
-    /* 0x508 */ utl::Parameter<bool> mIsDepthConvolveMaxParam;
-    /* 0x528 */ utl::Parameter<bool> mIsShadowConvolveMaxParam;
+    /* 0x498 */ utl::ParameterObj mCommonParamObj = {};
+    /* 0x4c8 */ utl::Parameter<bool> mEnable = {};
+    /* 0x4e8 */ utl::Parameter<s32> mShadowmapReduceLevelParam = {};
+    /* 0x508 */ utl::Parameter<bool> mIsDepthConvolveMaxParam = {};
+    /* 0x528 */ utl::Parameter<bool> mIsShadowConvolveMaxParam = {};
     /// The per-layer parameters.
     /* 0x548 */ sead::Buffer<UnitParameter> mUnitParameters;
 };
