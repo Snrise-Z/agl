@@ -1,7 +1,9 @@
 #pragma once
 
+#include <math/seadMathCalcCommon.hpp>
 #include <basis/seadTypes.h>
 #include <gfx/seadColor.h>
+#include <math/seadMathCalcCommon.h>
 #include <math/seadVector.h>
 #include <prim/seadSafeString.h>
 
@@ -11,6 +13,10 @@
 
 namespace sead {
 class Heap;
+}
+
+namespace agl {
+class TextureData;
 }
 
 namespace agl::pfx {
@@ -37,6 +43,26 @@ public:
 
     void initialize(utl::IParameterObj* param_obj, sead::Heap* heap);
     void assignShaderProgram_();
+
+    /// Recomputes the indirect texture transform the compose pass samples with from the
+    /// translation, scale and rotation parameters.
+    KSYS_ALWAYS_INLINE void updateIndirectTexMtx_() {
+        const f32 rotate = mIndirectTexRotate.ref();
+        const f32 sin_rotate = sead::Mathf::sin(rotate);
+        const f32 cos_rotate = sead::Mathf::cos(rotate);
+        const sead::Vector2f scale = mIndirectTexScale.ref();
+        const sead::Vector2f trans = mIndirectTexTrans.ref();
+
+        mIndirectTexMtx0.x = cos_rotate * scale.x;
+        mIndirectTexMtx0.y = -sin_rotate * scale.y;
+        mIndirectTexMtx0.z = cos_rotate * scale.x * trans.x - sin_rotate * scale.y * trans.y;
+        mIndirectTexMtx0.w = 0.0f;
+
+        mIndirectTexMtx1.x = sin_rotate * scale.x;
+        mIndirectTexMtx1.y = cos_rotate * scale.y;
+        mIndirectTexMtx1.z = sin_rotate * scale.x * trans.x + cos_rotate * scale.y * trans.y;
+        mIndirectTexMtx1.w = 0.0f;
+    }
 
     utl::Parameter<bool> mEnableNear;                  // 0x000
     utl::Parameter<bool> mEnableFar;                   // 0x020
@@ -70,7 +96,21 @@ public:
     VignettingShapeParam mVignettingShape0;            // 0x3b0
     VignettingShapeParam mVignettingShape1;            // 0x430
     utl::Parameter<sead::Color4f> mFarMulColor;        // 0x4b0
-    u8 _4d0[0x588 - 0x4d8];                            // 0x4d8
+    u8 _4d8[0x528 - 0x4d8];                            // 0x4d8
+    u8 _528[0x538 - 0x528];                            // 0x528
+    /// The base scale of the blur mipmap texture DepthOfField::allocBuffer allocates.
+    f32 mBlurMipMapScale;    // 0x538
+    f32 mBlurMipMapScaleX;   // 0x53c
+    f32 mBlurMipMapScaleY;   // 0x540
+    u8 _544[0x548 - 0x544];  // 0x544
+    /// The indirect texture of this context, set by DepthOfField::setIndirectTextureData.
+    const TextureData* mIndirectTextureData;  // 0x548
+    u8 _550[0x560 - 0x550];                   // 0x550
+    /// The two rows of the indirect texture transform the compose pass samples with. They are
+    /// recomputed from mIndirectTexTrans, mIndirectTexScale and mIndirectTexRotate.
+    sead::Vector4f mIndirectTexMtx0;  // 0x560
+    sead::Vector4f mIndirectTexMtx1;  // 0x570
+    u8 _580[0x588 - 0x580];           // 0x580
 };
 
 KSYS_CHECK_SIZE_NX150(DepthOfFieldParameter, 0x588);
