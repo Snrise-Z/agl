@@ -133,7 +133,7 @@ public:
     void initialize(const InitializeArg& arg, sead::Heap* heap);
     void reflectCommonConfig();
     void reflectUnitConfig(u32 unit);
-    void postRead_();
+    void postRead_() override;
 
     /// Sets the size of the mask a view renders.
     void setRenderInfo(u32 view_index, u32 width, u32 height);

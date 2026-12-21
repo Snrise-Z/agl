@@ -1215,4 +1215,32 @@ void VolumeMask::drawDebug(DrawContext* draw_context, u32 view_index, u32 unit_i
     }
 }
 
+void VolumeMask::postRead_() {
+    mCommonConfig.mShadowmapReduceLevel = mShadowmapReduceLevelParam.ref();
+    mCommonConfig.mIsDepthConvolveMax = mIsDepthConvolveMaxParam.ref();
+    mCommonConfig.mIsShadowConvolveMax = mIsShadowConvolveMaxParam.ref();
+
+    for (s32 i = 0; i < mUnitParameters.size(); ++i) {
+        UnitParameter& param = mUnitParameters[i];
+        Unit& unit = mUnits[i];
+
+        unit.mEnable = param.mEnable.ref();
+        unit.mAutoAdjustNear = param.mAutoAdjustNear.ref();
+        unit.mLayerReduceLevel =
+            static_cast<u8>(sead::Mathi::min(param.mLayerReduceLevel.ref(), 5));
+        unit.mLayerNumber = static_cast<u16>(param.mLayerNumber.ref());
+        unit.mLayerDistNonlinear = param.mLayerDistNonlinear.ref();
+        unit.mShadowmapAmpLow = param.mShadowmapAmpLow.ref();
+        unit.mShadowmapAmpHigh = param.mShadowmapAmpHigh.ref();
+        unit.mShadowmapPcfType = static_cast<u8>(param.mShadowmapPcfType.ref());
+        unit.mRangeNear = param.mRangeNear.ref();
+        unit.mRangeFar = param.mRangeFar.ref();
+        unit.mGaussianKernel = static_cast<u8>(param.mGaussianKernel.ref());
+        unit.mRenderMaskColor = param.mRenderMaskColor.ref();
+
+        if (sead::Mathf::abs(unit.mLayerDistNonlinear - 1.0f) < 0.01f)
+            unit.mLayerDistNonlinear = 1.0f;
+    }
+}
+
 }  // namespace agl::fx
