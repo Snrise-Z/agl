@@ -1,18 +1,50 @@
 #include "lght/aglLocalReflection.h"
 
 #include <new>
+#include <nvn/nvn.h>
+#include <nvn/nvn_FuncPtrInline.h>
+#include <gfx/seadCamera.h>
 #include <gfx/seadGraphicsContext.h>
+#include <gfx/seadProjection.h>
 #include <gfx/seadViewport.h>
 #include <math/seadMathCalcCommon.h>
+#include <math/seadMatrixCalcCommon.h>
 #include <prim/seadSafeString.h>
 #include <random/seadGlobalRandom.h>
 
+#include "KingSystem/Graphics/aglIndexStream.h"
 #include "common/aglDrawContext.h"
 #include "common/aglGPUMemBlock.h"
+#include "common/aglShaderProgram.h"
+#include "detail/aglShaderHolder.h"
+#include "utility/aglPrimitiveShape.h"
 #include "utility/aglPrimitiveTexture.h"
 #include "utility/aglTextureDataInitializerRAW.h"
+#include "utility/aglVertexAttributeHolder.h"
 
 namespace agl::lght {
+
+namespace {
+
+/// The program the depth buffer is reduced to the linear depth buffer with.
+constexpr s32 cLinearDepthReduceProgramIndex = 164;
+
+/// Draws the indices of an index stream with the vertex attribute and shader that are active.
+void drawIndexStream(DrawContext* draw_context, const IndexStream& index_stream) {
+    const u32 num_indices = index_stream.getNumIndices();
+    if (num_indices == 0)
+        return;
+
+    const NVNdrawPrimitive primitive = index_stream.getDrawPrimitive();
+    NVNcommandBuffer* command_buffer =
+        draw_context->getCommandBuffer()->ToData()->pNvnCommandBuffer;
+    const NVNbufferAddress addr = nvnBufferGetAddress(index_stream.getBufferObj());
+    nvnCommandBufferDrawElements(command_buffer, primitive,
+                                 static_cast<NVNindexType>(index_stream.getFormat()), num_indices,
+                                 addr);
+}
+
+}  // namespace
 
 LocalReflection::SystemParameter::SystemParameter()
     : mReflectionIntensity(1.0f, "reflection_intensity", "リフレクションのインテンシティ", this),
@@ -297,6 +329,215 @@ void LocalReflection::initializeJitteredTextures_(sead::Heap* heap) {
     mJitterTextureSampler.setDirtyFlag(2);
 }
 
+void LocalReflection::getPlaneParam_(sead::Vector4f* plane_normal, sead::Vector4f* plane_point,
+                                     const sead::Camera& camera) const {
+    // The reflection plane is the horizontal plane at the height of the view. The camera matrix
+    // turns a camera space direction into a world space one, so the axis is transformed and the
+    // image of the camera space origin is removed again to drop the translation of the camera.
+    sead::Vector3f up(0.0f, 1.0f, 0.0f);
+    up.mul(camera.getMatrix());
+    sead::Vector3f origin = sead::Vector3f::zero;
+    origin.mul(camera.getMatrix());
+    sead::Vector3f normal = up - origin;
+    normal.normalize();
+    plane_normal->set(normal.x, normal.y, normal.z, 0.0f);
+
+    // The point of the plane the reflection starts from: the position of the camera with the
+    // height of the plane.
+    sead::Vector3f camera_pos;
+    camera.getWorldPosByMatrix(&camera_pos);
+    const f32 plane_height = mUserParameter.mPlaneYHeight.ref();
+    sead::Vector3f point;
+    point.setMul(camera.getMatrix(), sead::Vector3f(camera_pos.x, plane_height, camera_pos.z));
+    plane_point->set(point.x, point.y, point.z, plane_height);
+}
+
+// NON_MATCHING: the calls, their arguments, the values and the order of the stores are identical.
+// The four by four matrix products are not inlined and vectorized here: their inline cost is a few
+// units above the threshold of this build, so they stay calls to sead, which also moves some of
+// the projection terms from registers to stack slots.
+void LocalReflection::calcView(s32 view_index, const sead::Camera& camera,
+                               const sead::Projection& projection) {
+    if (!mUserParameter.mEnable.ref())
+        return;
+
+    // The view index selects the context of the view; an out-of-range index falls back to the
+    // context of the first view.
+    Context* context_ptr = &mContexts[0];
+    if (static_cast<u32>(view_index) < static_cast<u32>(mContexts.size()))
+        context_ptr = &mContexts[view_index];
+    Context& context = *context_ptr;
+
+    // The rays are jittered over the four corners of a pixel while the temporal filter averages
+    // the frames they produce; without the filter the jitter stays at zero.
+    if (mSystemParameter.mEnableTempFilter.ref()) {
+        const u8 jitter_index = context.mJitterIndex;
+        context.mJitterOffset.x = (jitter_index & 1) == 0 ? -1.0f : 1.0f;
+        context.mJitterOffset.y = jitter_index < 2 ? -1.0f : 1.0f;
+    } else {
+        context.mJitterOffset = sead::Vector2f::zero;
+    }
+    context.mJitterIndex = static_cast<u8>((context.mJitterIndex + 1) & 3);
+
+    // The two temporal buffers of a view alternate every frame.
+    context.mToggleIndex = static_cast<u8>(1 - context.mToggleIndex);
+
+    for (s32 i = 0; i < 5; ++i) {
+        UniformBlock& block = context.mUniformBlocks[i];
+        block.mViewIndex = context.mToggleIndex;
+        const GPUMemAddrBase addr(block.mMemAddr,
+                                  block.mViewStride * context.mToggleIndex * block.mStride);
+        block.mGpuAddr = addr.getAlignmentAddress();
+    }
+
+    for (s32 i = 0; i < 7; ++i) {
+        UniformBlock& block = context.mFilterBlocks[i];
+        block.mViewIndex = context.mToggleIndex;
+        const GPUMemAddrBase addr(block.mMemAddr,
+                                  block.mViewStride * context.mToggleIndex * block.mStride);
+        block.mGpuAddr = addr.getAlignmentAddress();
+    }
+
+    for (s32 i = 0; i < 5; ++i) {
+        UniformBlock& block = context.mDepthBlocks[i];
+        block.mViewIndex = context.mToggleIndex;
+        const GPUMemAddrBase addr(block.mMemAddr,
+                                  block.mViewStride * context.mToggleIndex * block.mStride);
+        block.mGpuAddr = addr.getAlignmentAddress();
+    }
+
+    // The frustum of the view and the terms of its projection.
+    context.mViewFrustumCulling.update(camera.getMatrix(), projection);
+
+    const cull::ViewFrustumCulling& frustum = context.mViewFrustumCulling;
+    const f32 tan_half_fovy = frustum.mTanHalfFovy;
+    const f32 fovy_aspect = frustum.mAspect * tan_half_fovy;
+    const f32 near = frustum.mNearDistance;
+    const f32 far = frustum.mFarDistance;
+    const f32 depth_length = far - near;
+    const f32 proj_offset_x = frustum.mOffset.x * 2.0f * frustum.mAspect * tan_half_fovy;
+    const f32 proj_offset_y = frustum.mOffset.y * 2.0f * tan_half_fovy;
+    const sead::Vector2f proj_scale(fovy_aspect, tan_half_fovy);
+    const sead::Vector2f proj_offset(proj_offset_x, proj_offset_y);
+    const sead::Vector2f inv_proj_offset(-proj_offset_x / fovy_aspect,
+                                         -proj_offset_y / tan_half_fovy);
+
+    // The projection matrix the shader unprojects the depth with and its inverse.
+    const sead::Matrix44f proj_mtx = projection.getProjectionMatrix();
+    sead::Matrix44f inv_proj_mtx;
+    sead::Matrix44CalcCommon<f32>::inverse(inv_proj_mtx, proj_mtx);
+
+    // The normal and the point of the reflection plane of the view.
+    sead::Vector4f plane_normal = sead::Vector4f::zero;
+    sead::Vector4f plane_point = sead::Vector4f::zero;
+    getPlaneParam_(&plane_normal, &plane_point, camera);
+
+    const sead::Matrix34f view_mtx = camera.getMatrix();
+    // The original computes the world matrix of the camera here without using it afterwards.
+    sead::Matrix34f world_mtx;
+    sead::Matrix34CalcCommon<f32>::inverse(world_mtx, view_mtx);
+
+    // The view-projection matrix of the view. The history of the temporal filter holds the
+    // previous frame, so the reprojection maps the current view into the previous one.
+    sead::Matrix44f inv_view_proj;
+    inv_view_proj.setMul(proj_mtx, view_mtx);
+    sead::Matrix44CalcCommon<f32>::inverse(inv_view_proj, inv_view_proj);
+
+    sead::Matrix44f reproj;
+    reproj.setMul(context.mViewProjectionMatrix, inv_view_proj);
+
+    context.mViewProjectionMatrix.setMul(proj_mtx, view_mtx);
+
+    // The reprojection works in texture space: the texture coordinate of the current view is a
+    // clip position and the clip position of the previous view is a texture coordinate again.
+    const sead::Matrix44f uv_to_ndc(2.0f, 0.0f, 0.0f, -1.0f, 0.0f, -2.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+                                    2.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    const sead::Matrix44f ndc_to_uv(0.5f, 0.0f, 0.0f, 0.5f, 0.0f, -0.5f, 0.0f, 0.5f, 0.0f, 0.0f,
+                                    0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f);
+    sead::Matrix44f reproj_clip;
+    reproj_clip.setMul(ndc_to_uv, reproj);
+    sead::Matrix44f reproj_uv;
+    reproj_uv.setMul(reproj_clip, uv_to_ndc);
+
+    // The depth coefficients of the texture coordinate rows of the reprojection.
+    const sead::Vector4f reproj_depth(reproj_uv.m[0][2], reproj_uv.m[1][2], reproj_uv.m[3][2],
+                                      0.0f);
+
+    // The view, camera and reflection block of the view.
+    {
+        UniformBlock& block = context.mUniformBlocks[0];
+        block.dcbz(0);
+        block.setData_(block.mGpuAddr, 0, &proj_mtx, 0, 4);
+        block.setData_(block.mGpuAddr, 1, &inv_proj_mtx, 0, 4);
+        block.setData_(block.mGpuAddr, 2, &reproj_uv, 0, 4);
+        block.setData_(block.mGpuAddr, 3, &reproj_depth, 0, 1);
+        block.setData_(block.mGpuAddr, 4, &mSystemParameter.mReprojParam.ref(), 0, 1);
+        block.setData_(block.mGpuAddr, 5, &proj_scale, 0, 1);
+        block.setData_(block.mGpuAddr, 6, &proj_offset, 0, 1);
+        block.setData_(block.mGpuAddr, 7, &inv_proj_offset, 0, 1);
+        const f32 inv_depth_length = 1.0f / depth_length;
+        const f32 near_ratio = near / depth_length;
+        block.setData_(block.mGpuAddr, 8, &near, 0, 1);
+        block.setData_(block.mGpuAddr, 9, &far, 0, 1);
+        block.setData_(block.mGpuAddr, 10, &depth_length, 0, 1);
+        block.setData_(block.mGpuAddr, 11, &inv_depth_length, 0, 1);
+        block.setData_(block.mGpuAddr, 12, &near_ratio, 0, 1);
+
+        const GPUMemAddrBase addr(block.mMemAddr,
+                                  block.mViewStride * block.mViewIndex * block.mStride);
+        addr.flushCPUCache(block.mSize);
+    }
+
+    // The reflection block of the view: the parameters of the ray march, the reflection plane and
+    // the weight of the reflection.
+    {
+        UniformBlock& block = context.mUniformBlocks[1];
+        block.dcbz(0);
+
+        const sead::Vector4f ray_march(
+            mSystemParameter.mDepthHitThre.ref(), mSystemParameter.mRayMarchScale.ref(),
+            mSystemParameter.mDepthHitEndThre.ref(), mSystemParameter.mDepthHitBeginDst.ref());
+        block.setData_(block.mGpuAddr, 0, &ray_march, 0, 1);
+
+        const sead::Vector4f weight(
+            mSystemParameter.mReflectionIntensity.ref(), mSystemParameter.mOccScale.ref(),
+            mSystemParameter.mPreBlendWeight.ref(), mSystemParameter.mWeightScale.ref());
+        block.setData_(block.mGpuAddr, 1, &weight, 0, 1);
+        block.setData_(block.mGpuAddr, 2, &plane_normal, 0, 1);
+        block.setData_(block.mGpuAddr, 3, &plane_point, 0, 1);
+
+        const f32 max_view_distance = mSystemParameter.mMaxViewDistance.ref();
+        block.setData_(block.mGpuAddr, 4, &max_view_distance, 0, 1);
+        const f32 view_distance_pow = mSystemParameter.mViewDistancePow.ref();
+        block.setData_(block.mGpuAddr, 5, &view_distance_pow, 0, 1);
+        const f32 mask_normal_weight_thre = mSystemParameter.mMaskNormalWeightThre.ref();
+        block.setData_(block.mGpuAddr, 7, &mask_normal_weight_thre, 0, 1);
+        const f32 roughness_thre = mSystemParameter.mRoughnessThre.ref();
+        block.setData_(block.mGpuAddr, 8, &roughness_thre, 0, 1);
+        const f32 f0 = mSystemParameter.mF0.ref();
+        block.setData_(block.mGpuAddr, 9, &f0, 0, 1);
+        const f32 fresnel_thre = mSystemParameter.mFresnelThre.ref();
+        block.setData_(block.mGpuAddr, 10, &fresnel_thre, 0, 1);
+
+        const GPUMemAddrBase addr(block.mMemAddr,
+                                  block.mViewStride * block.mViewIndex * block.mStride);
+        addr.flushCPUCache(block.mSize);
+    }
+
+    // The depth threshold the min-max chain of the view starts from.
+    {
+        UniformBlock& block = context.mUniformBlocks[4];
+        block.dcbz(0);
+        const sead::Vector4f depth_min_max(mSystemParameter.mDepthMinMaxThre.ref(), 0.0f, 0.0f,
+                                           0.0f);
+        block.setData_(block.mGpuAddr, 0, &depth_min_max, 0, 1);
+
+        const GPUMemAddrBase addr(block.mMemAddr,
+                                  block.mViewStride * block.mViewIndex * block.mStride);
+        addr.flushCPUCache(block.mSize);
+    }
+}
+
 // NON_MATCHING: the logic, the order of the calls and their arguments are identical; only the code
 // generation differs. The frame this build allocates is smaller because the six texture names are
 // built in one reused stack slot where the original gives each of them its own, the working values
@@ -570,6 +811,100 @@ void LocalReflection::draw(DrawContext* draw_context, s32 view_index,
 
     context.mRenderBuffer.setRenderTargetDepth(nullptr);
     context.mRenderBuffer.setRenderTargetColor(0, nullptr);
+}
+
+// NON_MATCHING: the calls, their arguments, the values stored and the order of the stores are
+// identical. The half size of the depth buffer is kept in different registers, the temporaries of
+// the texture upload occupy different stack slots and independent loads and stores are scheduled
+// in a different order.
+void LocalReflection::copyLinearDepthBuffer_(DrawContext* draw_context, s32 view_index,
+                                             const TextureData& depth_buffer) {
+    if (!mUserParameter.mEnable.ref())
+        return;
+
+    // The view index selects the context of the view; an out-of-range index falls back to the
+    // context of the first view.
+    Context* context_ptr = &mContexts[0];
+    if (static_cast<u32>(view_index) < static_cast<u32>(mContexts.size()))
+        context_ptr = &mContexts[view_index];
+    Context& context = *context_ptr;
+
+    // The linear depth buffer is half the size of the depth buffer of the scene.
+    const u32 depth_width = sead::Mathu::max(static_cast<u32>(depth_buffer.getWidth()), 1u);
+    const u32 depth_height = static_cast<u32>(
+        sead::Mathi::max(depth_buffer.getMinHeight_(), static_cast<s32>(depth_buffer.getHeight())));
+    const f32 width = static_cast<f32>(depth_width);
+    const f32 height = static_cast<f32>(depth_height);
+    const f32 half_width = width * 0.5f;
+    const f32 half_height = height * 0.5f;
+
+    context.mColorBufferMip7.mAllocateType = 0;
+    context.mColorBufferMip7.mColorBuffer = utl::DynamicTextureAllocator::instance()->alloc(
+        draw_context, sead::SafeString("lr::linear_depth_reduce"), depth_buffer.getTextureFormat(),
+        static_cast<u32>(half_width), static_cast<u32>(half_height), 1, nullptr,
+        static_cast<utl::DynamicTextureAllocator::AllocateType>(0), true, false);
+
+    context.mRenderTargetColor.applyTextureData(*context.mColorBufferMip7.mColorBuffer);
+    context.mRenderTargetColor.setArraySlice(0);
+    context.mRenderTargetColor.setMipLevel(0);
+
+    context.mRenderBuffer.setRenderTargetColorNullAll();
+    context.mRenderBuffer.setRenderTargetDepth(nullptr);
+    context.mRenderBuffer.setRenderTargetColor(0, &context.mRenderTargetColor);
+    context.mRenderBuffer.setVirtualSize(sead::Vector2f(half_width, half_height));
+    context.mRenderBuffer.setPhysicalArea(sead::BoundBox2f(0.0f, 0.0f, half_width, half_height));
+    context.mRenderBuffer.bind(draw_context);
+
+    sead::Viewport viewport(context.mRenderBuffer);
+    viewport.apply(draw_context, context.mRenderBuffer);
+
+    // The linear depth is written through the red channel only.
+    sead::GraphicsContext graphics_context;
+    graphics_context.setDepthTestEnable(false);
+    graphics_context.setDepthWriteEnable(false);
+    graphics_context.setBlendEnable(0, false);
+    graphics_context.setColorMask((graphics_context.getColorMask() & ~0xFu) | 1u);
+    graphics_context.apply(draw_context);
+
+    // The reduce pass has a variation for every ray jitter offset of the view.
+    ShaderProgram* program =
+        detail::ShaderHolder::instance()->getShaderProgram(cLinearDepthReduceProgramIndex);
+    const sead::Buffer<ShaderProgram::VariationBuffer::Macro>& macros =
+        program->getVariationMacros();
+    program = program->getVariation(macros[0].mVariationNum);
+    program->activate(draw_context, true);
+
+    // The depth buffer is read with point filtering and without any mip mapping.
+    context.mSampler0.applyTextureData(depth_buffer);
+    context.mSampler0.mSamplerObject.mMagFilter = 1;
+    context.mSampler0.mSamplerObject.mMinFilter = 1;
+    context.mSampler0.mSamplerObject.mMipFilter = 0;
+    context.mSampler0.setDirtyFlag(4);
+    context.mSampler0.mSamplerObject.mLodClampMin = 0.0f;
+    context.mSampler0.mSamplerObject.mLodClampMax = 0.0f;
+    context.mSampler0.mSamplerObject.mLodBias = 0.0f;
+    context.mSampler0.setDirtyFlag(8);
+    context.mSampler0.activate(draw_context, program->getSamplerLocation(5), -1, false);
+
+    // The jitter of the view is passed on as a fraction of the size of the depth buffer.
+    UniformBlock& block = context.mFilterBlocks[6];
+    block.dcbz(0);
+    const sead::Vector4f jitter(context.mJitterOffset.x * 0.5f / width,
+                                context.mJitterOffset.y * 0.5f / height, 0.0f, 0.0f);
+    block.setData_(block.mGpuAddr, 0, &jitter, 0, 1);
+
+    const GPUMemAddrBase flush_addr(block.mMemAddr,
+                                    block.mViewStride * block.mViewIndex * block.mStride);
+    flush_addr.flushCPUCache(block.mSize);
+
+    const u64 addr = nvnBufferGetAddress(block.getBufferObj()) +
+                     block.mViewStride * block.mViewIndex * block.mStride;
+    block.setUniform(draw_context, reinterpret_cast<u64>(&addr),
+                     program->getUniformBlockLocation(0), 0, block.mSize);
+
+    utl::VertexAttributeHolder::instance()->getQuadTriangleAttribute().activate(draw_context);
+    drawIndexStream(draw_context, utl::PrimitiveShape::instance()->getQuadTriangleIdxStream(
+                                      utl::PrimitiveShape::DrawType::Solid));
 }
 
 }  // namespace agl::lght

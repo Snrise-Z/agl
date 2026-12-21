@@ -20,8 +20,10 @@
 #include "utility/aglParameterObj.h"
 
 namespace sead {
+class Camera;
 class Heap;
-}
+class Projection;
+}  // namespace sead
 
 namespace agl::lght {
 
@@ -203,6 +205,10 @@ public:
     /// Forces the parameters that the parameter archive must not override.
     void postRead_() override;
 
+    /// Sets the view up for a frame: the ray jitter, the temporal buffer the view renders into and
+    /// the view matrices and values the reflection passes read.
+    void calcView(s32 view_index, const sead::Camera& camera, const sead::Projection& projection);
+
     /// Draws the screen space reflection of a view: every pass writes into the color buffer
     /// members of the view's context. \a depth_buffer is the depth buffer of the scene, and
     /// \a mask_buffer and \a normal_buffer are the buffers the game renders the scene with (null
@@ -212,6 +218,10 @@ public:
               const TextureData* normal_buffer, bool force_depth_normal);
 
 private:
+    /// Computes the normal and the point of the plane the reflection is mirrored across.
+    void getPlaneParam_(sead::Vector4f* plane_normal, sead::Vector4f* plane_point,
+                        const sead::Camera& camera) const;
+
     /// Creates the texture the reflection rays are jittered with and the GPU memory it lives in.
     void initializeJitteredTextures_(sead::Heap* heap);
 
